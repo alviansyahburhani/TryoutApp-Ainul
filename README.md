@@ -79,7 +79,7 @@ Aplikasi ini adalah **platform belajar daring** yang menggabungkan modul materi,
 | Styling | Tailwind CSS | ✅ |
 | Autentikasi | Email + password; Google OAuth (Auth.js / Supabase Auth) | ✅ / 🕓 |
 | Database | PostgreSQL + Prisma ORM | 🕓 |
-| Rate limit | Upstash Redis + `@upstash/ratelimit` | 🕓 |
+| Rate limit | Berbasis PostgreSQL Supabase (rate_limit_buckets) + In-Memory Fast Reject (5x/menit) | ✅ |
 | Anti-bot | Cloudflare Turnstile (opsional) | 🕓 |
 | Storage | Cloudflare R2 / Supabase Storage / S3 | 🕓 |
 | Realtime chat | Supabase Realtime / Pusher / Socket.io (awal: polling 5 detik) | 🕓 |
