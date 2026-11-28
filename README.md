@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🎓 Nama Project
+# Ainul Bimbel SKD Kedinasan & CPNS
 
 ### Platform Belajar & Tryout Online
 
