@@ -1,0 +1,156 @@
+import NextAuth from "next-auth";
+import Google from "next-auth/providers/google";
+import Credentials from "next-auth/providers/credentials";
+import { PrismaAdapter } from "@auth/prisma-adapter";
+import { prisma } from "@/lib/prisma";
+import { verifyPassword } from "@/lib/password";
+import authConfig from "./auth.config";
+
+// Email yang otomatis jadi ADMIN saat pertama kali daftar/login
+export const ADMIN_EMAILS = (process.env.ADMIN_EMAILS ?? "")
+  .split(",")
+  .map((e) => e.trim().toLowerCase())
+  .filter(Boolean);
+
+// Cek ulang role, status ban, & tokenVersion ke database tiap 3 menit
+const REFRESH_MS = 3 * 60 * 1000;
+const MAX_FAILED_ATTEMPTS = 5;
+const LOCK_DURATION_MS = 15 * 60 * 1000; // 15 menit
+
+export const { handlers, auth, signIn, signOut } = NextAuth({
+  ...authConfig,
+  adapter: PrismaAdapter(prisma),
+  providers: [
+    Google({
+      allowDangerousEmailAccountLinking: true,
+    }),
+    Credentials({
+      name: "Email & Password",
+      credentials: {
+        email: { label: "Email", type: "email" },
+        password: { label: "Password", type: "password" },
+      },
+      async authorize(credentials) {
+        const email =
+          typeof credentials?.email === "string"
+            ? credentials.email.trim().toLowerCase()
+            : "";
+        const password =
+          typeof credentials?.password === "string" ? credentials.password : "";
+
+        if (!email || !password) return null;
+
+        const user = await prisma.user.findUnique({
+          where: { email },
+        });
+
+        if (!user || !user.passwordHash || user.isBanned) {
+          return null;
+        }
+
+        // Cek apakah akun sedang terkunci akibat salah password 5x
+        if (user.lockedUntil && user.lockedUntil > new Date()) {
+          return null;
+        }
+
+        const isValid = verifyPassword(password, user.passwordHash);
+
+        if (!isValid) {
+          const attempts = user.failedLoginAttempts + 1;
+          const shouldLock = attempts >= MAX_FAILED_ATTEMPTS;
+
+          await prisma.user.update({
+            where: { id: user.id },
+            data: {
+              failedLoginAttempts: attempts,
+              lockedUntil: shouldLock
+                ? new Date(Date.now() + LOCK_DURATION_MS)
+                : user.lockedUntil,
+            },
+          });
+
+          if (shouldLock) {
+            await prisma.auditLog.create({
+              data: {
+                actorId: user.id,
+                action: "ACCOUNT_LOCKED_BRUTE_FORCE",
+                targetType: "User",
+                targetId: user.id,
+                meta: { email, attempts },
+              },
+            });
+          }
+
+          return null;
+        }
+
+        // Login sukses -> reset penghitung gagal & catat waktu login
+        await prisma.user.update({
+          where: { id: user.id },
+          data: {
+            failedLoginAttempts: 0,
+            lockedUntil: null,
+            lastLoginAt: new Date(),
+          },
+        });
+
+        return {
+          id: user.id,
+          name: user.name,
+          email: user.email,
+          image: user.image,
+        };
+      },
+    }),
+  ],
+  events: {
+    async createUser({ user }) {
+      if (user.id && user.email && ADMIN_EMAILS.includes(user.email.toLowerCase())) {
+        await prisma.user.update({
+          where: { id: user.id },
+          data: { role: "ADMIN" },
+        });
+      }
+    },
+  },
+  callbacks: {
+    ...authConfig.callbacks,
+    async signIn({ user }) {
+      if (!user.email) return false;
+      const existing = await prisma.user.findUnique({
+        where: { email: user.email.toLowerCase() },
+        select: { isBanned: true, lockedUntil: true },
+      });
+      if (existing?.isBanned) return false;
+      if (existing?.lockedUntil && existing.lockedUntil > new Date()) return false;
+      return true;
+    },
+    async jwt({ token, user }) {
+      if (user?.id) {
+        token.id = user.id;
+      }
+
+      const stale = !token.refreshedAt || Date.now() - token.refreshedAt > REFRESH_MS;
+      if (token.id && (user || stale)) {
+        const dbUser = await prisma.user.findUnique({
+          where: { id: token.id },
+          select: { role: true, isBanned: true, tokenVersion: true },
+        });
+
+        // Paksa logout jika user dihapus, di-ban, atau tokenVersion sudah naik (ganti password/revoke)
+        if (!dbUser || dbUser.isBanned) return null;
+        if (
+          token.tokenVersion !== undefined &&
+          token.tokenVersion !== dbUser.tokenVersion
+        ) {
+          return null;
+        }
+
+        token.role = dbUser.role;
+        token.tokenVersion = dbUser.tokenVersion;
+        token.refreshedAt = Date.now();
+      }
+      return token;
+    },
+  },
+});

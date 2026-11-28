@@ -1,0 +1,476 @@
+// =====================================================================
+//  Tryout App - Prisma Schema (Prisma 7 + PostgreSQL/Supabase)
+// =====================================================================
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// =====================================================================
+//  ENUMS
+// =====================================================================
+
+enum Role {
+  ADMIN
+  PARTICIPANT
+}
+
+enum Gender {
+  MALE   // Laki-Laki
+  FEMALE // Perempuan
+}
+
+enum OrderStatus {
+  PENDING              // order dibuat, menunggu transfer
+  WAITING_VERIFICATION // bukti bayar sudah diupload
+  PAID                 // di-approve admin
+  REJECTED             // ditolak admin
+  EXPIRED              // lewat batas waktu bayar
+  CANCELLED            // dibatalkan peserta
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  EXPIRED
+  REVOKED
+}
+
+enum QuestionType {
+  SINGLE_CHOICE   // 1 jawaban benar (UTBK, TWK, TIU)
+  WEIGHTED_CHOICE // setiap opsi punya skor (mis. TKP 1-5)
+  MULTIPLE_CHOICE // lebih dari 1 jawaban benar
+  ESSAY
+}
+
+enum AttemptStatus {
+  ONGOING
+  FINISHED
+}
+
+enum ConversationStatus {
+  OPEN
+  CLOSED
+}
+
+enum MessageType {
+  TEXT
+  IMAGE
+  PAYMENT_PROOF
+  SYSTEM
+}
+
+// =====================================================================
+//  AUTH (dipakai Auth.js / NextAuth Prisma Adapter)
+// =====================================================================
+
+model User {
+  id                  String    @id @default(cuid())
+  name                String?
+  email               String    @unique
+  emailVerified       DateTime?
+  image               String?
+  passwordHash        String?   // Hash password (scrypt) untuk login Email & Password
+  gender              Gender?   // Laki-Laki / Perempuan
+  whatsapp            String?   // Disimpan seragam "628xxxxxxxxxx"
+  domicile            String?   @db.Text // Alamat Domisili
+  institution         String?   // Asal Sekolah / Kampus / Instansi
+  profileCompletedAt  DateTime? // Terisi saat selesai onboarding pertama kali
+  role                Role      @default(PARTICIPANT)
+  isBanned            Boolean   @default(false)
+  tokenVersion        Int       @default(0) // Naik +1 saat ganti password / revoke semua sesi
+  failedLoginAttempts Int       @default(0) // Anti brute-force per akun
+  lockedUntil         DateTime?             // Kunci akun 15 menit setelah 5x salah password
+  lastLoginAt         DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  accounts Account[]
+  sessions Session[]
+
+  orders          Order[]        @relation("OrderUser")
+  verifiedOrders  Order[]        @relation("OrderVerifier")
+  subscriptions   Subscription[] @relation("SubscriptionUser")
+  grantedSubs     Subscription[] @relation("SubscriptionGranter")
+  attempts        TryoutAttempt[]
+  conversation    Conversation?
+  messages        Message[]
+  auditLogs       AuditLog[]
+
+  @@map("users")
+}
+
+model Account {
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+model VerificationToken {
+  identifier String
+  token      String
+  expires    DateTime
+
+  @@id([identifier, token])
+  @@map("verification_tokens")
+}
+
+// =====================================================================
+//  BILLING (transfer manual / QRIS + verifikasi admin)
+// =====================================================================
+
+/// Rekening / QRIS tujuan transfer yang ditampilkan ke peserta
+model PaymentMethod {
+  id            String   @id @default(cuid())
+  name          String   // "BCA", "DANA", "QRIS"
+  accountName   String?
+  accountNumber String?
+  qrisImageUrl  String?
+  instructions  String?  @db.Text
+  isActive      Boolean  @default(true)
+  sortOrder     Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  orders Order[]
+
+  @@map("payment_methods")
+}
+
+model Plan {
+  id           String   @id @default(cuid())
+  name         String   // "Premium 30 Hari"
+  description  String?  @db.Text
+  price        Int      // dalam Rupiah
+  durationDays Int      // masa aktif
+  coversAll    Boolean  @default(true) // true = buka semua modul & tryout
+  isActive     Boolean  @default(true)
+  sortOrder    Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  items         PlanItem[]
+  orders        Order[]
+  subscriptions Subscription[]
+
+  @@map("plans")
+}
+
+/// Dipakai jika coversAll = false -> paket hanya membuka konten tertentu
+model PlanItem {
+  id       String  @id @default(cuid())
+  planId   String
+  moduleId String?
+  tryoutId String?
+
+  plan   Plan    @relation(fields: [planId], references: [id], onDelete: Cascade)
+  module Module? @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  tryout Tryout? @relation(fields: [tryoutId], references: [id], onDelete: Cascade)
+
+  @@unique([planId, moduleId])
+  @@unique([planId, tryoutId])
+  @@map("plan_items")
+}
+
+model Order {
+  id              String      @id @default(cuid())
+  invoiceNo       String      @unique // INV-20261128-0001
+  userId          String
+  planId          String
+  paymentMethodId String?
+  baseAmount      Int         // harga paket
+  uniqueCode      Int         // 3 digit kode unik (1-999)
+  totalAmount     Int         // baseAmount + uniqueCode
+  status          OrderStatus @default(PENDING)
+  proofUrl        String?
+  proofUploadedAt DateTime?
+  userNote        String?
+  verifiedById    String?
+  verifiedAt      DateTime?
+  rejectReason    String?
+  expiresAt       DateTime    // batas waktu bayar (mis. 24 jam)
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  user          User           @relation("OrderUser", fields: [userId], references: [id], onDelete: Cascade)
+  plan          Plan           @relation(fields: [planId], references: [id])
+  paymentMethod PaymentMethod? @relation(fields: [paymentMethodId], references: [id])
+  verifiedBy    User?          @relation("OrderVerifier", fields: [verifiedById], references: [id])
+  subscription  Subscription?
+  messages      Message[]
+
+  @@index([userId, status])
+  @@index([status, createdAt])
+  @@map("orders")
+}
+
+model Subscription {
+  id          String             @id @default(cuid())
+  userId      String
+  planId      String
+  orderId     String?            @unique
+  status      SubscriptionStatus @default(ACTIVE)
+  startsAt    DateTime           @default(now())
+  endsAt      DateTime
+  grantedById String?            // admin yang approve
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  user      User   @relation("SubscriptionUser", fields: [userId], references: [id], onDelete: Cascade)
+  plan      Plan   @relation(fields: [planId], references: [id])
+  order     Order? @relation(fields: [orderId], references: [id])
+  grantedBy User?  @relation("SubscriptionGranter", fields: [grantedById], references: [id])
+
+  @@index([userId, status, endsAt])
+  @@map("subscriptions")
+}
+
+// =====================================================================
+//  MODUL / MATERI
+// =====================================================================
+
+model Module {
+  id               String   @id @default(cuid())
+  slug             String   @unique
+  title            String
+  description      String?  @db.Text
+  coverUrl         String?
+  category         String?
+  isPublished      Boolean  @default(false)
+  freeChapterLimit Int      @default(1) // bab 1..N gratis
+  sortOrder        Int      @default(0)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  chapters  ModuleChapter[]
+  planItems PlanItem[]
+
+  @@map("modules")
+}
+
+model ModuleChapter {
+  id          String   @id @default(cuid())
+  moduleId    String
+  title       String
+  content     Json?    // isi dari rich text editor (TipTap JSON)
+  pdfUrl      String?
+  videoUrl    String?
+  sortOrder   Int      @default(0)
+  isPublished Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  module Module @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+
+  @@index([moduleId, sortOrder])
+  @@map("module_chapters")
+}
+
+// =====================================================================
+//  TRYOUT / SOAL
+// =====================================================================
+
+model Tryout {
+  id                String   @id @default(cuid())
+  slug              String   @unique
+  title             String
+  description       String?  @db.Text
+  category          String?  // "UTBK", "CPNS", dll
+  durationMinutes   Int      @default(90)
+  isPublished       Boolean  @default(false)
+  freeAttemptLimit  Int      @default(1)  // jumlah percobaan gratis
+  freeQuestionLimit Int?                  // opsional: hanya N soal pertama gratis
+  shuffleQuestions  Boolean  @default(false)
+  shuffleOptions    Boolean  @default(false)
+  showExplanation   Boolean  @default(true)
+  passingScore      Int?
+  sortOrder         Int      @default(0)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  questions Question[]
+  attempts  TryoutAttempt[]
+  planItems PlanItem[]
+
+  @@map("tryouts")
+}
+
+model Question {
+  id          String       @id @default(cuid())
+  tryoutId    String
+  section     String?      // "TWK", "TIU", "TKP", "Penalaran Umum"
+  type        QuestionType @default(SINGLE_CHOICE)
+  content     String       @db.Text // HTML / teks soal (boleh berisi KaTeX)
+  imageUrl    String?
+  explanation String?      @db.Text // pembahasan
+  points      Int          @default(1) // poin jika benar (SINGLE/MULTIPLE)
+  sortOrder   Int          @default(0)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  tryout  Tryout           @relation(fields: [tryoutId], references: [id], onDelete: Cascade)
+  options QuestionOption[]
+  answers AttemptAnswer[]
+
+  @@index([tryoutId, sortOrder])
+  @@map("questions")
+}
+
+model QuestionOption {
+  id         String  @id @default(cuid())
+  questionId String
+  label      String  // "A".."E"
+  content    String  @db.Text
+  imageUrl   String?
+  isCorrect  Boolean @default(false)
+  score      Int     @default(0) // untuk WEIGHTED_CHOICE
+  sortOrder  Int     @default(0)
+
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@index([questionId])
+  @@map("question_options")
+}
+
+model TryoutAttempt {
+  id            String        @id @default(cuid())
+  userId        String
+  tryoutId      String
+  attemptNumber Int           @default(1)
+  status        AttemptStatus @default(ONGOING)
+  startedAt     DateTime      @default(now())
+  deadlineAt    DateTime      // startedAt + durasi -> validasi di server
+  finishedAt    DateTime?
+  score         Float?
+  correctCount  Int           @default(0)
+  wrongCount    Int           @default(0)
+  emptyCount    Int           @default(0)
+  questionOrder String[]      // urutan id soal (jika diacak)
+
+  user    User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tryout  Tryout          @relation(fields: [tryoutId], references: [id], onDelete: Cascade)
+  answers AttemptAnswer[]
+
+  @@unique([userId, tryoutId, attemptNumber])
+  @@index([tryoutId, score])
+  @@map("tryout_attempts")
+}
+
+model AttemptAnswer {
+  id                String    @id @default(cuid())
+  attemptId         String
+  questionId        String
+  selectedOptionIds String[]  // 1 item utk single choice, >1 utk multiple
+  essayAnswer       String?   @db.Text
+  isCorrect         Boolean?
+  score             Float     @default(0)
+  isFlagged         Boolean   @default(false) // "ragu-ragu"
+  answeredAt        DateTime  @default(now())
+
+  attempt  TryoutAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question Question      @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([attemptId, questionId])
+  @@map("attempt_answers")
+}
+
+// =====================================================================
+//  CHAT PESERTA <-> ADMIN
+// =====================================================================
+
+model Conversation {
+  id            String             @id @default(cuid())
+  userId        String             @unique // 1 room per peserta
+  status        ConversationStatus @default(OPEN)
+  lastMessageAt DateTime           @default(now())
+  createdAt     DateTime           @default(now())
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages Message[]
+
+  @@index([status, lastMessageAt])
+  @@map("conversations")
+}
+
+model Message {
+  id             String      @id @default(cuid())
+  conversationId String
+  senderId       String
+  type           MessageType @default(TEXT)
+  body           String?     @db.Text
+  attachmentUrl  String?
+  orderId        String?     // terhubung ke order jika berisi bukti bayar
+  readAt         DateTime?
+  createdAt      DateTime    @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  order        Order?       @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@index([conversationId, createdAt])
+  @@map("messages")
+}
+
+// =====================================================================
+//  AUDIT LOG (jejak aksi admin)
+// =====================================================================
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  action     String   // "ORDER_APPROVED", "QUESTIONS_IMPORTED", ...
+  targetType String?
+  targetId   String?
+  meta       Json?
+  createdAt  DateTime @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([action, createdAt])
+  @@map("audit_logs")
+}
+
+// =====================================================================
+//  RATE LIMIT (100% Gratis via PostgreSQL Supabase)
+// =====================================================================
+
+model RateLimitBucket {
+  key       String   @id // contoh: "login-cred:127.0.0.1"
+  count     Int      @default(1)
+  resetAt   DateTime
+  updatedAt DateTime @updatedAt
+
+  @@index([resetAt])
+  @@map("rate_limit_buckets")
+}
