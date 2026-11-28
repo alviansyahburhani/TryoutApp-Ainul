@@ -350,6 +350,12 @@ Tentukan lisensi project (mis. MIT) lalu tambahkan file `LICENSE`.
 
 <div align="center">
 
-<sub>Dibuat dengan ❤️ menggunakan Next.js</sub>
+📜 Lisensi & Hak Cipta
+
+© Seluruh hak cipta dilindungi.
+
+<div align="center"> <br/>
+
+Dibuat dan dikembangkan oleh Alviansyah
 
 </div>
