@@ -474,3 +474,23 @@ model RateLimitBucket {
   @@index([resetAt])
   @@map("rate_limit_buckets")
 }
+
+// =====================================================================
+//  DASHBOARD HERO BANNER (Dikelola Admin & Auto-Slide jika >= 2)
+// =====================================================================
+
+model DashboardBanner {
+  id          String   @id @default(cuid())
+  heading     String   // Teks Heading utama yang diatur Admin
+  description String   @db.Text // Teks normal di bawah heading
+  buttonText  String   @default("Continue Learning")
+  buttonLink  String   @default("/dashboard/modules")
+  imageUrl    String   @db.Text // URL gambar atau Data URL hasil upload Admin
+  isActive    Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([isActive, sortOrder])
+  @@map("dashboard_banners")
+}

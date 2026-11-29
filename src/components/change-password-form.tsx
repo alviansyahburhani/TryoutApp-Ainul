@@ -81,8 +81,8 @@ export function ChangePasswordForm({ hasPassword }: { hasPassword: boolean }) {
             </label>
             <div
               className={`flex h-12 items-center gap-3 rounded-xl border px-3.5 transition focus-within:bg-white focus-within:ring-2 ${currentError
-                  ? "border-red-500 bg-red-50/40 focus-within:border-red-600 focus-within:ring-red-500/20"
-                  : "border-slate-200 bg-slate-100 focus-within:border-[#072c4d] focus-within:ring-[#072c4d]/25"
+                ? "border-red-500 bg-red-50/40 focus-within:border-red-600 focus-within:ring-red-500/20"
+                : "border-slate-200 bg-slate-100 focus-within:border-[#072c4d] focus-within:ring-[#072c4d]/25"
                 }`}
             >
               <svg
@@ -174,8 +174,8 @@ export function ChangePasswordForm({ hasPassword }: { hasPassword: boolean }) {
           </label>
           <div
             className={`flex h-12 items-center gap-3 rounded-xl border px-3.5 transition focus-within:bg-white focus-within:ring-2 ${newError
-                ? "border-red-500 bg-red-50/40 focus-within:border-red-600 focus-within:ring-red-500/20"
-                : "border-slate-200 bg-slate-100 focus-within:border-[#072c4d] focus-within:ring-[#072c4d]/25"
+              ? "border-red-500 bg-red-50/40 focus-within:border-red-600 focus-within:ring-red-500/20"
+              : "border-slate-200 bg-slate-100 focus-within:border-[#072c4d] focus-within:ring-[#072c4d]/25"
               }`}
           >
             <svg
@@ -296,8 +296,8 @@ export function ChangePasswordForm({ hasPassword }: { hasPassword: boolean }) {
           </label>
           <div
             className={`flex h-12 items-center gap-3 rounded-xl border px-3.5 transition focus-within:bg-white focus-within:ring-2 ${confirmError
-                ? "border-red-500 bg-red-50/40 focus-within:border-red-600 focus-within:ring-red-500/20"
-                : "border-slate-200 bg-slate-100 focus-within:border-[#072c4d] focus-within:ring-[#072c4d]/25"
+              ? "border-red-500 bg-red-50/40 focus-within:border-red-600 focus-within:ring-red-500/20"
+              : "border-slate-200 bg-slate-100 focus-within:border-[#072c4d] focus-within:ring-[#072c4d]/25"
               }`}
           >
             <svg
@@ -336,22 +336,6 @@ export function ChangePasswordForm({ hasPassword }: { hasPassword: boolean }) {
             </p>
           )}
         </div>
-
-        {/* Opsi cabut token perangkat lain */}
-        <label
-          htmlFor="revoke-other-devices"
-          className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-medium text-slate-700 select-none"
-        >
-          <input
-            id="revoke-other-devices"
-            type="checkbox"
-            name="revokeOtherDevices"
-            className="h-4 w-4 rounded border-slate-400 accent-[#072c4d]"
-          />
-          <span>
-            Keluarkan semua sesi login di perangkat lain setelah mengganti kata sandi
-          </span>
-        </label>
 
         <button
           type="submit"

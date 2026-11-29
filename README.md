@@ -358,4 +358,8 @@ Tentukan lisensi project (mis. MIT) lalu tambahkan file `LICENSE`.
 
 Dibuat dan dikembangkan oleh Alviansyah
 
+<<<<<<< HEAD
 </div>
+=======
+</div>
+>>>>>>> 2093995 (Update Dashboard and Module Admin,User)

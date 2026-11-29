@@ -2,6 +2,11 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   /* config options here */
+  experimental: {
+    serverActions: {
+      bodySizeLimit: "30mb",
+    },
+  },
   turbopack: {
     rules: {
       "*.css": {
@@ -13,3 +18,4 @@ const nextConfig: NextConfig = {
 };
 
 export default nextConfig;
+

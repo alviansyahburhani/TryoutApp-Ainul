@@ -1,6 +1,79 @@
-import Link from "next/link";
 import { requireAuthUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/prisma";
+import {
+  DashboardHeroBanner,
+  type BannerSlideItem,
+} from "@/components/dashboard/hero-banner";
+import {
+  ModuleCardsSection,
+  type ModuleCardItem,
+} from "@/components/dashboard/module-cards-section";
+import {
+  TryoutCardsSection,
+  type TryoutCardItem,
+} from "@/components/dashboard/tryout-cards-section";
+import { CircularStatsGrid } from "@/components/dashboard/circular-stats-grid";
+import { StatisticsChartCard } from "@/components/dashboard/statistics-chart-card";
+import { UpgradeProCard } from "@/components/dashboard/upgrade-pro-card";
+
+const PREVIEW_BANNERS: BannerSlideItem[] = [
+  {
+    id: "default-banner-1",
+    heading: "Batch Intensif SKD Kedinasan & Tryout CAT Resmi Dibuka!",
+    description:
+      "Persiapkan dirimu dengan modul materi terbaru dan bimbingan eksklusif bersama mentor alumni kedinasan.",
+    buttonText: "Continue Learning",
+    buttonLink: "/dashboard/modules",
+    imageUrl:
+      "https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=900&q=80",
+  },
+  {
+    id: "default-banner-2",
+    heading: "Simulasi Tryout Akbar Nasional dengan Analisis Skor Real-Time",
+    description:
+      "Uji kesiapan TWK, TIU, dan TKP kamu menggunakan sistem timer CAT dan pembahasan lengkap setiap soal.",
+    buttonText: "Mulai Tryout",
+    buttonLink: "/dashboard/tryouts",
+    imageUrl:
+      "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=900&q=80",
+  },
+];
+
+const PREVIEW_TRYOUTS: TryoutCardItem[] = [
+  {
+    id: "preview-to-1",
+    title: "Tryout Akbar SKD Kedinasan Paket 01 (Standar CAT)",
+    category: "SKD CAT",
+    description:
+      "Simulasi 110 soal (TWK, TIU, TKP) dengan ambang batas resmi, analisis waktu, dan pembahasan detail.",
+    questionCount: 110,
+    durationMinutes: 100,
+    freeAttemptLimit: 1,
+    themeIdx: 0,
+  },
+  {
+    id: "preview-to-2",
+    title: "Tryout Intensif TIU & Penalaran Kuantitatif 2x Speed",
+    category: "INTENSIF TIU",
+    description:
+      "Latihan khusus 60 soal numerik dan analitis untuk meningkatkan kecepatan hitung dan akurasi jawaban.",
+    questionCount: 60,
+    durationMinutes: 60,
+    freeAttemptLimit: 1,
+    themeIdx: 1,
+  },
+  {
+    id: "preview-to-3",
+    title: "Simulasi Akhir Pemantapan Seleksi Kompetensi Dasar",
+    category: "PEMANTAPAN",
+    description:
+      "Uji kesiapan akhir dengan soal prediktif HOTS dan evaluasi kelemahan per sub-materi secara otomatis.",
+    questionCount: 110,
+    durationMinutes: 100,
+    freeAttemptLimit: 0,
+    themeIdx: 2,
+  },
+];
 
 export default async function DashboardOverviewPage() {
   const user = await requireAuthUser();
@@ -9,14 +82,17 @@ export default async function DashboardOverviewPage() {
   const [
     modules,
     tryouts,
-    participantCount,
+    userAttempts,
     pendingOrderCount,
-    activeSubCount,
+    dbBanners,
+    totalModuleCount,
+    totalTryoutCount,
+    studiedModuleLogs,
   ] = await Promise.all([
     prisma.module.findMany({
       where: isAdmin ? {} : { isPublished: true },
       orderBy: { sortOrder: "asc" },
-      take: 4,
+      take: 3,
       include: {
         _count: { select: { chapters: true } },
       },
@@ -24,300 +100,148 @@ export default async function DashboardOverviewPage() {
     prisma.tryout.findMany({
       where: isAdmin ? {} : { isPublished: true },
       orderBy: { sortOrder: "asc" },
-      take: 6,
+      take: 2,
       include: {
         _count: { select: { questions: true, attempts: true } },
       },
     }),
-    isAdmin
-      ? prisma.user.count({ where: { role: "PARTICIPANT" } })
-      : Promise.resolve(0),
+    prisma.tryoutAttempt.findMany({
+      where: { userId: user.id },
+      orderBy: { startedAt: "desc" },
+      take: 7,
+      select: {
+        id: true,
+        status: true,
+        score: true,
+        startedAt: true,
+      },
+    }),
     isAdmin
       ? prisma.order.count({ where: { status: "WAITING_VERIFICATION" } })
       : Promise.resolve(0),
-    isAdmin
-      ? prisma.subscription.count({
-        where: { status: "ACTIVE", endsAt: { gt: new Date() } },
+    (prisma as unknown as {
+      dashboardBanner?: {
+        findMany: (args: unknown) => Promise<BannerSlideItem[]>;
+      };
+    }).dashboardBanner
+      ?.findMany({
+        where: { isActive: true },
+        orderBy: { sortOrder: "asc" },
       })
-      : Promise.resolve(0),
+      .catch(() => [] as BannerSlideItem[]) ??
+      Promise.resolve([] as BannerSlideItem[]),
+    prisma.module.count({
+      where: isAdmin ? {} : { isPublished: true },
+    }),
+    prisma.tryout.count({
+      where: isAdmin ? {} : { isPublished: true },
+    }),
+    prisma.auditLog.findMany({
+      where: {
+        actorId: user.id,
+        action: "MODULE_STUDIED",
+        targetType: "Module",
+      },
+      select: { targetId: true },
+    }),
   ]);
 
+  const bannerSlides = dbBanners.length > 0 ? dbBanners : PREVIEW_BANNERS;
+
+  const completedAttempts = userAttempts.filter((a) => a.status === "FINISHED");
+  const studiedModulesCount = new Set(
+    studiedModuleLogs.map((l) => l.targetId).filter(Boolean),
+  ).size;
+
+  const bestScore =
+    completedAttempts.length > 0
+      ? Math.round(
+          Math.max(...completedAttempts.map((a) => Number(a.score ?? 0))),
+        )
+      : 0;
+
+  const displayModules: ModuleCardItem[] = modules.map((m, idx) => ({
+    id: m.id,
+    slug: m.slug,
+    title: m.title,
+    category: m.category ?? "MODUL KEDINASAN",
+    description:
+      m.description ??
+      "Pelajari konsep inti, rumus cepat, dan rangkuman materi terkurasi beserta latihan soal per bab.",
+    coverUrl: m.coverUrl ?? null,
+    chapterCount: m._count.chapters,
+    freeLimit: m.freeChapterLimit,
+    themeIdx: idx % 3,
+  }));
+
+  const displayTryouts: TryoutCardItem[] =
+    tryouts.length > 0
+      ? tryouts.map((t, idx) => ({
+          id: t.id,
+          title: t.title,
+          category: t.category ?? "SKD KEDINASAN",
+          description:
+            t.description ??
+            "Simulasi CAT dengan sistem timer waktu nyata, bobot penilaian resmi, dan pembahasan lengkap.",
+          questionCount: t._count.questions,
+          durationMinutes: t.durationMinutes,
+          freeAttemptLimit: t.freeAttemptLimit,
+          themeIdx: idx % 3,
+        }))
+      : PREVIEW_TRYOUTS;
+
+  const statsProps = {
+    completedTryouts: completedAttempts.length,
+    totalTryouts: totalTryoutCount,
+    studiedModules: Math.min(studiedModulesCount, totalModuleCount),
+    totalModules: totalModuleCount,
+    bestScore,
+    accessStatusLabel: user.isPremium
+      ? user.activeSubscription
+        ? "Pro"
+        : "Admin"
+      : "Free",
+    isPremium: user.isPremium,
+  };
+
   return (
-    <div className="space-y-8">
-      {/* Header Judul Halaman */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <h1 className="text-3xl font-extrabold text-slate-900">
-            {isAdmin ? "Panel Administrator" : "My Dashboard"}
-          </h1>
-          <span
-            aria-hidden="true"
-            className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#072c4d] text-white shadow-xs"
-          >
-            <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
-            </svg>
-          </span>
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      {/* Kolom Kiri (8/12 di zoom 100% laptop): Hero Banner + (CircularStats saat layar diperkecil) + Modul + Tryout */}
+      <div className="space-y-6 lg:col-span-8">
+        <DashboardHeroBanner slides={bannerSlides} isAdmin={isAdmin} />
+
+        {/* Saat layar diperkecil (< lg), 4 kartu statistik ini muncul tepat di bawah Hero Banner */}
+        <div className="lg:hidden">
+          <CircularStatsGrid {...statsProps} />
         </div>
 
+        <ModuleCardsSection
+          modules={displayModules}
+          isPremium={user.isPremium}
+        />
 
+        <TryoutCardsSection
+          tryouts={displayTryouts}
+          isPremium={user.isPremium}
+          isAdmin={isAdmin}
+        />
       </div>
 
-      {/* ==================== QUICK ACCESS CARDS ==================== */}
-      <section aria-labelledby="quick-access-heading">
-        <h2
-          id="quick-access-heading"
-          className="text-xs font-bold tracking-wider text-slate-600 uppercase"
-        >
-          QUICK ACCESS
-        </h2>
-
-        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {/* Card 1: Highlight Deep Petrol Ocean Blue */}
-          <Link
-            href={isAdmin ? "/dashboard/billing" : "/dashboard/modules"}
-            className="group relative flex flex-col justify-between rounded-2xl bg-[linear-gradient(145deg,#0c4f82_0%,#072c4d_58%,#04182b_100%)] p-5 text-white shadow-md transition hover:-translate-y-0.5 hover:shadow-lg"
-          >
-            <div>
-              <p className="text-xs font-bold tracking-wider text-sky-200 uppercase">
-                {isAdmin ? "VERIFIKASI BILLING" : "STATUS AKUN"}
-              </p>
-              <p className="mt-2 text-2xl font-extrabold">
-                {isAdmin
-                  ? `${pendingOrderCount} Order`
-                  : user.isPremium
-                    ? "PREMIUM"
-                    : "FREE PLAN"}
-              </p>
-            </div>
-            <div className="mt-6">
-              <p className="text-xs font-semibold text-sky-100">
-                {isAdmin ? "Menunggu Approve" : "Akses Materi"}
-              </p>
-              <p className="mt-0.5 text-xs text-white/90">
-                {isAdmin
-                  ? "Klik untuk cek bukti bayar"
-                  : user.isPremium
-                    ? "Bebas akses seluruh modul & tryout"
-                    : "Buka semua bab dengan upgrade"}
-              </p>
-            </div>
-          </Link>
-
-          {/* Card 2 */}
-          <Link
-            href="/dashboard/modules"
-            className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:-translate-y-0.5 hover:border-[#072c4d]/40 hover:shadow-md"
-          >
-            <div>
-              <p className="text-xs font-bold tracking-wider text-slate-600 uppercase">
-                MODUL MATERI
-              </p>
-              <p className="mt-2 text-2xl font-extrabold text-slate-900">
-                {modules.length} Modul
-              </p>
-            </div>
-            <div className="mt-6">
-              <p className="text-xs font-semibold text-slate-600">
-                {isAdmin ? "Kelola & Batas Bab" : "Belajar Terstruktur"}
-              </p>
-              <p className="mt-0.5 text-xs font-bold text-[#072c4d]">
-                {isAdmin ? "Atur bab gratis & premium" : "Baca materi & rangkuman"}
-              </p>
-            </div>
-          </Link>
-
-          {/* Card 3 */}
-          <Link
-            href="/dashboard/tryouts"
-            className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:-translate-y-0.5 hover:border-[#072c4d]/40 hover:shadow-md"
-          >
-            <div>
-              <p className="text-xs font-bold tracking-wider text-slate-600 uppercase">
-                PAKET TRYOUT
-              </p>
-              <p className="mt-2 text-2xl font-extrabold text-slate-900">
-                {tryouts.length} Tryout
-              </p>
-            </div>
-            <div className="mt-6">
-              <p className="text-xs font-semibold text-slate-600">
-                {isAdmin ? "Bank Soal & Import" : "Riwayat Percobaan"}
-              </p>
-              <p className="mt-0.5 text-xs font-bold text-[#072c4d]">
-                {isAdmin
-                  ? "Import soal Excel / manual"
-                  : `${user._count.attempts}x tryout telah dikerjakan`}
-              </p>
-            </div>
-          </Link>
-
-          {/* Card 4 */}
-          <Link
-            href={isAdmin ? "/dashboard/users" : "/dashboard/chat"}
-            className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:-translate-y-0.5 hover:border-[#072c4d]/40 hover:shadow-md"
-          >
-            <div>
-              <p className="text-xs font-bold tracking-wider text-slate-600 uppercase">
-                {isAdmin ? "TOTAL PESERTA" : "BANTUAN & KONFIRMASI"}
-              </p>
-              <p className="mt-2 text-2xl font-extrabold text-slate-900">
-                {isAdmin
-                  ? `${participantCount} User`
-                  : "Chat Admin"}
-              </p>
-            </div>
-            <div className="mt-6">
-              <p className="text-xs font-semibold text-slate-600">
-                {isAdmin ? `${activeSubCount} Premium Aktif` : "Kirim Bukti Bayar"}
-              </p>
-              <p className="mt-0.5 text-xs font-bold text-[#072c4d]">
-                {isAdmin
-                  ? "Kelola akun & akses peserta"
-                  : "Hubungi admin via web chat"}
-              </p>
-            </div>
-          </Link>
-        </div>
-      </section>
-
-      {/* ==================== DAFTAR MODUL & TRYOUT ==================== */}
-      <section aria-labelledby="all-items-heading">
-        <div className="flex items-center justify-between">
-          <h2
-            id="all-items-heading"
-            className="text-xs font-bold tracking-wider text-slate-600 uppercase"
-          >
-            DAFTAR MODUL &amp; TRYOUT TERBARU
-          </h2>
-          <Link
-            href="/dashboard/modules"
-            className="text-xs font-bold text-[#072c4d] hover:underline"
-          >
-            Lihat Semua
-          </Link>
+      {/* Kolom Kanan (4/12 di zoom 100% laptop): 4 Ring Stats + Grafik Your Statistics + Card Upgrade to Pro */}
+      <div className="space-y-5 lg:col-span-4">
+        {/* Saat ukuran normal 100% (lg ke atas), 4 kartu statistik berada di kanan atas sesuai referensi */}
+        <div className="hidden lg:block">
+          <CircularStatsGrid {...statsProps} />
         </div>
 
-        <div className="mt-3 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-bold text-slate-600">
-                  <th className="px-5 py-3.5">Nama Materi / Tryout</th>
-                  <th className="px-4 py-3.5">Tipe</th>
-                  <th className="px-4 py-3.5">Batas Akses Gratis</th>
-                  <th className="px-4 py-3.5">Status</th>
-                  <th className="px-5 py-3.5 text-right">Aksi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200/70 text-xs">
-                {modules.map((mod) => (
-                  <tr
-                    key={`mod-${mod.id}`}
-                    className="transition hover:bg-blue-50/40"
-                  >
-                    <td className="px-5 py-3.5 font-bold text-slate-900">
-                      <div className="flex items-center gap-3">
-                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#072c4d]/10 font-bold text-[#072c4d]">
-                          📚
-                        </span>
-                        <div>
-                          <p className="text-sm font-bold text-slate-900">{mod.title}</p>
-                          <p className="text-xs font-normal text-slate-600">
-                            {mod._count.chapters} Bab Materi
-                          </p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3.5 font-medium text-slate-600">
-                      Modul
-                    </td>
-                    <td className="px-4 py-3.5 text-slate-600">
-                      Gratis Bab 1–{mod.freeChapterLimit}
-                    </td>
-                    <td className="px-4 py-3.5">
-                      <span
-                        className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${mod.isPublished
-                          ? "bg-emerald-100 text-emerald-800"
-                          : "bg-amber-100 text-amber-800"
-                          }`}
-                      >
-                        {mod.isPublished ? "Published" : "Draft"}
-                      </span>
-                    </td>
-                    <td className="px-5 py-3.5 text-right">
-                      <Link
-                        href="/dashboard/modules"
-                        className="font-bold text-[#072c4d] hover:underline"
-                      >
-                        {isAdmin ? "Kelola" : "Buka"}
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
+        <StatisticsChartCard />
 
-                {tryouts.map((to) => (
-                  <tr
-                    key={`to-${to.id}`}
-                    className="transition hover:bg-blue-50/40"
-                  >
-                    <td className="px-5 py-3.5 font-bold text-slate-900">
-                      <div className="flex items-center gap-3">
-                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sky-100 font-bold text-[#072c4d]">
-                          📝
-                        </span>
-                        <div>
-                          <p className="text-sm font-bold text-slate-900">{to.title}</p>
-                          <p className="text-xs font-normal text-slate-600">
-                            {to._count.questions} Soal • {to.durationMinutes} Menit
-                          </p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3.5 font-medium text-slate-600">
-                      Tryout
-                    </td>
-                    <td className="px-4 py-3.5 text-slate-600">
-                      Gratis {to.freeAttemptLimit}x Percobaan
-                    </td>
-                    <td className="px-4 py-3.5">
-                      <span
-                        className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${to.isPublished
-                          ? "bg-emerald-100 text-emerald-800"
-                          : "bg-amber-100 text-amber-800"
-                          }`}
-                      >
-                        {to.isPublished ? "Published" : "Draft"}
-                      </span>
-                    </td>
-                    <td className="px-5 py-3.5 text-right">
-                      <Link
-                        href="/dashboard/tryouts"
-                        className="font-bold text-[#072c4d] hover:underline"
-                      >
-                        {isAdmin ? "Kelola Soal" : "Mulai"}
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
-
-                {modules.length === 0 && tryouts.length === 0 && (
-                  <tr>
-                    <td
-                      colSpan={5}
-                      className="px-5 py-10 text-center text-sm text-slate-600"
-                    >
-                      {isAdmin
-                        ? "Belum ada modul atau tryout. Klik tombol '+ Tambah Modul' atau '+ Import Tryout' untuk mulai membuat materi."
-                        : "Belum ada modul atau tryout yang dipublikasikan oleh Admin."}
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </section>
+        <UpgradeProCard
+          isAdmin={isAdmin}
+          isPremium={user.isPremium}
+          pendingOrderCount={pendingOrderCount}
+        />
+      </div>
     </div>
   );
 }
