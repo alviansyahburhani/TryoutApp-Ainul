@@ -1,7 +1,15 @@
 "use client";
 
-import { useActionState, useState, type ChangeEvent } from "react";
+import {
+  useActionState,
+  useEffect,
+  useState,
+  type ChangeEvent,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   createModuleAction,
   deleteChapterAction,
@@ -23,6 +31,7 @@ export type CatalogModuleItem = {
   slug: string;
   title: string;
   category: string;
+  authorName: string;
   description: string;
   coverUrl?: string | null;
   freeChapterLimit: number;
@@ -41,13 +50,170 @@ type ChapterPdfSlot = {
   error: string;
 };
 
+type CoverUploadState = {
+  url: string;
+  loading: boolean;
+  error: string;
+};
+
 const CARD_GRADIENTS = [
   "bg-[linear-gradient(135deg,#04182b_0%,#072c4d_55%,#0c4f82_100%)]",
   "bg-[linear-gradient(135deg,#072c4d_0%,#0f5c9c_60%,#167ac6_100%)]",
   "bg-[linear-gradient(135deg,#06233d_0%,#0b4373_55%,#1268ad_100%)]",
 ];
 
+const HERO_RIGHT_MASK_STYLE = {
+  WebkitMaskImage:
+    "linear-gradient(to right, transparent 0%, rgba(0,0,0,0.2) 25%, rgba(0,0,0,0.8) 60%, black 90%)",
+  maskImage:
+    "linear-gradient(to right, transparent 0%, rgba(0,0,0,0.2) 25%, rgba(0,0,0,0.8) 60%, black 90%)",
+} as const;
+
 const initialActionState: ModuleActionState = {};
+
+function createEmptySlot(chapterNumber: number): ChapterPdfSlot {
+  return {
+    title: `Bab ${chapterNumber}: `,
+    pdfUrl: "",
+    fileName: "",
+    fileSizeKb: 0,
+    loading: false,
+    error: "",
+  };
+}
+
+function getAuthorInitial(authorName?: string): string {
+  return (authorName || "Tim Mentor Alumni").trim().charAt(0).toUpperCase();
+}
+
+async function uploadModuleAsset(file: File): Promise<string> {
+  const uploadForm = new FormData();
+  uploadForm.append("file", file);
+  uploadForm.append("folder", "modules");
+
+  const response = await fetch("/api/upload", {
+    method: "POST",
+    body: uploadForm,
+  });
+
+  const data = await response.json();
+  if (!response.ok || !data?.url) {
+    throw new Error(data?.error || "Gagal mengunggah file.");
+  }
+  return String(data.url);
+}
+
+/**
+ * Komponen reusable untuk memilih & menampilkan preview Gambar Cover Card Biru (Menyatu Ala Hero Banner).
+ * Dipakai bersama oleh Modal Tambah Modul dan Modal Edit Modul.
+ */
+function CoverImageField({
+  inputId,
+  cover,
+  setCover,
+  previewBadge,
+  previewTitle,
+}: {
+  inputId: string;
+  cover: CoverUploadState;
+  setCover: Dispatch<SetStateAction<CoverUploadState>>;
+  previewBadge: string;
+  previewTitle: string;
+}) {
+  async function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+      setCover((prev) => ({
+        ...prev,
+        error: "Harap pilih file gambar (JPG, PNG, WEBP).",
+      }));
+      return;
+    }
+
+    setCover((prev) => ({ ...prev, loading: true, error: "" }));
+    try {
+      const url = await uploadModuleAsset(file);
+      setCover({ url, loading: false, error: "" });
+    } catch (err) {
+      setCover((prev) => ({
+        ...prev,
+        loading: false,
+        error:
+          err instanceof Error ? err.message : "Gagal mengunggah gambar cover.",
+      }));
+    }
+  }
+
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <label
+            htmlFor={inputId}
+            className="block text-xs font-extrabold text-slate-900"
+          >
+            Import Gambar Card Biru (Opsional — Menyatu Ala Hero Banner)
+          </label>
+          <p className="mt-0.5 text-[11px] text-slate-600">
+            Pilih gambar ilustrasi/foto untuk bagian kanan card biru modul
+            (otomatis menyatu dengan gradasi biru seperti Hero Banner).
+          </p>
+        </div>
+        {cover.url && (
+          <button
+            type="button"
+            onClick={() => setCover({ url: "", loading: false, error: "" })}
+            className="cursor-pointer rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-[11px] font-bold text-red-700 hover:bg-red-100"
+          >
+            Hapus Gambar
+          </button>
+        )}
+      </div>
+
+      <input type="hidden" name="coverUrl" value={cover.url} />
+      <input
+        id={inputId}
+        type="file"
+        accept="image/*"
+        onChange={handleFileChange}
+        className="mt-2.5 block w-full cursor-pointer rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-700 file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-[#072c4d] file:px-3 file:py-1 file:text-xs file:font-bold file:text-white"
+      />
+
+      {cover.loading && (
+        <p className="mt-2 text-xs font-bold text-[#072c4d]">
+          Sedang mengunggah gambar cover...
+        </p>
+      )}
+      {cover.error && (
+        <p className="mt-2 text-xs font-semibold text-red-700">{cover.error}</p>
+      )}
+
+      {cover.url && (
+        <div className="relative mt-3 flex h-28 flex-col justify-between overflow-hidden rounded-2xl bg-[#072c4d] p-3.5 text-white shadow-sm">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 right-0 w-[70%]"
+          >
+            <img
+              src={cover.url}
+              alt="Preview cover card biru"
+              style={HERO_RIGHT_MASK_STYLE}
+              className="h-full w-full object-cover object-center opacity-85"
+            />
+          </div>
+          <span className="relative z-10 w-fit rounded-md bg-[#f04e18] px-2 py-0.5 text-[10px] font-extrabold uppercase">
+            {previewBadge}
+          </span>
+          <p className="relative z-10 line-clamp-1 max-w-[75%] text-xs font-extrabold text-white">
+            {previewTitle}
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function ModulesCatalog({
   modules,
@@ -58,6 +224,7 @@ export function ModulesCatalog({
   isAdmin: boolean;
   initialQuery?: string;
 }) {
+  const router = useRouter();
   const [createOpen, setCreateOpen] = useState(false);
 
   // Modal Edit & Kelola Bab Cepat dari Kartu Modul (Khusus Admin)
@@ -70,25 +237,21 @@ export function ModulesCatalog({
   const [confirmDeleteModule, setConfirmDeleteModule] =
     useState<CatalogModuleItem | null>(null);
 
-  // State Gambar Cover (Menyatu di Card Biru Ala Hero Banner)
-  const [coverUrl, setCoverUrl] = useState("");
-  const [coverLoading, setCoverLoading] = useState(false);
-  const [coverError, setCoverError] = useState("");
-
-  const [editCoverUrl, setEditCoverUrl] = useState("");
-  const [editCoverLoading, setEditCoverLoading] = useState(false);
-  const [editCoverError, setEditCoverError] = useState("");
+  // State Gambar Cover (Terpusat)
+  const [createCover, setCreateCover] = useState<CoverUploadState>({
+    url: "",
+    loading: false,
+    error: "",
+  });
+  const [editCover, setEditCover] = useState<CoverUploadState>({
+    url: "",
+    loading: false,
+    error: "",
+  });
 
   // Daftar Bab saat membuat modul baru (1 Bab = 1 File PDF)
   const [chapterSlots, setChapterSlots] = useState<ChapterPdfSlot[]>([
-    {
-      title: "Bab 1: ",
-      pdfUrl: "",
-      fileName: "",
-      fileSizeKb: 0,
-      loading: false,
-      error: "",
-    },
+    createEmptySlot(1),
   ]);
 
   const [state, formAction, isPending] = useActionState(
@@ -101,11 +264,29 @@ export function ModulesCatalog({
     initialActionState,
   );
 
+  // Otomatis tutup modal Tambah Modul dan sinkronkan data
+  useEffect(() => {
+    if (state.success) {
+      setCreateOpen(false);
+      setCreateCover({ url: "", loading: false, error: "" });
+      setChapterSlots([createEmptySlot(1)]);
+      router.refresh();
+    }
+  }, [state, router]);
+
+  // Otomatis tutup modal Edit Modul dan sinkronkan data
+  useEffect(() => {
+    if (editState.success) {
+      setEditingModule(null);
+      setEditNewSlots([]);
+      router.refresh();
+    }
+  }, [editState, router]);
+
   const normalizedQuery = initialQuery.trim().toLowerCase();
 
   const filteredModules = modules.filter((m) => {
     if (!normalizedQuery) return true;
-
     return (
       m.title.toLowerCase().includes(normalizedQuery) ||
       m.category.toLowerCase().includes(normalizedQuery) ||
@@ -113,40 +294,18 @@ export function ModulesCatalog({
     );
   });
 
-  // ==================== HANDLER BAB PADA MODAL TAMBAH MODUL ====================
-  function addChapterSlot() {
-    setChapterSlots((prev) => [
-      ...prev,
-      {
-        title: `Bab ${prev.length + 1}: `,
-        pdfUrl: "",
-        fileName: "",
-        fileSizeKb: 0,
-        loading: false,
-        error: "",
-      },
-    ]);
-  }
-
-  function removeChapterSlot(index: number) {
-    setChapterSlots((prev) => prev.filter((_, idx) => idx !== index));
-  }
-
-  function updateSlotTitle(index: number, title: string) {
-    setChapterSlots((prev) =>
-      prev.map((slot, idx) => (idx === index ? { ...slot, title } : slot)),
-    );
-  }
-
-  async function handleSlotPdfUpload(
+  // ==================== SHARED HANDLER UNTUK DAFTAR SLOT BAB PDF ====================
+  async function uploadPdfIntoSlotList(
     index: number,
+    chapterNumber: number,
     e: ChangeEvent<HTMLInputElement>,
+    setList: Dispatch<SetStateAction<ChapterPdfSlot[]>>,
   ) {
     const file = e.target.files?.[0];
     if (!file) return;
 
     if (!file.name.toLowerCase().endsWith(".pdf")) {
-      setChapterSlots((prev) =>
+      setList((prev) =>
         prev.map((slot, idx) =>
           idx === index
             ? { ...slot, error: "Harap pilih file berformat .pdf" }
@@ -156,7 +315,7 @@ export function ModulesCatalog({
       return;
     }
 
-    setChapterSlots((prev) =>
+    setList((prev) =>
       prev.map((slot, idx) =>
         idx === index
           ? { ...slot, loading: true, error: "", fileName: file.name }
@@ -165,34 +324,21 @@ export function ModulesCatalog({
     );
 
     try {
-      const uploadForm = new FormData();
-      uploadForm.append("file", file);
-      uploadForm.append("folder", "modules");
-
-      const response = await fetch("/api/upload", {
-        method: "POST",
-        body: uploadForm,
-      });
-
-      const data = await response.json();
-      if (!response.ok || !data?.url) {
-        throw new Error(data?.error || "Gagal mengunggah file PDF.");
-      }
-
+      const url = await uploadModuleAsset(file);
       const cleanFileName = file.name.replace(/\.pdf$/i, "");
 
-      setChapterSlots((prev) =>
+      setList((prev) =>
         prev.map((slot, idx) => {
           if (idx !== index) return slot;
           const autoTitle =
-            slot.title.trim() === `Bab ${index + 1}:`
-              ? `Bab ${index + 1}: ${cleanFileName}`
+            slot.title.trim() === `Bab ${chapterNumber}:`
+              ? `Bab ${chapterNumber}: ${cleanFileName}`
               : slot.title;
 
           return {
             ...slot,
             title: autoTitle,
-            pdfUrl: String(data.url),
+            pdfUrl: url,
             fileSizeKb: Math.max(1, Math.round(file.size / 1024)),
             loading: false,
             error: "",
@@ -200,7 +346,7 @@ export function ModulesCatalog({
         }),
       );
     } catch (err) {
-      setChapterSlots((prev) =>
+      setList((prev) =>
         prev.map((slot, idx) =>
           idx === index
             ? {
@@ -217,196 +363,40 @@ export function ModulesCatalog({
     }
   }
 
-  // ==================== HANDLER UPLOAD GAMBAR COVER CARD BIRU (ALA HERO BANNER) ====================
-  async function handleCoverImageUpload(
-    e: ChangeEvent<HTMLInputElement>,
-    mode: "create" | "edit",
-  ) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    if (!file.type.startsWith("image/")) {
-      if (mode === "create") {
-        setCoverError("Harap pilih file gambar (JPG, PNG, WEBP).");
-      } else {
-        setEditCoverError("Harap pilih file gambar (JPG, PNG, WEBP).");
-      }
-      return;
-    }
-
-    if (mode === "create") {
-      setCoverLoading(true);
-      setCoverError("");
-    } else {
-      setEditCoverLoading(true);
-      setEditCoverError("");
-    }
-
-    try {
-      const uploadForm = new FormData();
-      uploadForm.append("file", file);
-      uploadForm.append("folder", "modules");
-
-      const response = await fetch("/api/upload", {
-        method: "POST",
-        body: uploadForm,
-      });
-
-      const data = await response.json();
-      if (!response.ok || !data?.url) {
-        throw new Error(data?.error || "Gagal mengunggah gambar cover.");
-      }
-
-      if (mode === "create") {
-        setCoverUrl(String(data.url));
-        setCoverLoading(false);
-      } else {
-        setEditCoverUrl(String(data.url));
-        setEditCoverLoading(false);
-      }
-    } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : "Gagal mengunggah gambar cover.";
-      if (mode === "create") {
-        setCoverLoading(false);
-        setCoverError(msg);
-      } else {
-        setEditCoverLoading(false);
-        setEditCoverError(msg);
-      }
-    }
-  }
-
-  // ==================== HANDLER BAB TAMBAHAN PADA MODAL EDIT MODUL ====================
   function openEditModal(mod: CatalogModuleItem) {
     setEditingModule(mod);
-    setEditCoverUrl(mod.coverUrl ?? "");
-    setEditCoverError("");
+    setEditCover({ url: mod.coverUrl ?? "", loading: false, error: "" });
     setEditNewSlots([]);
-  }
-
-  function addEditChapterSlot() {
-    const baseNum =
-      (editingModule?.chapters.length ?? 0) + editNewSlots.length + 1;
-    setEditNewSlots((prev) => [
-      ...prev,
-      {
-        title: `Bab ${baseNum}: `,
-        pdfUrl: "",
-        fileName: "",
-        fileSizeKb: 0,
-        loading: false,
-        error: "",
-      },
-    ]);
-  }
-
-  function removeEditChapterSlot(index: number) {
-    setEditNewSlots((prev) => prev.filter((_, idx) => idx !== index));
-  }
-
-  function updateEditSlotTitle(index: number, title: string) {
-    setEditNewSlots((prev) =>
-      prev.map((slot, idx) => (idx === index ? { ...slot, title } : slot)),
-    );
-  }
-
-  async function handleEditSlotPdfUpload(
-    index: number,
-    e: ChangeEvent<HTMLInputElement>,
-  ) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    if (!file.name.toLowerCase().endsWith(".pdf")) {
-      setEditNewSlots((prev) =>
-        prev.map((slot, idx) =>
-          idx === index
-            ? { ...slot, error: "Harap pilih file berformat .pdf" }
-            : slot,
-        ),
-      );
-      return;
-    }
-
-    setEditNewSlots((prev) =>
-      prev.map((slot, idx) =>
-        idx === index
-          ? { ...slot, loading: true, error: "", fileName: file.name }
-          : slot,
-      ),
-    );
-
-    try {
-      const uploadForm = new FormData();
-      uploadForm.append("file", file);
-      uploadForm.append("folder", "modules");
-
-      const response = await fetch("/api/upload", {
-        method: "POST",
-        body: uploadForm,
-      });
-
-      const data = await response.json();
-      if (!response.ok || !data?.url) {
-        throw new Error(data?.error || "Gagal mengunggah file PDF.");
-      }
-
-      const cleanFileName = file.name.replace(/\.pdf$/i, "");
-      const chapterNum = (editingModule?.chapters.length ?? 0) + index + 1;
-
-      setEditNewSlots((prev) =>
-        prev.map((slot, idx) => {
-          if (idx !== index) return slot;
-          const autoTitle =
-            slot.title.trim() === `Bab ${chapterNum}:`
-              ? `Bab ${chapterNum}: ${cleanFileName}`
-              : slot.title;
-
-          return {
-            ...slot,
-            title: autoTitle,
-            pdfUrl: String(data.url),
-            fileSizeKb: Math.max(1, Math.round(file.size / 1024)),
-            loading: false,
-            error: "",
-          };
-        }),
-      );
-    } catch (err) {
-      setEditNewSlots((prev) =>
-        prev.map((slot, idx) =>
-          idx === index
-            ? {
-                ...slot,
-                loading: false,
-                error:
-                  err instanceof Error
-                    ? err.message
-                    : "Gagal mengunggah file PDF.",
-              }
-            : slot,
-        ),
-      );
-    }
   }
 
   const readyChaptersForSubmit = chapterSlots
     .filter((s) => s.title.trim().length >= 2 && s.pdfUrl.length >= 5)
-    .map((s) => ({
-      title: s.title.trim(),
-      pdfUrl: s.pdfUrl,
-    }));
+    .map((s) => ({ title: s.title.trim(), pdfUrl: s.pdfUrl }));
 
   const readyEditNewChapters = editNewSlots
     .filter((s) => s.title.trim().length >= 2 && s.pdfUrl.length >= 5)
-    .map((s) => ({
-      title: s.title.trim(),
-      pdfUrl: s.pdfUrl,
-    }));
+    .map((s) => ({ title: s.title.trim(), pdfUrl: s.pdfUrl }));
 
   return (
     <div className="space-y-6">
+      {/* ==================== 1 LOADER SAJA: OVERLAY BLUR SERASI DENGAN GLOBAL LOADING.TSX ==================== */}
+      {(isPending || isEditPending) && (
+        <div
+          role="status"
+          aria-live="polite"
+          aria-busy="true"
+          className="fixed inset-0 z-[80] flex min-h-screen flex-col items-center justify-center bg-white/70 px-4 backdrop-blur-md transition-all"
+        >
+          <div
+            aria-hidden="true"
+            className="h-12 w-12 animate-spin rounded-full border-4 border-slate-200 border-t-[#072c4d]"
+          />
+          <p className="mt-4 text-sm font-semibold text-[#072c4d]">
+            Memuat halaman...
+          </p>
+        </div>
+      )}
+
       {/* Navigasi Breadcrumb + Tombol Back (< Dashboard / Modul Pembelajaran / Kategori) */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <nav
@@ -481,60 +471,70 @@ export function ModulesCatalog({
           {filteredModules.map((mod) => (
             <article
               key={mod.id}
-              className="flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xs transition hover:-translate-y-0.5 hover:shadow-md"
+              className="relative flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white shadow-xs transition hover:-translate-y-0.5 hover:shadow-md"
             >
               <div>
-                {/* Header Gradasi Biru Kartu + Gambar Menyatu Ala Hero Banner */}
-                <div
-                  className={`relative flex h-34 flex-col justify-between overflow-hidden p-4 text-white ${CARD_GRADIENTS[mod.themeIdx % 3]}`}
-                >
-                  {mod.coverUrl && (
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-y-0 right-0 w-[72%]"
-                    >
-                      <img
-                        src={mod.coverUrl}
-                        alt=""
-                        style={{
-                          WebkitMaskImage:
-                            "linear-gradient(to right, transparent 0%, rgba(0,0,0,0.2) 25%, rgba(0,0,0,0.8) 60%, black 90%)",
-                          maskImage:
-                            "linear-gradient(to right, transparent 0%, rgba(0,0,0,0.2) 25%, rgba(0,0,0,0.8) 60%, black 90%)",
-                        }}
-                        className="h-full w-full object-cover object-center opacity-85"
-                      />
+                {/* Header Gradasi Biru Kartu + Pita Lipat 3D di Kiri Atas */}
+                <div className="relative h-36">
+                  <div className="absolute top-3.5 -left-2 z-20 select-none">
+                    <div className="flex items-center rounded-r-full bg-[#f04e18] px-3.5 py-1 text-[11px] font-extrabold tracking-wide text-white shadow-[0_4px_10px_rgba(240,78,24,0.38)]">
+                      <span>{mod.category}</span>
                     </div>
-                  )}
-
-                  <div className="relative z-10 flex items-center justify-between gap-2">
-                    <span className="inline-block rounded-md bg-[#f04e18] px-2.5 py-0.5 text-[10px] font-extrabold tracking-wider text-white uppercase shadow-2xs">
-                      {mod.category}
-                    </span>
-
-                    {/* Di Mode Admin: Tombol Toggle Cepat Published / Draft */}
-                    {isAdmin ? (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          toggleModulePublishAction(mod.id, !mod.isPublished)
-                        }
-                        title="Klik untuk ubah status Published / Draft"
-                        className={`cursor-pointer rounded-full px-2.5 py-0.5 text-[10px] font-extrabold backdrop-blur-xs transition ${
-                          mod.isPublished
-                            ? "bg-emerald-400/25 text-emerald-100 ring-1 ring-emerald-300/50 hover:bg-emerald-400/35"
-                            : "bg-amber-400 text-slate-950 hover:bg-amber-300"
-                        }`}
-                      >
-                        {mod.isPublished ? "● Published" : "● Draft"}
-                      </button>
-                    ) : null}
+                    <span
+                      aria-hidden="true"
+                      className="block h-0 w-0 border-t-[7px] border-t-[#9e2f0a] border-l-[8px] border-l-transparent"
+                    />
                   </div>
 
-                  <div className="relative z-10">
-                    <p className="line-clamp-2 max-w-[78%] text-sm leading-snug font-extrabold text-white drop-shadow-2xs">
-                      {mod.title}
-                    </p>
+                  {/* Area Dalam Cover Biru */}
+                  <div
+                    className={`relative flex h-full flex-col justify-between overflow-hidden rounded-t-2xl p-4 text-white ${CARD_GRADIENTS[mod.themeIdx % 3]}`}
+                  >
+                    {mod.coverUrl && (
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-y-0 right-0 w-[72%]"
+                      >
+                        <img
+                          src={mod.coverUrl}
+                          alt=""
+                          style={HERO_RIGHT_MASK_STYLE}
+                          className="h-full w-full object-cover object-center opacity-85"
+                        />
+                      </div>
+                    )}
+
+                    {/* Baris Atas Kanan: Toggle Published / Draft untuk Admin, atau Info Gratis untuk Peserta */}
+                    <div className="relative z-10 flex items-center justify-end gap-2">
+                      {isAdmin ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            toggleModulePublishAction(mod.id, !mod.isPublished)
+                          }
+                          title="Klik untuk ubah status Published / Draft"
+                          className={`cursor-pointer rounded-full px-2.5 py-0.5 text-[10px] font-extrabold backdrop-blur-xs transition ${
+                            mod.isPublished
+                              ? "bg-emerald-400/25 text-emerald-100 ring-1 ring-emerald-300/50 hover:bg-emerald-400/35"
+                              : "bg-amber-400 text-slate-950 hover:bg-amber-300"
+                          }`}
+                        >
+                          {mod.isPublished ? "● Published" : "● Draft"}
+                        </button>
+                      ) : (
+                        <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-bold text-white backdrop-blur-xs">
+                          {mod.freeChapterLimit > 0
+                            ? `Gratis Bab 1–${mod.freeChapterLimit}`
+                            : "Premium"}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="relative z-10 mt-auto pt-4">
+                      <p className="line-clamp-2 max-w-[78%] text-sm leading-snug font-extrabold text-white drop-shadow-2xs">
+                        {mod.title}
+                      </p>
+                    </div>
                   </div>
                 </div>
 
@@ -555,6 +555,20 @@ export function ModulesCatalog({
                   <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-slate-600">
                     {mod.description}
                   </p>
+
+                  {isAdmin && (
+                    <div className="mt-2.5 flex items-center gap-2 border-t border-slate-100 pt-2">
+                      <span
+                        aria-hidden="true"
+                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#072c4d] text-[10px] font-bold text-white uppercase"
+                      >
+                        {getAuthorInitial(mod.authorName)}
+                      </span>
+                      <span className="truncate text-[11px] font-bold text-slate-700">
+                        {mod.authorName || "Tim Mentor Alumni"}
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -562,7 +576,6 @@ export function ModulesCatalog({
               {isAdmin ? (
                 <div className="border-t border-slate-100 bg-slate-50/70 p-3">
                   <div className="grid grid-cols-2 gap-2">
-                    {/* 1. Tombol Buka / Preview Modul */}
                     <Link
                       href={`/dashboard/modules/${mod.slug}`}
                       className="flex h-9 items-center justify-center gap-1.5 rounded-xl bg-[#072c4d] px-2.5 text-[11px] font-bold text-white shadow-2xs transition hover:bg-[#04182b]"
@@ -589,7 +602,6 @@ export function ModulesCatalog({
                       <span>Buka Modul</span>
                     </Link>
 
-                    {/* 2. Tombol Edit & Kelola Bab Cepat */}
                     <button
                       type="button"
                       onClick={() => openEditModal(mod)}
@@ -612,7 +624,6 @@ export function ModulesCatalog({
                       <span>Edit &amp; Bab</span>
                     </button>
 
-                    {/* 3. Tombol Jadikan Draft / Publish */}
                     <button
                       type="button"
                       onClick={() =>
@@ -651,7 +662,6 @@ export function ModulesCatalog({
                       </span>
                     </button>
 
-                    {/* 4. Tombol Hapus Modul (dengan Konfirmasi) */}
                     <button
                       type="button"
                       onClick={() => setConfirmDeleteModule(mod)}
@@ -680,13 +690,13 @@ export function ModulesCatalog({
                   <div className="flex items-center gap-2">
                     <span
                       aria-hidden="true"
-                      className="flex h-7 w-7 items-center justify-center rounded-full bg-[#072c4d] text-[11px] font-bold text-white"
+                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#072c4d] text-[11px] font-bold text-white uppercase"
                     >
-                      M
+                      {getAuthorInitial(mod.authorName)}
                     </span>
-                    <div>
-                      <p className="text-[11px] font-bold text-slate-800">
-                        Tim Mentor Alumni
+                    <div className="min-w-0">
+                      <p className="truncate text-[11px] font-bold text-slate-800">
+                        {mod.authorName || "Tim Mentor Alumni"}
                       </p>
                     </div>
                   </div>
@@ -799,7 +809,7 @@ export function ModulesCatalog({
                 )}
               </div>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <div>
                   <label
                     htmlFor="edit-mod-cat"
@@ -818,6 +828,31 @@ export function ModulesCatalog({
                   {editState.fieldErrors?.category && (
                     <p className="mt-1 text-xs font-semibold text-red-700">
                       {editState.fieldErrors.category}
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="edit-mod-author"
+                    className="mb-1 block text-xs font-bold text-slate-800"
+                  >
+                    Pembuat Modul <span className="text-red-600">*</span>
+                  </label>
+                  <input
+                    id="edit-mod-author"
+                    type="text"
+                    name="authorName"
+                    required
+                    defaultValue={
+                      editingModule.authorName || "Tim Mentor Alumni"
+                    }
+                    placeholder="Contoh: Kak Ainul / Tim Mentor"
+                    className="h-11 w-full rounded-xl border border-slate-200 bg-slate-100 px-3.5 text-xs text-slate-900 focus:border-[#072c4d] focus:bg-white focus:outline-none"
+                  />
+                  {editState.fieldErrors?.authorName && (
+                    <p className="mt-1 text-xs font-semibold text-red-700">
+                      {editState.fieldErrors.authorName}
                     </p>
                   )}
                 </div>
@@ -863,79 +898,13 @@ export function ModulesCatalog({
                 )}
               </div>
 
-              {/* Upload Gambar Cover Card Biru (Menyatu Ala Hero Banner) */}
-              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <label
-                      htmlFor="edit-mod-cover"
-                      className="block text-xs font-extrabold text-slate-900"
-                    >
-                      Gambar Cover Card Biru (Opsional — Menyatu Ala Hero Banner)
-                    </label>
-                    <p className="mt-0.5 text-[11px] text-slate-600">
-                      Gambar akan ditempatkan di sisi kanan card biru dan menyatu
-                      mulus dengan gradasi biru.
-                    </p>
-                  </div>
-                  {editCoverUrl && (
-                    <button
-                      type="button"
-                      onClick={() => setEditCoverUrl("")}
-                      className="cursor-pointer rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-[11px] font-bold text-red-700 hover:bg-red-100"
-                    >
-                      Hapus Gambar
-                    </button>
-                  )}
-                </div>
-
-                <input type="hidden" name="coverUrl" value={editCoverUrl} />
-                <input
-                  id="edit-mod-cover"
-                  type="file"
-                  accept="image/*"
-                  onChange={(e) => handleCoverImageUpload(e, "edit")}
-                  className="mt-2.5 block w-full cursor-pointer rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-700 file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-[#072c4d] file:px-3 file:py-1 file:text-xs file:font-bold file:text-white"
-                />
-
-                {editCoverLoading && (
-                  <p className="mt-2 text-xs font-bold text-[#072c4d]">
-                    Sedang mengunggah gambar cover...
-                  </p>
-                )}
-                {editCoverError && (
-                  <p className="mt-2 text-xs font-semibold text-red-700">
-                    {editCoverError}
-                  </p>
-                )}
-
-                {editCoverUrl && (
-                  <div className="relative mt-3 flex h-28 flex-col justify-between overflow-hidden rounded-2xl bg-[#072c4d] p-3.5 text-white shadow-sm">
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-y-0 right-0 w-[70%]"
-                    >
-                      <img
-                        src={editCoverUrl}
-                        alt="Preview cover card biru"
-                        style={{
-                          WebkitMaskImage:
-                            "linear-gradient(to right, transparent 0%, rgba(0,0,0,0.2) 25%, rgba(0,0,0,0.8) 60%, black 90%)",
-                          maskImage:
-                            "linear-gradient(to right, transparent 0%, rgba(0,0,0,0.2) 25%, rgba(0,0,0,0.8) 60%, black 90%)",
-                        }}
-                        className="h-full w-full object-cover object-center opacity-85"
-                      />
-                    </div>
-                    <span className="relative z-10 w-fit rounded-md bg-[#f04e18] px-2 py-0.5 text-[10px] font-extrabold uppercase">
-                      {editingModule.category || "KATEGORI"}
-                    </span>
-                    <p className="relative z-10 line-clamp-1 max-w-[75%] text-xs font-extrabold text-white">
-                      Preview Tampilan Card Biru Modul
-                    </p>
-                  </div>
-                )}
-              </div>
+              <CoverImageField
+                inputId="edit-mod-cover"
+                cover={editCover}
+                setCover={setEditCover}
+                previewBadge={editingModule.category || "KATEGORI"}
+                previewTitle="Preview Tampilan Card Biru Modul"
+              />
 
               {/* Daftar Bab yang Sudah Ada di Modul Ini */}
               <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
@@ -945,13 +914,20 @@ export function ModulesCatalog({
                       Daftar Bab Saat Ini ({editingModule.chapters.length} Bab)
                     </p>
                     <p className="text-[11px] text-slate-600">
-                       Anda dapat menghapus bab lama atau menambah file PDF bab
+                      Anda dapat menghapus bab lama atau menambah file PDF bab
                       baru di bawah.
                     </p>
                   </div>
                   <button
                     type="button"
-                    onClick={addEditChapterSlot}
+                    onClick={() =>
+                      setEditNewSlots((prev) => [
+                        ...prev,
+                        createEmptySlot(
+                          editingModule.chapters.length + prev.length + 1,
+                        ),
+                      ])
+                    }
                     className="h-8 cursor-pointer rounded-xl bg-[#072c4d] px-3 text-xs font-bold text-white transition hover:bg-[#04182b]"
                   >
                     + Tambah Bab Baru
@@ -1024,7 +1000,11 @@ export function ModulesCatalog({
                             </span>
                             <button
                               type="button"
-                              onClick={() => removeEditChapterSlot(idx)}
+                              onClick={() =>
+                                setEditNewSlots((prev) =>
+                                  prev.filter((_, i) => i !== idx),
+                                )
+                              }
                               className="cursor-pointer rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-[11px] font-bold text-red-700 hover:bg-red-100"
                             >
                               Batal
@@ -1036,7 +1016,13 @@ export function ModulesCatalog({
                               type="text"
                               value={slot.title}
                               onChange={(e) =>
-                                updateEditSlotTitle(idx, e.target.value)
+                                setEditNewSlots((prev) =>
+                                  prev.map((s, i) =>
+                                    i === idx
+                                      ? { ...s, title: e.target.value }
+                                      : s,
+                                  ),
+                                )
                               }
                               placeholder={`Judul Bab ${nextNumber}`}
                               className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-900 focus:border-[#072c4d] focus:bg-white focus:outline-none"
@@ -1047,7 +1033,14 @@ export function ModulesCatalog({
                             <input
                               type="file"
                               accept="application/pdf,.pdf"
-                              onChange={(e) => handleEditSlotPdfUpload(idx, e)}
+                              onChange={(e) =>
+                                uploadPdfIntoSlotList(
+                                  idx,
+                                  nextNumber,
+                                  e,
+                                  setEditNewSlots,
+                                )
+                              }
                               className="block w-full cursor-pointer rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-700 file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-[#072c4d] file:px-3 file:py-1 file:text-xs file:font-bold file:text-white"
                             />
                           </div>
@@ -1236,7 +1229,7 @@ export function ModulesCatalog({
                 )}
               </div>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <div>
                   <label
                     htmlFor="mod-cat"
@@ -1255,6 +1248,29 @@ export function ModulesCatalog({
                   {state.fieldErrors?.category && (
                     <p className="mt-1 text-xs font-semibold text-red-700">
                       {state.fieldErrors.category}
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="mod-author"
+                    className="mb-1 block text-xs font-bold text-slate-800"
+                  >
+                    Pembuat Modul <span className="text-red-600">*</span>
+                  </label>
+                  <input
+                    id="mod-author"
+                    type="text"
+                    name="authorName"
+                    required
+                    defaultValue="Tim Mentor Alumni"
+                    placeholder="Contoh: Kak Ainul / Tim Mentor"
+                    className="h-11 w-full rounded-xl border border-slate-200 bg-slate-100 px-3.5 text-xs text-slate-900 focus:border-[#072c4d] focus:bg-white focus:outline-none"
+                  />
+                  {state.fieldErrors?.authorName && (
+                    <p className="mt-1 text-xs font-semibold text-red-700">
+                      {state.fieldErrors.authorName}
                     </p>
                   )}
                 </div>
@@ -1305,80 +1321,13 @@ export function ModulesCatalog({
                 )}
               </div>
 
-              {/* ==================== UPLOAD GAMBAR COVER CARD BIRU (ALA HERO BANNER) ==================== */}
-              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <label
-                      htmlFor="mod-cover-file"
-                      className="block text-xs font-extrabold text-slate-900"
-                    >
-                      Import Gambar Card Biru (Opsional — Menyatu Ala Hero Banner)
-                    </label>
-                    <p className="mt-0.5 text-[11px] text-slate-600">
-                      Pilih gambar ilustrasi/foto untuk bagian kanan card biru
-                      modul (otomatis menyatu dengan gradasi biru seperti Hero
-                      Banner).
-                    </p>
-                  </div>
-                  {coverUrl && (
-                    <button
-                      type="button"
-                      onClick={() => setCoverUrl("")}
-                      className="cursor-pointer rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-[11px] font-bold text-red-700 hover:bg-red-100"
-                    >
-                      Hapus Gambar
-                    </button>
-                  )}
-                </div>
-
-                <input type="hidden" name="coverUrl" value={coverUrl} />
-                <input
-                  id="mod-cover-file"
-                  type="file"
-                  accept="image/*"
-                  onChange={(e) => handleCoverImageUpload(e, "create")}
-                  className="mt-2.5 block w-full cursor-pointer rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-700 file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-[#072c4d] file:px-3 file:py-1 file:text-xs file:font-bold file:text-white"
-                />
-
-                {coverLoading && (
-                  <p className="mt-2 text-xs font-bold text-[#072c4d]">
-                    Sedang mengunggah gambar cover...
-                  </p>
-                )}
-                {coverError && (
-                  <p className="mt-2 text-xs font-semibold text-red-700">
-                    {coverError}
-                  </p>
-                )}
-
-                {coverUrl && (
-                  <div className="relative mt-3 flex h-28 flex-col justify-between overflow-hidden rounded-2xl bg-[#072c4d] p-3.5 text-white shadow-sm">
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-y-0 right-0 w-[70%]"
-                    >
-                      <img
-                        src={coverUrl}
-                        alt="Preview cover card biru"
-                        style={{
-                          WebkitMaskImage:
-                            "linear-gradient(to right, transparent 0%, rgba(0,0,0,0.2) 25%, rgba(0,0,0,0.8) 60%, black 90%)",
-                          maskImage:
-                            "linear-gradient(to right, transparent 0%, rgba(0,0,0,0.2) 25%, rgba(0,0,0,0.8) 60%, black 90%)",
-                        }}
-                        className="h-full w-full object-cover object-center opacity-85"
-                      />
-                    </div>
-                    <span className="relative z-10 w-fit rounded-md bg-[#f04e18] px-2 py-0.5 text-[10px] font-extrabold uppercase">
-                      PREVIEW CARD
-                    </span>
-                    <p className="relative z-10 line-clamp-1 max-w-[75%] text-xs font-extrabold text-white">
-                      Gambar Menyatu di Sisi Kanan Card Biru
-                    </p>
-                  </div>
-                )}
-              </div>
+              <CoverImageField
+                inputId="mod-cover-file"
+                cover={createCover}
+                setCover={setCreateCover}
+                previewBadge="PREVIEW CARD"
+                previewTitle="Gambar Menyatu di Sisi Kanan Card Biru"
+              />
 
               {/* ==================== UPLOAD PDF TERPISAH TIAP BAB ==================== */}
               <div className="rounded-2xl border border-[#0c4f82]/30 bg-sky-50/40 p-4">
@@ -1394,7 +1343,12 @@ export function ModulesCatalog({
                   </div>
                   <button
                     type="button"
-                    onClick={addChapterSlot}
+                    onClick={() =>
+                      setChapterSlots((prev) => [
+                        ...prev,
+                        createEmptySlot(prev.length + 1),
+                      ])
+                    }
                     className="h-8 cursor-pointer rounded-xl bg-[#072c4d] px-3 text-xs font-bold text-white shadow-2xs transition hover:bg-[#04182b]"
                   >
                     + Tambah Bab {chapterSlots.length + 1}
@@ -1415,7 +1369,11 @@ export function ModulesCatalog({
                         {chapterSlots.length > 1 && (
                           <button
                             type="button"
-                            onClick={() => removeChapterSlot(idx)}
+                            onClick={() =>
+                              setChapterSlots((prev) =>
+                                prev.filter((_, i) => i !== idx),
+                              )
+                            }
                             className="cursor-pointer rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-[11px] font-bold text-red-700 hover:bg-red-100"
                           >
                             Hapus Bab {idx + 1}
@@ -1423,7 +1381,6 @@ export function ModulesCatalog({
                         )}
                       </div>
 
-                      {/* Input Judul Bab */}
                       <div className="mt-2.5">
                         <label
                           htmlFor={`slot-title-${idx}`}
@@ -1435,13 +1392,20 @@ export function ModulesCatalog({
                           id={`slot-title-${idx}`}
                           type="text"
                           value={slot.title}
-                          onChange={(e) => updateSlotTitle(idx, e.target.value)}
+                          onChange={(e) =>
+                            setChapterSlots((prev) =>
+                              prev.map((s, i) =>
+                                i === idx
+                                  ? { ...s, title: e.target.value }
+                                  : s,
+                              ),
+                            )
+                          }
                           placeholder={`Contoh: Bab ${idx + 1}: Konsep Dasar Materi`}
                           className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-900 focus:border-[#072c4d] focus:bg-white focus:outline-none"
                         />
                       </div>
 
-                      {/* Pilih File PDF Khusus Bab Ini */}
                       <div className="mt-2.5">
                         <label
                           htmlFor={`slot-pdf-${idx}`}
@@ -1453,7 +1417,14 @@ export function ModulesCatalog({
                           id={`slot-pdf-${idx}`}
                           type="file"
                           accept="application/pdf,.pdf"
-                          onChange={(e) => handleSlotPdfUpload(idx, e)}
+                          onChange={(e) =>
+                            uploadPdfIntoSlotList(
+                              idx,
+                              idx + 1,
+                              e,
+                              setChapterSlots,
+                            )
+                          }
                           className="block w-full cursor-pointer rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-700 file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-[#072c4d] file:px-3 file:py-1 file:text-xs file:font-bold file:text-white"
                         />
                       </div>

@@ -267,6 +267,7 @@ model Module {
   description      String?  @db.Text
   coverUrl         String?
   category         String?
+  authorName       String?  @default("Tim Mentor Alumni")
   isPublished      Boolean  @default(false)
   freeChapterLimit Int      @default(1) // bab 1..N gratis
   sortOrder        Int      @default(0)

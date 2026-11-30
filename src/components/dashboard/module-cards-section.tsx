@@ -5,6 +5,7 @@ export type ModuleCardItem = {
   slug?: string;
   title: string;
   category: string;
+  authorName?: string;
   description: string;
   coverUrl?: string | null;
   chapterCount: number;
@@ -46,40 +47,57 @@ export function ModuleCardsSection({
           {modules.map((mod) => (
             <article
               key={mod.id}
-              className="flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xs transition hover:-translate-y-0.5 hover:shadow-md"
+              className="relative flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white shadow-xs transition hover:-translate-y-0.5 hover:shadow-md"
             >
               <div>
-                {/* Cover Biru Mentok Kiri, Kanan, dan Atas Card + Gambar Menyatu Ala Hero Banner */}
-                <div
-                  className={`relative flex h-34 flex-col justify-between overflow-hidden p-4 text-white ${CARD_GRADIENTS[mod.themeIdx % 3]}`}
-                >
-                  {mod.coverUrl && (
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-y-0 right-0 w-[72%]"
-                    >
-                      <img
-                        src={mod.coverUrl}
-                        alt=""
-                        style={{
-                          WebkitMaskImage:
-                            "linear-gradient(to right, transparent 0%, rgba(0,0,0,0.2) 25%, rgba(0,0,0,0.8) 60%, black 90%)",
-                          maskImage:
-                            "linear-gradient(to right, transparent 0%, rgba(0,0,0,0.2) 25%, rgba(0,0,0,0.8) 60%, black 90%)",
-                        }}
-                        className="h-full w-full object-cover object-center opacity-85"
-                      />
+                {/* Cover Biru + Pita Lipat 3D di Kiri Atas (Persis Gambar Referensi) */}
+                <div className="relative h-34">
+                  {/* Pita Lipat 3D (Folded Left Ribbon Badge) yang Menempel & Melipat di Tepi Kiri Card */}
+                  <div className="absolute top-3.5 -left-2 z-20 select-none">
+                    <div className="flex items-center rounded-r-full bg-[#f04e18] px-3.5 py-1 text-[11px] font-extrabold tracking-wide text-white shadow-[0_4px_10px_rgba(240,78,24,0.38)]">
+                      <span>{mod.category}</span>
                     </div>
-                  )}
-
-                  <div className="relative z-10">
-                    <span className="inline-block rounded-md bg-[#f04e18] px-2.5 py-0.5 text-[10px] font-extrabold tracking-wider text-white uppercase shadow-2xs">
-                      {mod.category}
-                    </span>
+                    {/* Segitiga Lipatan Bawah Pita (3D Fold) */}
+                    <span
+                      aria-hidden="true"
+                      className="block h-0 w-0 border-t-[7px] border-t-[#9e2f0a] border-l-[8px] border-l-transparent"
+                    />
                   </div>
-                  <p className="relative z-10 line-clamp-2 max-w-[78%] text-xs leading-snug font-extrabold text-white drop-shadow-2xs">
-                    {mod.title}
-                  </p>
+
+                  <div
+                    className={`relative flex h-full flex-col justify-between overflow-hidden rounded-t-2xl p-4 text-white ${CARD_GRADIENTS[mod.themeIdx % 3]}`}
+                  >
+                    {mod.coverUrl && (
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-y-0 right-0 w-[72%]"
+                      >
+                        <img
+                          src={mod.coverUrl}
+                          alt=""
+                          style={{
+                            WebkitMaskImage:
+                              "linear-gradient(to right, transparent 0%, rgba(0,0,0,0.2) 25%, rgba(0,0,0,0.8) 60%, black 90%)",
+                            maskImage:
+                              "linear-gradient(to right, transparent 0%, rgba(0,0,0,0.2) 25%, rgba(0,0,0,0.8) 60%, black 90%)",
+                          }}
+                          className="h-full w-full object-cover object-center opacity-85"
+                        />
+                      </div>
+                    )}
+
+                    <div className="relative z-10 flex justify-end">
+                      <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-bold text-white backdrop-blur-xs">
+                        {mod.freeLimit > 0
+                          ? `Gratis Bab 1–${mod.freeLimit}`
+                          : "Premium"}
+                      </span>
+                    </div>
+
+                    <p className="relative z-10 mt-auto line-clamp-2 max-w-[78%] pt-3 text-xs leading-snug font-extrabold text-white drop-shadow-2xs">
+                      {mod.title}
+                    </p>
+                  </div>
                 </div>
 
                 {/* Judul & Deskripsi */}
@@ -93,18 +111,21 @@ export function ModuleCardsSection({
                 </div>
               </div>
 
-              {/* Footer Kartu: Info & Tombol Bulat Play */}
+              {/* Footer Kartu: Info Pembuat Modul Dinamis & Tombol Bulat Play */}
               <div className="mt-2 flex items-center justify-between border-t border-slate-100 px-4 py-3">
                 <div className="flex items-center gap-2">
                   <span
                     aria-hidden="true"
-                    className="flex h-7 w-7 items-center justify-center rounded-full bg-[#072c4d] text-[11px] font-bold text-white"
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#072c4d] text-[11px] font-bold text-white uppercase"
                   >
-                    M
+                    {(mod.authorName || "Tim Mentor Alumni")
+                      .trim()
+                      .charAt(0)
+                      .toUpperCase()}
                   </span>
-                  <div>
-                    <p className="text-[11px] font-bold text-slate-800">
-                      Tim Mentor Alumni
+                  <div className="min-w-0">
+                    <p className="truncate text-[11px] font-bold text-slate-800">
+                      {mod.authorName || "Tim Mentor Alumni"}
                     </p>
                   </div>
                 </div>

@@ -1,5 +1,6 @@
 import { requireAuthUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/prisma";
+import { getModuleAuthorMap } from "@/app/actions/module-actions";
 import {
   ModulesCatalog,
   type CatalogModuleItem,
@@ -14,27 +15,31 @@ export default async function ModulesListPage({
   const user = await requireAuthUser();
   const isAdmin = user.role === "ADMIN";
 
-  const dbModules = await prisma.module.findMany({
-    where: isAdmin ? {} : { isPublished: true },
-    orderBy: { sortOrder: "asc" },
-    include: {
-      chapters: {
-        orderBy: { sortOrder: "asc" },
-        select: {
-          id: true,
-          sortOrder: true,
-          title: true,
-          pdfUrl: true,
+  const [dbModules, authorMap] = await Promise.all([
+    prisma.module.findMany({
+      where: isAdmin ? {} : { isPublished: true },
+      orderBy: { sortOrder: "asc" },
+      include: {
+        chapters: {
+          orderBy: { sortOrder: "asc" },
+          select: {
+            id: true,
+            sortOrder: true,
+            title: true,
+            pdfUrl: true,
+          },
         },
       },
-    },
-  });
+    }),
+    getModuleAuthorMap(),
+  ]);
 
   const modules: CatalogModuleItem[] = dbModules.map((m, idx) => ({
     id: m.id,
     slug: m.slug,
     title: m.title,
     category: m.category ?? "MODUL KEDINASAN",
+    authorName: authorMap.get(m.id) ?? "Tim Mentor Alumni",
     description:
       m.description ??
       "Pelajari konsep inti, rumus cepat, dan rangkuman materi terkurasi beserta latihan soal per bab.",

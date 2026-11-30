@@ -1,5 +1,6 @@
 import { requireAuthUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/prisma";
+import { getModuleAuthorMap } from "@/app/actions/module-actions";
 import {
   DashboardHeroBanner,
   type BannerSlideItem,
@@ -88,6 +89,7 @@ export default async function DashboardOverviewPage() {
     totalModuleCount,
     totalTryoutCount,
     studiedModuleLogs,
+    moduleAuthorMap,
   ] = await Promise.all([
     prisma.module.findMany({
       where: isAdmin ? {} : { isPublished: true },
@@ -144,6 +146,7 @@ export default async function DashboardOverviewPage() {
       },
       select: { targetId: true },
     }),
+    getModuleAuthorMap(),
   ]);
 
   const bannerSlides = dbBanners.length > 0 ? dbBanners : PREVIEW_BANNERS;
@@ -165,6 +168,7 @@ export default async function DashboardOverviewPage() {
     slug: m.slug,
     title: m.title,
     category: m.category ?? "MODUL KEDINASAN",
+    authorName: moduleAuthorMap.get(m.id) ?? "Tim Mentor Alumni",
     description:
       m.description ??
       "Pelajari konsep inti, rumus cepat, dan rangkuman materi terkurasi beserta latihan soal per bab.",

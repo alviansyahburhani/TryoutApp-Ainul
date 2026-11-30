@@ -1,7 +1,8 @@
 "use client";
 
-import { useActionState, useState, type ChangeEvent } from "react";
+import { useActionState, useEffect, useState, type ChangeEvent } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   createChapterAction,
   deleteChapterAction,
@@ -42,6 +43,7 @@ export function ModuleReader({
   isAdmin: boolean;
   isPremium: boolean;
 }) {
+  const router = useRouter();
   const [addChapterOpen, setAddChapterOpen] = useState(false);
   const [pdfDataUrl, setPdfDataUrl] = useState("");
   const [pdfLoading, setPdfLoading] = useState(false);
@@ -94,8 +96,37 @@ export function ModuleReader({
     initialChapterState,
   );
 
+  // Otomatis tutup modal Tambah Bab & sinkronkan halaman tanpa reload ke-2
+  useEffect(() => {
+    if (state.success) {
+      setAddChapterOpen(false);
+      setPdfDataUrl("");
+      setPdfInfo("");
+      setPdfError("");
+      router.refresh();
+    }
+  }, [state, router]);
+
   return (
     <div className="space-y-4">
+      {/* ==================== 1 LOADER SAJA: OVERLAY BLUR SERASI DENGAN GLOBAL LOADING.TSX ==================== */}
+      {isPending && (
+        <div
+          role="status"
+          aria-live="polite"
+          aria-busy="true"
+          className="fixed inset-0 z-[80] flex min-h-screen flex-col items-center justify-center bg-white/70 px-4 backdrop-blur-md transition-all"
+        >
+          <div
+            aria-hidden="true"
+            className="h-12 w-12 animate-spin rounded-full border-4 border-slate-200 border-t-[#072c4d]"
+          />
+          <p className="mt-4 text-sm font-semibold text-[#072c4d]">
+            Memuat halaman...
+          </p>
+        </div>
+      )}
+
       {/* Navigasi Breadcrumb + Tombol Back (< Modul Pembelajaran / Kategori / Judul Modul) */}
       <nav
         aria-label="Breadcrumb"

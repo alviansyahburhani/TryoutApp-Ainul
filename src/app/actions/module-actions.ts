@@ -11,6 +11,7 @@ export type ModuleActionState = {
   fieldErrors?: {
     title?: string;
     category?: string;
+    authorName?: string;
     description?: string;
     freeChapterLimit?: string;
   };
@@ -27,6 +28,10 @@ export type ChapterActionState = {
   };
 };
 
+// =====================================================================
+//  SHARED HELPERS & VALIDATION SCHEMAS
+// =====================================================================
+
 function slugify(text: string): string {
   return text
     .toLowerCase()
@@ -37,7 +42,7 @@ function slugify(text: string): string {
     .slice(0, 60);
 }
 
-const createModuleSchema = z.object({
+const moduleFormSchema = z.object({
   title: z
     .string()
     .trim()
@@ -48,6 +53,11 @@ const createModuleSchema = z.object({
     .trim()
     .min(2, "Kategori wajib diisi (contoh: TWK KEDINASAN, TIU NUMERIK, TKP)")
     .max(40, "Kategori maksimal 40 karakter"),
+  authorName: z
+    .string()
+    .trim()
+    .min(2, "Nama pembuat modul minimal 2 karakter")
+    .max(60, "Nama pembuat modul maksimal 60 karakter"),
   description: z
     .string()
     .trim()
@@ -62,6 +72,108 @@ const createModuleSchema = z.object({
   isPublished: z.boolean(),
 });
 
+const chapterSchema = z.object({
+  moduleId: z.string().min(1),
+  moduleSlug: z.string().min(1),
+  title: z
+    .string()
+    .trim()
+    .min(3, "Judul bab minimal 3 karakter")
+    .max(120, "Judul bab maksimal 120 karakter"),
+  body: z.string().trim().optional().or(z.literal("")),
+  pdfUrl: z
+    .string()
+    .trim()
+    .min(5, "Silakan pilih file PDF materi untuk bab ini"),
+  videoUrl: z.string().trim().optional().or(z.literal("")),
+});
+
+let authorColumnEnsured = false;
+
+/**
+ * Memastikan kolom `authorName` tersedia di tabel `modules` (satu sumber fungsi, tanpa duplikasi).
+ */
+export async function ensureModuleAuthorColumn() {
+  if (authorColumnEnsured) return;
+  try {
+    await prisma.$executeRawUnsafe(
+      `ALTER TABLE "modules" ADD COLUMN IF NOT EXISTS "authorName" TEXT DEFAULT 'Tim Mentor Alumni';`,
+    );
+    authorColumnEnsured = true;
+  } catch {
+    // Ignore if already exists
+  }
+}
+
+/**
+ * Mengambil peta `moduleId -> authorName` dari database secara terpusat
+ * untuk digunakan baik di halaman `/dashboard` maupun `/dashboard/modules`.
+ */
+export async function getModuleAuthorMap(): Promise<Map<string, string>> {
+  await ensureModuleAuthorColumn();
+  const rows = await prisma
+    .$queryRaw<Array<{ id: string; authorName: string | null }>>`
+      SELECT "id", "authorName" FROM "modules"
+    `
+    .catch(() => [] as Array<{ id: string; authorName: string | null }>);
+
+  return new Map(
+    rows.map((r) => [r.id, r.authorName?.trim() || "Tim Mentor Alumni"]),
+  );
+}
+
+/**
+ * Mengubah error validasi Zod menjadi objek `fieldErrors` per kolom input.
+ */
+function extractFieldErrors<T extends Record<string, string | undefined>>(
+  issues: z.ZodIssue[],
+): T {
+  const fieldErrors = {} as T;
+  for (const issue of issues) {
+    const key = issue.path[0] as keyof T | undefined;
+    if (key && !fieldErrors[key]) {
+      fieldErrors[key] = issue.message as T[keyof T];
+    }
+  }
+  return fieldErrors;
+}
+
+/**
+ * Mem-parsing JSON daftar bab PDF yang dikirim dari form Tambah Modul maupun Edit Modul.
+ */
+function parseChaptersJson(
+  rawValue: FormDataEntryValue | null,
+): Array<{ title: string; pdfUrl: string }> {
+  if (typeof rawValue !== "string" || !rawValue.trim().startsWith("[")) {
+    return [];
+  }
+  try {
+    const parsed = JSON.parse(rawValue) as Array<{
+      title?: string;
+      pdfUrl?: string;
+    }>;
+    return parsed
+      .map((c) => ({
+        title: String(c.title ?? "").trim(),
+        pdfUrl: String(c.pdfUrl ?? "").trim(),
+      }))
+      .filter((c) => c.title.length >= 2 && c.pdfUrl.length >= 5);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Merevalidasi seluruh path yang menampilkan data modul secara konsisten.
+ */
+function revalidateModulePaths(slug?: string) {
+  revalidatePath("/dashboard");
+  revalidatePath("/dashboard/modules");
+  if (slug) {
+    revalidatePath(`/dashboard/modules/${slug}`);
+  }
+}
+
 // =====================================================================
 //  1. BUAT MODUL BARU (ADMIN)
 // =====================================================================
@@ -70,10 +182,12 @@ export async function createModuleAction(
   formData: FormData,
 ): Promise<ModuleActionState> {
   const admin = await requireAdminUser();
+  await ensureModuleAuthorColumn();
 
-  const parsed = createModuleSchema.safeParse({
+  const parsed = moduleFormSchema.safeParse({
     title: formData.get("title"),
     category: formData.get("category"),
+    authorName: formData.get("authorName") || "Tim Mentor Alumni",
     description: formData.get("description"),
     coverUrl: formData.get("coverUrl") ?? "",
     freeChapterLimit: formData.get("freeChapterLimit") ?? 1,
@@ -81,39 +195,17 @@ export async function createModuleAction(
   });
 
   if (!parsed.success) {
-    const fieldErrors: NonNullable<ModuleActionState["fieldErrors"]> = {};
-    for (const issue of parsed.error.issues) {
-      const key = issue.path[0] as keyof typeof fieldErrors | undefined;
-      if (key && !fieldErrors[key]) {
-        fieldErrors[key] = issue.message;
-      }
-    }
-    return { fieldErrors };
+    return {
+      fieldErrors: extractFieldErrors<
+        NonNullable<ModuleActionState["fieldErrors"]>
+      >(parsed.error.issues),
+    };
   }
 
   const baseSlug = slugify(parsed.data.title) || "modul";
   const uniqueSlug = `${baseSlug}-${Math.random().toString(36).slice(2, 6)}`;
   const count = await prisma.module.count();
-
-  // Baca daftar bab (beserta file PDF per bab) yang di-upload Admin saat membuat modul
-  let importedChapters: Array<{ title: string; pdfUrl: string }> = [];
-  const rawChaptersJson = formData.get("chaptersJson");
-  if (typeof rawChaptersJson === "string" && rawChaptersJson.trim().startsWith("[")) {
-    try {
-      const parsedJson = JSON.parse(rawChaptersJson) as Array<{
-        title?: string;
-        pdfUrl?: string;
-      }>;
-      importedChapters = parsedJson
-        .map((c) => ({
-          title: String(c.title ?? "").trim(),
-          pdfUrl: String(c.pdfUrl ?? "").trim(),
-        }))
-        .filter((c) => c.title.length >= 2 && c.pdfUrl.length >= 5);
-    } catch {
-      importedChapters = [];
-    }
-  }
+  const importedChapters = parseChaptersJson(formData.get("chaptersJson"));
 
   const created = await prisma.module.create({
     data: {
@@ -127,19 +219,21 @@ export async function createModuleAction(
       sortOrder: count,
       ...(importedChapters.length > 0
         ? {
-            chapters: {
-              create: importedChapters.map((ch, idx) => ({
-                title: ch.title,
-                sortOrder: idx + 1,
-                isPublished: true,
-                pdfUrl: ch.pdfUrl,
-                content: { body: "" },
-              })),
-            },
-          }
+          chapters: {
+            create: importedChapters.map((ch, idx) => ({
+              title: ch.title,
+              sortOrder: idx + 1,
+              isPublished: true,
+              pdfUrl: ch.pdfUrl,
+              content: { body: "" },
+            })),
+          },
+        }
         : {}),
     },
   });
+
+  await prisma.$executeRaw`UPDATE "modules" SET "authorName" = ${parsed.data.authorName} WHERE "id" = ${created.id}`;
 
   await prisma.auditLog.create({
     data: {
@@ -155,8 +249,7 @@ export async function createModuleAction(
     },
   });
 
-  revalidatePath("/dashboard");
-  revalidatePath("/dashboard/modules");
+  revalidateModulePaths(created.slug);
 
   return {
     success:
@@ -183,10 +276,7 @@ export async function updateModuleSettingsAction(formData: FormData) {
 
   const updated = await prisma.module.update({
     where: { id: moduleId },
-    data: {
-      freeChapterLimit,
-      isPublished,
-    },
+    data: { freeChapterLimit, isPublished },
   });
 
   await prisma.auditLog.create({
@@ -199,9 +289,7 @@ export async function updateModuleSettingsAction(formData: FormData) {
     },
   });
 
-  revalidatePath("/dashboard");
-  revalidatePath("/dashboard/modules");
-  revalidatePath(`/dashboard/modules/${updated.slug}`);
+  revalidateModulePaths(updated.slug);
 }
 
 // =====================================================================
@@ -212,15 +300,17 @@ export async function updateModuleFullAction(
   formData: FormData,
 ): Promise<ModuleActionState> {
   const admin = await requireAdminUser();
+  await ensureModuleAuthorColumn();
 
   const moduleId = String(formData.get("moduleId") ?? "");
   if (!moduleId) {
     return { error: "ID Modul tidak ditemukan." };
   }
 
-  const parsed = createModuleSchema.safeParse({
+  const parsed = moduleFormSchema.safeParse({
     title: formData.get("title"),
     category: formData.get("category"),
+    authorName: formData.get("authorName") || "Tim Mentor Alumni",
     description: formData.get("description"),
     coverUrl: formData.get("coverUrl") ?? "",
     freeChapterLimit: formData.get("freeChapterLimit") ?? 1,
@@ -228,39 +318,14 @@ export async function updateModuleFullAction(
   });
 
   if (!parsed.success) {
-    const fieldErrors: NonNullable<ModuleActionState["fieldErrors"]> = {};
-    for (const issue of parsed.error.issues) {
-      const key = issue.path[0] as keyof typeof fieldErrors | undefined;
-      if (key && !fieldErrors[key]) {
-        fieldErrors[key] = issue.message;
-      }
-    }
-    return { fieldErrors };
+    return {
+      fieldErrors: extractFieldErrors<
+        NonNullable<ModuleActionState["fieldErrors"]>
+      >(parsed.error.issues),
+    };
   }
 
-  // Baca bab baru tambahan jika Admin ikut mengupload bab baru di modal Edit
-  let newChapters: Array<{ title: string; pdfUrl: string }> = [];
-  const rawChaptersJson = formData.get("chaptersJson");
-  if (
-    typeof rawChaptersJson === "string" &&
-    rawChaptersJson.trim().startsWith("[")
-  ) {
-    try {
-      const parsedJson = JSON.parse(rawChaptersJson) as Array<{
-        title?: string;
-        pdfUrl?: string;
-      }>;
-      newChapters = parsedJson
-        .map((c) => ({
-          title: String(c.title ?? "").trim(),
-          pdfUrl: String(c.pdfUrl ?? "").trim(),
-        }))
-        .filter((c) => c.title.length >= 2 && c.pdfUrl.length >= 5);
-    } catch {
-      newChapters = [];
-    }
-  }
-
+  const newChapters = parseChaptersJson(formData.get("chaptersJson"));
   const existingChapterCount = await prisma.moduleChapter.count({
     where: { moduleId },
   });
@@ -276,19 +341,21 @@ export async function updateModuleFullAction(
       isPublished: parsed.data.isPublished,
       ...(newChapters.length > 0
         ? {
-            chapters: {
-              create: newChapters.map((ch, idx) => ({
-                title: ch.title,
-                sortOrder: existingChapterCount + idx + 1,
-                isPublished: true,
-                pdfUrl: ch.pdfUrl,
-                content: { body: "" },
-              })),
-            },
-          }
+          chapters: {
+            create: newChapters.map((ch, idx) => ({
+              title: ch.title,
+              sortOrder: existingChapterCount + idx + 1,
+              isPublished: true,
+              pdfUrl: ch.pdfUrl,
+              content: { body: "" },
+            })),
+          },
+        }
         : {}),
     },
   });
+
+  await prisma.$executeRaw`UPDATE "modules" SET "authorName" = ${parsed.data.authorName} WHERE "id" = ${updated.id}`;
 
   await prisma.auditLog.create({
     data: {
@@ -304,9 +371,7 @@ export async function updateModuleFullAction(
     },
   });
 
-  revalidatePath("/dashboard");
-  revalidatePath("/dashboard/modules");
-  revalidatePath(`/dashboard/modules/${updated.slug}`);
+  revalidateModulePaths(updated.slug);
 
   return {
     success:
@@ -339,9 +404,7 @@ export async function toggleModulePublishAction(
     },
   });
 
-  revalidatePath("/dashboard");
-  revalidatePath("/dashboard/modules");
-  revalidatePath(`/dashboard/modules/${updated.slug}`);
+  revalidateModulePaths(updated.slug);
 }
 
 // =====================================================================
@@ -360,29 +423,12 @@ export async function deleteModuleAction(moduleId: string) {
     },
   });
 
-  revalidatePath("/dashboard");
-  revalidatePath("/dashboard/modules");
+  revalidateModulePaths();
 }
 
 // =====================================================================
 //  4. TAMBAH BAB MATERI KE DALAM MODUL (ADMIN)
 // =====================================================================
-const chapterSchema = z.object({
-  moduleId: z.string().min(1),
-  moduleSlug: z.string().min(1),
-  title: z
-    .string()
-    .trim()
-    .min(3, "Judul bab minimal 3 karakter")
-    .max(120, "Judul bab maksimal 120 karakter"),
-  body: z.string().trim().optional().or(z.literal("")),
-  pdfUrl: z
-    .string()
-    .trim()
-    .min(5, "Silakan pilih file PDF materi untuk bab ini"),
-  videoUrl: z.string().trim().optional().or(z.literal("")),
-});
-
 export async function createChapterAction(
   _prev: ChapterActionState,
   formData: FormData,
@@ -399,29 +445,23 @@ export async function createChapterAction(
   });
 
   if (!parsed.success) {
-    const fieldErrors: NonNullable<ChapterActionState["fieldErrors"]> = {};
-    for (const issue of parsed.error.issues) {
-      const key = issue.path[0] as keyof typeof fieldErrors | undefined;
-      if (key && !fieldErrors[key]) {
-        fieldErrors[key] = issue.message;
-      }
-    }
-    return { fieldErrors };
+    return {
+      fieldErrors: extractFieldErrors<
+        NonNullable<ChapterActionState["fieldErrors"]>
+      >(parsed.error.issues),
+    };
   }
 
   const chapterCount = await prisma.moduleChapter.count({
     where: { moduleId: parsed.data.moduleId },
   });
-
   const nextSortOrder = chapterCount + 1;
 
   const created = await prisma.moduleChapter.create({
     data: {
       moduleId: parsed.data.moduleId,
       title: parsed.data.title,
-      content: {
-        body: parsed.data.body,
-      },
+      content: { body: parsed.data.body },
       pdfUrl: parsed.data.pdfUrl || null,
       videoUrl: parsed.data.videoUrl || null,
       sortOrder: nextSortOrder,
@@ -439,8 +479,7 @@ export async function createChapterAction(
     },
   });
 
-  revalidatePath("/dashboard/modules");
-  revalidatePath(`/dashboard/modules/${parsed.data.moduleSlug}`);
+  revalidateModulePaths(parsed.data.moduleSlug);
 
   return { success: `Bab ${nextSortOrder} berhasil ditambahkan!` };
 }
@@ -475,7 +514,5 @@ export async function deleteChapterAction(
     ),
   );
 
-  revalidatePath("/dashboard/modules");
-  revalidatePath(`/dashboard/modules/${moduleSlug}`);
+  revalidateModulePaths(moduleSlug);
 }
-
