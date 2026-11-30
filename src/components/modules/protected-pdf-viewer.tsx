@@ -465,9 +465,9 @@ export function ProtectedPdfViewer({
   function toggleFullscreen() {
     if (!wrapperRef.current) return;
     if (!document.fullscreenElement) {
-      wrapperRef.current.requestFullscreen().catch(() => {});
+      wrapperRef.current.requestFullscreen().catch(() => { });
     } else {
-      document.exitFullscreen().catch(() => {});
+      document.exitFullscreen().catch(() => { });
     }
   }
 
@@ -660,9 +660,8 @@ export function ProtectedPdfViewer({
         {/* Scroll Container Seluruh Bab */}
         <div
           ref={scrollAreaRef}
-          className={`overflow-y-auto px-3 py-5 sm:px-8 ${
-            isFullscreen ? "h-screen" : "h-[780px]"
-          }`}
+          className={`overflow-y-auto px-3 py-5 sm:px-8 ${isFullscreen ? "h-screen" : "h-[780px]"
+            }`}
         >
           {loading && (
             <div className="flex h-96 flex-col items-center justify-center gap-3 text-center">

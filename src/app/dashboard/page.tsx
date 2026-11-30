@@ -1,6 +1,7 @@
 import { requireAuthUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/prisma";
 import { getModuleAuthorMap } from "@/app/actions/module-actions";
+import { getTryoutExtraMetaMap } from "@/app/actions/tryout-actions";
 import {
   DashboardHeroBanner,
   type BannerSlideItem,
@@ -40,42 +41,6 @@ const PREVIEW_BANNERS: BannerSlideItem[] = [
   },
 ];
 
-const PREVIEW_TRYOUTS: TryoutCardItem[] = [
-  {
-    id: "preview-to-1",
-    title: "Tryout Akbar SKD Kedinasan Paket 01 (Standar CAT)",
-    category: "SKD CAT",
-    description:
-      "Simulasi 110 soal (TWK, TIU, TKP) dengan ambang batas resmi, analisis waktu, dan pembahasan detail.",
-    questionCount: 110,
-    durationMinutes: 100,
-    freeAttemptLimit: 1,
-    themeIdx: 0,
-  },
-  {
-    id: "preview-to-2",
-    title: "Tryout Intensif TIU & Penalaran Kuantitatif 2x Speed",
-    category: "INTENSIF TIU",
-    description:
-      "Latihan khusus 60 soal numerik dan analitis untuk meningkatkan kecepatan hitung dan akurasi jawaban.",
-    questionCount: 60,
-    durationMinutes: 60,
-    freeAttemptLimit: 1,
-    themeIdx: 1,
-  },
-  {
-    id: "preview-to-3",
-    title: "Simulasi Akhir Pemantapan Seleksi Kompetensi Dasar",
-    category: "PEMANTAPAN",
-    description:
-      "Uji kesiapan akhir dengan soal prediktif HOTS dan evaluasi kelemahan per sub-materi secara otomatis.",
-    questionCount: 110,
-    durationMinutes: 100,
-    freeAttemptLimit: 0,
-    themeIdx: 2,
-  },
-];
-
 export default async function DashboardOverviewPage() {
   const user = await requireAuthUser();
   const isAdmin = user.role === "ADMIN";
@@ -90,6 +55,7 @@ export default async function DashboardOverviewPage() {
     totalTryoutCount,
     studiedModuleLogs,
     moduleAuthorMap,
+    tryoutExtraMetaMap,
   ] = await Promise.all([
     prisma.module.findMany({
       where: isAdmin ? {} : { isPublished: true },
@@ -147,6 +113,7 @@ export default async function DashboardOverviewPage() {
       select: { targetId: true },
     }),
     getModuleAuthorMap(),
+    getTryoutExtraMetaMap(),
   ]);
 
   const bannerSlides = dbBanners.length > 0 ? dbBanners : PREVIEW_BANNERS;
@@ -178,21 +145,24 @@ export default async function DashboardOverviewPage() {
     themeIdx: idx % 3,
   }));
 
-  const displayTryouts: TryoutCardItem[] =
-    tryouts.length > 0
-      ? tryouts.map((t, idx) => ({
-          id: t.id,
-          title: t.title,
-          category: t.category ?? "SKD KEDINASAN",
-          description:
-            t.description ??
-            "Simulasi CAT dengan sistem timer waktu nyata, bobot penilaian resmi, dan pembahasan lengkap.",
-          questionCount: t._count.questions,
-          durationMinutes: t.durationMinutes,
-          freeAttemptLimit: t.freeAttemptLimit,
-          themeIdx: idx % 3,
-        }))
-      : PREVIEW_TRYOUTS;
+  const displayTryouts: TryoutCardItem[] = tryouts.map((t, idx) => {
+    const extra = tryoutExtraMetaMap.get(t.id);
+    return {
+      id: t.id,
+      slug: t.slug,
+      title: t.title,
+      category: t.category ?? "SKD CAT",
+      authorName: extra?.authorName ?? "Tim Mentor Alumni",
+      description:
+        t.description ??
+        "Simulasi CAT dengan sistem timer waktu nyata, bobot penilaian resmi, dan pembahasan lengkap.",
+      coverUrl: extra?.coverUrl ?? null,
+      questionCount: t._count.questions,
+      durationMinutes: t.durationMinutes,
+      freeQuestionLimit: t.freeQuestionLimit ?? 5,
+      themeIdx: idx % 3,
+    };
+  });
 
   const statsProps = {
     completedTryouts: completedAttempts.length,

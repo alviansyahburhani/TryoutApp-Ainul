@@ -307,7 +307,9 @@ model Tryout {
   slug              String   @unique
   title             String
   description       String?  @db.Text
+  coverUrl          String?
   category          String?  // "UTBK", "CPNS", dll
+  authorName        String?  @default("Tim Mentor Alumni")
   durationMinutes   Int      @default(90)
   isPublished       Boolean  @default(false)
   freeAttemptLimit  Int      @default(1)  // jumlah percobaan gratis

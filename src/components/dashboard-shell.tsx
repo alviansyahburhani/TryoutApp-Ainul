@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { DashboardTopbar } from "@/components/dashboard/topbar";
 import { DashboardSidebar } from "@/components/dashboard/sidebar";
 
@@ -33,6 +33,20 @@ export function DashboardShell({
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
+
+  // Dengarkan sinyal dari Ruang Ujian CAT agar sidebar otomatis mengecil (collapse) saat peserta mulai mengerjakan soal
+  useEffect(() => {
+    function handleSidebarControl(e: Event) {
+      const detail = (e as CustomEvent<{ collapsed?: boolean }>).detail;
+      if (typeof detail?.collapsed === "boolean") {
+        setIsCollapsed(detail.collapsed);
+      }
+      setMobileOpen(false);
+    }
+    window.addEventListener("tryout:sidebar", handleSidebarControl);
+    return () =>
+      window.removeEventListener("tryout:sidebar", handleSidebarControl);
+  }, []);
 
   return (
     <div className="flex min-h-screen flex-col bg-[#f8fafc] text-slate-900">
