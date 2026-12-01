@@ -1,8 +1,13 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { requireAdminUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/prisma";
+import {
+  formatBriefDateId,
+  formatIdrCurrency,
+  generateSecureInvoiceNumber,
+  revalidateBillingEcosystemPaths,
+} from "@/lib/billing-domain";
 
 export type BillingActionResult = {
   ok: boolean;
@@ -15,37 +20,6 @@ class BillingGuardError extends Error {
     super(message);
     this.name = "BillingGuardError";
   }
-}
-
-function revalidateAllBillingPaths() {
-  revalidatePath("/dashboard");
-  revalidatePath("/dashboard/billing", "layout");
-  revalidatePath("/dashboard/users");
-  revalidatePath("/dashboard/chat");
-}
-
-function generateInvoiceNumber(now = new Date()): string {
-  const yyyy = now.getFullYear();
-  const mm = String(now.getMonth() + 1).padStart(2, "0");
-  const dd = String(now.getDate()).padStart(2, "0");
-  const rand = `${String(now.getTime()).slice(-3)}${Math.floor(100 + Math.random() * 900)}`;
-  return `INV-${yyyy}${mm}${dd}-${rand}`;
-}
-
-function formatDateBriefId(d: Date): string {
-  return new Intl.DateTimeFormat("id-ID", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  }).format(d);
-}
-
-function formatIdrServer(amount: number): string {
-  return new Intl.NumberFormat("id-ID", {
-    style: "currency",
-    currency: "IDR",
-    maximumFractionDigits: 0,
-  }).format(amount);
 }
 
 // =====================================================================
@@ -116,7 +90,7 @@ export async function savePlanAction(input: {
       },
     });
 
-    revalidateAllBillingPaths();
+    revalidateBillingEcosystemPaths();
     return {
       ok: true,
       message: input.id
@@ -132,17 +106,28 @@ export async function togglePlanActiveAction(input: {
   planId: string;
 }): Promise<BillingActionResult> {
   try {
-    await requireAdminUser();
+    const admin = await requireAdminUser();
     const plan = await prisma.plan.findUnique({ where: { id: input.planId } });
     if (!plan) return { ok: false, error: "Paket tidak ditemukan." };
 
     const nextActive = !plan.isActive;
-    await prisma.plan.update({
-      where: { id: plan.id },
-      data: { isActive: nextActive },
-    });
+    await prisma.$transaction([
+      prisma.plan.update({
+        where: { id: plan.id },
+        data: { isActive: nextActive },
+      }),
+      prisma.auditLog.create({
+        data: {
+          actorId: admin.id,
+          action: nextActive ? "PLAN_ACTIVATED" : "PLAN_DEACTIVATED",
+          targetType: "Plan",
+          targetId: plan.id,
+          meta: { name: plan.name, isActive: nextActive },
+        },
+      }),
+    ]);
 
-    revalidateAllBillingPaths();
+    revalidateBillingEcosystemPaths();
     return {
       ok: true,
       message: nextActive
@@ -158,7 +143,7 @@ export async function deletePlanAction(input: {
   planId: string;
 }): Promise<BillingActionResult> {
   try {
-    await requireAdminUser();
+    const admin = await requireAdminUser();
     const plan = await prisma.plan.findUnique({
       where: { id: input.planId },
       include: {
@@ -168,19 +153,41 @@ export async function deletePlanAction(input: {
     if (!plan) return { ok: false, error: "Paket tidak ditemukan." };
 
     if (plan._count.orders > 0 || plan._count.subscriptions > 0) {
-      await prisma.plan.update({
-        where: { id: plan.id },
-        data: { isActive: false },
-      });
-      revalidateAllBillingPaths();
+      await prisma.$transaction([
+        prisma.plan.update({
+          where: { id: plan.id },
+          data: { isActive: false },
+        }),
+        prisma.auditLog.create({
+          data: {
+            actorId: admin.id,
+            action: "PLAN_ARCHIVED",
+            targetType: "Plan",
+            targetId: plan.id,
+            meta: { name: plan.name },
+          },
+        }),
+      ]);
+      revalidateBillingEcosystemPaths();
       return {
         ok: true,
         message: `Paket "${plan.name}" sudah memiliki riwayat transaksi sehingga otomatis dinonaktifkan agar riwayat invoice tetap aman.`,
       };
     }
 
-    await prisma.plan.delete({ where: { id: plan.id } });
-    revalidateAllBillingPaths();
+    await prisma.$transaction([
+      prisma.plan.delete({ where: { id: plan.id } }),
+      prisma.auditLog.create({
+        data: {
+          actorId: admin.id,
+          action: "PLAN_DELETED",
+          targetType: "Plan",
+          targetId: plan.id,
+          meta: { name: plan.name },
+        },
+      }),
+    ]);
+    revalidateBillingEcosystemPaths();
     return { ok: true, message: `Paket "${plan.name}" berhasil dihapus.` };
   } catch {
     return { ok: false, error: "Gagal menghapus paket langganan." };
@@ -263,7 +270,7 @@ export async function savePaymentMethodAction(input: {
       },
     });
 
-    revalidateAllBillingPaths();
+    revalidateBillingEcosystemPaths();
     return {
       ok: true,
       message: input.id
@@ -279,19 +286,32 @@ export async function togglePaymentMethodActiveAction(input: {
   methodId: string;
 }): Promise<BillingActionResult> {
   try {
-    await requireAdminUser();
+    const admin = await requireAdminUser();
     const method = await prisma.paymentMethod.findUnique({
       where: { id: input.methodId },
     });
     if (!method) return { ok: false, error: "Metode pembayaran tidak ditemukan." };
 
     const nextActive = !method.isActive;
-    await prisma.paymentMethod.update({
-      where: { id: method.id },
-      data: { isActive: nextActive },
-    });
+    await prisma.$transaction([
+      prisma.paymentMethod.update({
+        where: { id: method.id },
+        data: { isActive: nextActive },
+      }),
+      prisma.auditLog.create({
+        data: {
+          actorId: admin.id,
+          action: nextActive
+            ? "PAYMENT_METHOD_ACTIVATED"
+            : "PAYMENT_METHOD_DEACTIVATED",
+          targetType: "PaymentMethod",
+          targetId: method.id,
+          meta: { name: method.name, isActive: nextActive },
+        },
+      }),
+    ]);
 
-    revalidateAllBillingPaths();
+    revalidateBillingEcosystemPaths();
     return {
       ok: true,
       message: nextActive
@@ -307,7 +327,7 @@ export async function deletePaymentMethodAction(input: {
   methodId: string;
 }): Promise<BillingActionResult> {
   try {
-    await requireAdminUser();
+    const admin = await requireAdminUser();
     const method = await prisma.paymentMethod.findUnique({
       where: { id: input.methodId },
       include: { _count: { select: { orders: true } } },
@@ -315,19 +335,41 @@ export async function deletePaymentMethodAction(input: {
     if (!method) return { ok: false, error: "Metode pembayaran tidak ditemukan." };
 
     if (method._count.orders > 0) {
-      await prisma.paymentMethod.update({
-        where: { id: method.id },
-        data: { isActive: false },
-      });
-      revalidateAllBillingPaths();
+      await prisma.$transaction([
+        prisma.paymentMethod.update({
+          where: { id: method.id },
+          data: { isActive: false },
+        }),
+        prisma.auditLog.create({
+          data: {
+            actorId: admin.id,
+            action: "PAYMENT_METHOD_ARCHIVED",
+            targetType: "PaymentMethod",
+            targetId: method.id,
+            meta: { name: method.name },
+          },
+        }),
+      ]);
+      revalidateBillingEcosystemPaths();
       return {
         ok: true,
         message: `Metode "${method.name}" sudah tercatat pada riwayat invoice sehingga dinonaktifkan agar arsip aman.`,
       };
     }
 
-    await prisma.paymentMethod.delete({ where: { id: method.id } });
-    revalidateAllBillingPaths();
+    await prisma.$transaction([
+      prisma.paymentMethod.delete({ where: { id: method.id } }),
+      prisma.auditLog.create({
+        data: {
+          actorId: admin.id,
+          action: "PAYMENT_METHOD_DELETED",
+          targetType: "PaymentMethod",
+          targetId: method.id,
+          meta: { name: method.name },
+        },
+      }),
+    ]);
+    revalidateBillingEcosystemPaths();
     return { ok: true, message: `Metode "${method.name}" berhasil dihapus.` };
   } catch {
     return { ok: false, error: "Gagal menghapus metode pembayaran." };
@@ -387,6 +429,11 @@ export async function approveOrderAction(input: {
           `Order #${order.invoiceNo} sudah berstatus LUNAS sebelumnya. Aktivasi ganda ditahan otomatis.`,
         );
       }
+      if (order.status !== "WAITING_VERIFICATION" && order.status !== "PENDING") {
+        throw new BillingGuardError(
+          `Order #${order.invoiceNo} sudah berstatus ${order.status} (dibatalkan/kadaluarsa/ditolak) sehingga tidak dapat disetujui.`,
+        );
+      }
 
       // 2. Kunci baris User di PostgreSQL selama perhitungan masa aktif langganan
       await tx.$queryRaw`SELECT id FROM users WHERE id = ${order.userId} FOR UPDATE`;
@@ -419,8 +466,8 @@ export async function approveOrderAction(input: {
       const invoiceChatBody = [
         `Pembayaran Disetujui — Invoice Resmi #${order.invoiceNo}`,
         `Paket: ${order.plan.name} (${order.plan.durationDays} Hari)`,
-        `Nominal Lunas: ${formatIdrServer(order.totalAmount)}`,
-        `Masa Aktif Pro: ${formatDateBriefId(now)} s/d ${formatDateBriefId(endsAt)}`,
+        `Nominal Lunas: ${formatIdrCurrency(order.totalAmount)}`,
+        `Masa Aktif Pro: ${formatBriefDateId(now)} s/d ${formatBriefDateId(endsAt)}`,
         `Seluruh modul materi PDF, simulasi tryout CAT, & ID Card Pro Anda sudah aktif. Anda dapat mengunduh Invoice PDF resmi di menu Billing & Paket.`,
       ].join("\n");
 
@@ -492,7 +539,7 @@ export async function approveOrderAction(input: {
       successMsg = `Pembayaran #${order.invoiceNo} disetujui! Paket "${order.plan.name}" telah aktif dan Invoice resmi otomatis dikirim ke Chat ${targetUser.name || targetUser.email}.`;
     });
 
-    revalidateAllBillingPaths();
+    revalidateBillingEcosystemPaths();
     return {
       ok: true,
       message: successMsg,
@@ -523,32 +570,42 @@ export async function rejectOrderAction(input: {
     }
 
     const now = new Date();
-    const order = await prisma.order.findUnique({
-      where: { id: input.orderId },
-      include: {
-        plan: true,
-        user: { select: { id: true, name: true, email: true } },
-      },
-    });
-
-    if (!order) {
-      return { ok: false, error: "Data order tidak ditemukan." };
-    }
-    if (order.status === "PAID") {
-      return {
-        ok: false,
-        error: "Order yang sudah berstatus Lunas tidak dapat ditolak.",
-      };
-    }
-
-    const rejectChatBody = [
-      `Verifikasi Pembayaran Ditolak — #${order.invoiceNo}`,
-      `Paket: ${order.plan.name}`,
-      `Alasan: ${reason}`,
-      `Silakan periksa kembali bukti transfer Anda atau balas pesan ini untuk konfirmasi ke Admin.`,
-    ].join("\n");
+    let rejectedInvoiceNo = "";
 
     await prisma.$transaction(async (tx) => {
+      // Kunci baris Order di PostgreSQL agar tidak bertabrakan dengan Admin lain yang menekan Accept
+      await tx.$queryRaw`SELECT id FROM orders WHERE id = ${input.orderId} FOR UPDATE`;
+
+      const order = await tx.order.findUnique({
+        where: { id: input.orderId },
+        include: {
+          plan: true,
+        },
+      });
+
+      if (!order) {
+        throw new BillingGuardError("Data order tidak ditemukan.");
+      }
+      if (order.status === "PAID") {
+        throw new BillingGuardError(
+          `Order #${order.invoiceNo} sudah berstatus LUNAS sehingga tidak dapat ditolak.`,
+        );
+      }
+      if (order.status !== "WAITING_VERIFICATION" && order.status !== "PENDING") {
+        throw new BillingGuardError(
+          `Order #${order.invoiceNo} sudah berstatus ${order.status} dan tidak dapat ditolak ulang.`,
+        );
+      }
+
+      rejectedInvoiceNo = order.invoiceNo;
+
+      const rejectChatBody = [
+        `Verifikasi Pembayaran Ditolak — #${order.invoiceNo}`,
+        `Paket: ${order.plan.name}`,
+        `Alasan: ${reason}`,
+        `Silakan periksa kembali bukti transfer Anda atau balas pesan ini untuk konfirmasi ke Admin.`,
+      ].join("\n");
+
       await tx.order.update({
         where: { id: order.id },
         data: {
@@ -593,12 +650,15 @@ export async function rejectOrderAction(input: {
       });
     });
 
-    revalidateAllBillingPaths();
+    revalidateBillingEcosystemPaths();
     return {
       ok: true,
-      message: `Pembayaran #${order.invoiceNo} ditolak dan pemberitahuan telah dikirim ke Chat peserta.`,
+      message: `Pembayaran #${rejectedInvoiceNo} ditolak dan pemberitahuan telah dikirim ke Chat peserta.`,
     };
-  } catch {
+  } catch (err) {
+    if (err instanceof BillingGuardError) {
+      return { ok: false, error: err.message };
+    }
     return { ok: false, error: "Gagal menolak pembayaran." };
   }
 }
@@ -631,7 +691,7 @@ export async function grantPlanDirectlyByAdminAction(input: {
       };
     }
 
-    const invoiceNo = generateInvoiceNumber(now);
+    const invoiceNo = generateSecureInvoiceNumber(now);
     const noteClean =
       input.adminNote?.trim() || "Aktivasi paket langsung oleh Admin";
     let successMsg = "";
@@ -729,7 +789,7 @@ export async function grantPlanDirectlyByAdminAction(input: {
         const granterName =
           activeSub.grantedBy?.name || activeSub.grantedBy?.email || "Admin";
         throw new BillingGuardError(
-          `Peserta masih memiliki paket aktif "${activeSub.plan.name}" hingga ${formatDateBriefId(activeSub.endsAt)} (diaktifkan oleh ${granterName}). Centang kotak konfirmasi perpanjangan terlebih dahulu jika benar ingin menambah durasi.`,
+          `Peserta masih memiliki paket aktif "${activeSub.plan.name}" hingga ${formatBriefDateId(activeSub.endsAt)} (diaktifkan oleh ${granterName}). Centang kotak konfirmasi perpanjangan terlebih dahulu jika benar ingin menambah durasi.`,
         );
       }
 
@@ -775,8 +835,8 @@ export async function grantPlanDirectlyByAdminAction(input: {
         const chatBody = [
           `Paket Pro Diaktifkan — Invoice Resmi #${invoiceNo}`,
           `Paket: ${plan.name} (${plan.durationDays} Hari)`,
-          `Nominal: ${formatIdrServer(plan.price)}`,
-          `Masa Aktif Pro: ${formatDateBriefId(now)} s/d ${formatDateBriefId(endsAt)}`,
+          `Nominal: ${formatIdrCurrency(plan.price)}`,
+          `Masa Aktif Pro: ${formatBriefDateId(now)} s/d ${formatBriefDateId(endsAt)}`,
           `Catatan: ${noteClean}`,
         ].join("\n");
 
@@ -830,7 +890,7 @@ export async function grantPlanDirectlyByAdminAction(input: {
         : `Paket "${plan.name}" berhasil diaktifkan untuk ${targetUser.name || targetUser.email} (tanpa cetak invoice).`;
     });
 
-    revalidateAllBillingPaths();
+    revalidateBillingEcosystemPaths();
     return {
       ok: true,
       message: successMsg,

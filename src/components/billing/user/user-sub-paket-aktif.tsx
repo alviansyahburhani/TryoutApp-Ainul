@@ -207,7 +207,7 @@ export function UserSubPaketAktif({
               href="/dashboard/billing/invoice"
               className="inline-flex h-11 items-center rounded-xl border border-slate-300 bg-white px-5 text-xs font-bold text-slate-700 transition hover:bg-slate-50"
             >
-              Cek Riwayat Invoice Saya
+              Buka Pesanan &amp; Invoice
             </Link>
           </div>
         </section>

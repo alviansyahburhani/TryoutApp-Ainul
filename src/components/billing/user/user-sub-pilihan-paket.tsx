@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ChangeEvent, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import {
   createClientIdempotencyKey,
@@ -15,18 +15,16 @@ export function UserSubPilihanPaket({
   isPremium,
   plans,
   methods,
-  waitingOrder,
-  onSubmitOrderWithProof,
+  activeOngoingOrder,
+  onCheckoutOrder,
 }: {
   isPremium: boolean;
   plans: AdminPlanItem[];
   methods: AdminPaymentMethodItem[];
-  waitingOrder: AdminOrderItem | null;
-  onSubmitOrderWithProof: (payload: {
+  activeOngoingOrder: AdminOrderItem | null;
+  onCheckoutOrder: (payload: {
     planId: string;
     paymentMethodId: string;
-    proofUrl: string;
-    userNote: string;
     idempotencyKey: string;
   }) => Promise<boolean>;
 }) {
@@ -34,10 +32,6 @@ export function UserSubPilihanPaket({
   const [selectedMethodId, setSelectedMethodId] = useState<string>(
     methods[0]?.id ?? "",
   );
-  const [proofUrl, setProofUrl] = useState("");
-  const [userNote, setUserNote] = useState("");
-  const [uploadingProof, setUploadingProof] = useState(false);
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [formError, setFormError] = useState("");
   const [idempotencyKey, setIdempotencyKey] = useState(() =>
     createClientIdempotencyKey(),
@@ -49,48 +43,8 @@ export function UserSubPilihanPaket({
   function openCheckoutModal(plan: AdminPlanItem) {
     setSelectedPlan(plan);
     setSelectedMethodId(methods[0]?.id ?? "");
-    setProofUrl("");
-    setUserNote("");
     setFormError("");
     setIdempotencyKey(createClientIdempotencyKey());
-  }
-
-  async function handleCopyText(key: string, text: string) {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopiedKey(key);
-      window.setTimeout(() => setCopiedKey(null), 1800);
-    } catch {
-      // ignore
-    }
-  }
-
-  async function handleUploadProofFile(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setFormError("");
-    setUploadingProof(true);
-    try {
-      const fd = new FormData();
-      fd.append("file", file);
-      fd.append("folder", "proofs");
-
-      const res = await fetch("/api/upload", {
-        method: "POST",
-        body: fd,
-      });
-      const data = await res.json();
-      if (!res.ok || !data?.url) {
-        setFormError(data?.error || "Gagal mengunggah foto bukti bayar.");
-      } else {
-        setProofUrl(String(data.url));
-      }
-    } catch {
-      setFormError("Terjadi kesalahan jaringan saat mengunggah bukti bayar.");
-    } finally {
-      setUploadingProof(false);
-      e.target.value = "";
-    }
   }
 
   async function handleSubmitCheckout(e: FormEvent<HTMLFormElement>) {
@@ -99,22 +53,14 @@ export function UserSubPilihanPaket({
 
     if (!activeMethod) {
       setFormError(
-        "Admin belum mengatur metode rekening/QRIS aktif. Silakan hubungi Admin via Chat.",
-      );
-      return;
-    }
-    if (!proofUrl.trim()) {
-      setFormError(
-        "Mohon unggah foto atau screenshot bukti pembayaran terlebih dahulu.",
+        "Admin belum mengatur metode rekening/QRIS aktif. Silakan hubungi Admin.",
       );
       return;
     }
 
-    const ok = await onSubmitOrderWithProof({
+    const ok = await onCheckoutOrder({
       planId: selectedPlan.id,
       paymentMethodId: activeMethod.id,
-      proofUrl,
-      userNote: userNote.trim(),
       idempotencyKey,
     });
 
@@ -127,22 +73,26 @@ export function UserSubPilihanPaket({
 
   return (
     <div className="space-y-5">
-      {/* Banner Info Jika Ada Pesanan yang Masih Menunggu Verifikasi Admin */}
-      {waitingOrder && (
+      {/* Banner Info Jika Peserta Memiliki Pesanan Aktif (Proses Pembayaran / Menunggu Accept) */}
+      {activeOngoingOrder && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950 shadow-2xs">
           <div>
             <p className="font-extrabold text-amber-900">
-              Bukti Pembayaran #{waitingOrder.invoiceNo} Sedang Menunggu Verifikasi Admin
+              {activeOngoingOrder.status === "PENDING"
+                ? `Pesanan #${activeOngoingOrder.invoiceNo} Sedang Dalam Proses Pembayaran`
+                : `Pesanan #${activeOngoingOrder.invoiceNo} Sedang Menunggu Accept Admin`}
             </p>
             <p className="mt-0.5 text-amber-900/85">
-              Paket <strong>{waitingOrder.planName}</strong> ({formatRupiah(waitingOrder.totalAmount)}) sedang diperiksa Admin. Begitu disetujui, paket Pro dan Invoice PDF Anda langsung aktif.
+              Paket <strong>{activeOngoingOrder.planName}</strong> (
+              {formatRupiah(activeOngoingOrder.totalAmount)}). Buka halaman{" "}
+              <strong>Pesanan &amp; Invoice</strong> untuk melihat batas waktu pembayaran atau status verifikasinya.
             </p>
           </div>
           <Link
             href="/dashboard/billing/invoice"
-            className="inline-flex h-9 shrink-0 items-center rounded-xl bg-amber-900 px-3.5 text-xs font-extrabold text-white hover:bg-amber-950"
+            className="inline-flex h-9 shrink-0 items-center rounded-xl bg-[#f04e18] px-4 text-xs font-extrabold text-white shadow-2xs hover:bg-[#d94110]"
           >
-            Cek Riwayat Invoice
+            Buka Pesanan &amp; Invoice
           </Link>
         </div>
       )}
@@ -155,16 +105,16 @@ export function UserSubPilihanPaket({
             </h1>
             <p className="mt-0.5 text-xs text-slate-500">
               {isPremium
-                ? "Anda sudah berstatus Member Pro. Pembelian paket baru akan otomatis menambahkan masa aktif setelah tanggal berakhir paket Anda saat ini."
-                : "Pilih paket Pro sesuai target belajar Anda untuk membuka seluruh bab modul PDF, semua soal tryout CAT, dan ID Card Member Pro."}
+                ? "Anda sudah berstatus Member Pro. Checkout paket baru akan otomatis menambahkan masa aktif setelah tanggal berakhir paket Anda saat ini."
+                : "Pilih paket Pro sesuai target belajar Anda, lakukan checkout, lalu selesaikan pembayaran dalam batas waktu 24 jam."}
             </p>
           </div>
 
           <Link
-            href="/dashboard/billing/aktif"
+            href="/dashboard/billing/invoice"
             className="inline-flex h-9 items-center rounded-xl border border-[#072c4d] bg-white px-3.5 text-xs font-extrabold text-[#072c4d] transition hover:bg-sky-50"
           >
-            Lihat Paket Aktif Saya
+            Lihat Pesanan &amp; Invoice
           </Link>
         </div>
 
@@ -174,7 +124,7 @@ export function UserSubPilihanPaket({
               Belum ada paket langganan yang tersedia saat ini.
             </p>
             <p className="mt-1 text-xs text-slate-500">
-              Silakan hubungi Mentor melalui menu Konsultasi untuk informasi pendaftaran paket Pro.
+              Silakan hubungi Admin melalui menu Chat untuk informasi paket Pro.
             </p>
           </div>
         ) : (
@@ -237,22 +187,22 @@ export function UserSubPilihanPaket({
                         <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-[10px] font-black text-emerald-800">
                           ✓
                         </span>
-                        <span>Konsultasi langsung dengan Mentor</span>
+                        <span>Akses penuh ruang Konsultasi Mentor</span>
                       </li>
                     </ul>
                   </div>
 
                   <button
                     type="button"
-                    disabled={Boolean(waitingOrder)}
+                    disabled={Boolean(activeOngoingOrder)}
                     onClick={() => openCheckoutModal(p)}
                     className="mt-6 h-11 w-full cursor-pointer rounded-xl bg-[#f04e18] px-5 text-xs font-extrabold text-white shadow-sm transition hover:bg-[#d94110] disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    {waitingOrder
-                      ? "Menunggu Verifikasi Pesanan"
+                    {activeOngoingOrder
+                      ? "Selesaikan Pesanan Aktif Dulu"
                       : isPremium
-                        ? "Pilih untuk Perpanjang Pro"
-                        : "Pilih & Bayar Paket Ini"}
+                        ? "Checkout Perpanjangan Pro"
+                        : "Pilih Paket & Checkout"}
                   </button>
                 </div>
               );
@@ -261,23 +211,26 @@ export function UserSubPilihanPaket({
         )}
       </section>
 
-      {/* ==================== MODAL INSTRUKSI REKENING/QRIS & UPLOAD BUKTI BAYAR ==================== */}
+      {/* ==================== MODAL CHECKOUT RINGKAS GAYA SHOPEE (TANPA UPLOAD DI SINI) ==================== */}
       {selectedPlan && (
         <div
           role="dialog"
           aria-modal="true"
-          aria-label={`Pembayaran paket ${selectedPlan.name}`}
+          aria-label={`Checkout paket ${selectedPlan.name}`}
           className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-xs"
         >
-          <div className="max-h-[94vh] w-full max-w-xl overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl">
+          <div className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl">
             <div className="flex items-start justify-between gap-3 border-b border-slate-200 pb-4">
               <div>
                 <span className="rounded-full bg-sky-100 px-2.5 py-0.5 text-[10px] font-extrabold text-[#0c4f82] uppercase">
-                  Pembayaran Manual &amp; Konfirmasi Bukti
+                  Konfirmasi Checkout
                 </span>
                 <h2 className="mt-1.5 text-lg font-extrabold text-slate-900">
-                  {selectedPlan.name} ({selectedPlan.durationDays} Hari)
+                  {selectedPlan.name}
                 </h2>
+                <p className="text-xs font-semibold text-slate-500">
+                  Durasi Masa Aktif: {selectedPlan.durationDays} Hari
+                </p>
               </div>
               <button
                 type="button"
@@ -299,178 +252,65 @@ export function UserSubPilihanPaket({
                 </div>
               )}
 
-              {/* Nominal Tagihan Pas */}
-              <div className="flex items-center justify-between rounded-2xl border border-sky-200 bg-sky-50/70 px-4 py-3">
-                <div>
-                  <p className="text-[11px] font-bold text-slate-500 uppercase">
-                    Nominal Pembayaran
-                  </p>
-                  <p className="mt-0.5 text-xl font-black text-[#072c4d]">
-                    {formatRupiah(selectedPlan.price)}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    handleCopyText("nominal", String(selectedPlan.price))
-                  }
-                  className="cursor-pointer rounded-xl border border-[#072c4d] bg-white px-3 py-1.5 text-[11px] font-extrabold text-[#072c4d] hover:bg-sky-50"
-                >
-                  {copiedKey === "nominal" ? "✓ Tersalin" : "Salin Angka"}
-                </button>
+              <div className="flex items-center justify-between rounded-2xl border border-sky-200 bg-sky-50/70 px-4 py-3.5">
+                <span className="font-bold text-slate-700">Total Tagihan</span>
+                <span className="text-xl font-black text-[#f04e18]">
+                  {formatRupiah(selectedPlan.price)}
+                </span>
               </div>
 
-              {/* Langkah 1: Pilih Metode Rekening / QRIS Buatan Admin */}
               <div>
                 <p className="font-extrabold text-slate-800">
-                  1. Pilih Rekening Tujuan / QRIS
+                  Pilih Metode Pembayaran Manual
                 </p>
                 {methods.length === 0 ? (
-                  <div className="mt-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-900">
-                    Admin belum menambahkan nomor rekening atau QRIS aktif. Silakan tanyakan rekening tujuan melalui menu{" "}
-                    <Link href="/dashboard/chat" className="font-bold underline">
-                      Konsultasi ke Mentor
-                    </Link>
-                    .
-                  </div>
+                  <p className="mt-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-900">
+                    Admin belum menambahkan rekening atau QRIS aktif.
+                  </p>
                 ) : (
-                  <>
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      {methods.map((m) => (
+                  <div className="mt-2 space-y-2">
+                    {methods.map((m) => {
+                      const active = activeMethod?.id === m.id;
+                      return (
                         <button
                           key={m.id}
                           type="button"
                           onClick={() => setSelectedMethodId(m.id)}
-                          className={`cursor-pointer rounded-xl border px-3.5 py-2 text-xs font-extrabold transition ${
-                            activeMethod?.id === m.id
-                              ? "border-[#072c4d] bg-[#072c4d] text-white"
-                              : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                          className={`flex w-full cursor-pointer items-center justify-between rounded-xl border px-3.5 py-3 text-left transition ${
+                            active
+                              ? "border-[#072c4d] bg-sky-50/70 ring-2 ring-[#072c4d]/15"
+                              : "border-slate-200 bg-white hover:bg-slate-50"
                           }`}
                         >
-                          {m.name}
-                        </button>
-                      ))}
-                    </div>
-
-                    {activeMethod && (
-                      <div className="mt-3 space-y-3 rounded-2xl border border-slate-200 bg-slate-50/80 p-4">
-                        {activeMethod.accountNumber && (
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div>
-                              <p className="text-[10px] font-bold text-slate-500 uppercase">
-                                Nomor Rekening / Tujuan ({activeMethod.name})
-                              </p>
-                              <p className="mt-0.5 font-mono text-base font-black text-slate-900">
-                                {activeMethod.accountNumber}
-                              </p>
-                              {activeMethod.accountName && (
-                                <p className="text-xs font-semibold text-slate-600">
-                                  a.n. {activeMethod.accountName}
-                                </p>
-                              )}
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleCopyText(
-                                  "rekening",
-                                  activeMethod.accountNumber,
-                                )
-                              }
-                              className="cursor-pointer rounded-xl bg-[#072c4d] px-3 py-1.5 text-[11px] font-extrabold text-white hover:bg-[#04182b]"
-                            >
-                              {copiedKey === "rekening"
-                                ? "✓ Tersalin"
-                                : "Salin No. Rek"}
-                            </button>
-                          </div>
-                        )}
-
-                        {activeMethod.qrisImageUrl && (
-                          <div className="text-center">
-                            <p className="text-[11px] font-extrabold text-[#072c4d]">
-                              Scan Barcode QRIS Resmi{" "}
-                              {activeMethod.accountName
-                                ? `(${activeMethod.accountName})`
-                                : ""}
+                          <div>
+                            <p className="font-extrabold text-slate-900">
+                              {m.name}
                             </p>
-                            <img
-                              src={activeMethod.qrisImageUrl}
-                              alt={`QRIS ${activeMethod.name}`}
-                              className="mx-auto mt-2 max-h-60 w-auto rounded-2xl border border-slate-200 bg-white object-contain p-2 shadow-2xs"
-                            />
+                            <p className="text-[11px] text-slate-500">
+                              {m.accountNumber
+                                ? `${m.accountNumber}${m.accountName ? ` a.n. ${m.accountName}` : ""}`
+                                : m.qrisImageUrl
+                                  ? "Pembayaran Scan Barcode QRIS"
+                                  : "Transfer Manual"}
+                            </p>
                           </div>
-                        )}
-
-                        {activeMethod.instructions && (
-                          <p className="border-t border-slate-200 pt-2.5 text-[11px] leading-relaxed text-slate-600">
-                            {activeMethod.instructions}
-                          </p>
-                        )}
-                      </div>
-                    )}
-                  </>
+                          <span
+                            className={`h-4 w-4 rounded-full border-2 ${
+                              active
+                                ? "border-[#072c4d] bg-[#072c4d]"
+                                : "border-slate-300"
+                            }`}
+                          />
+                        </button>
+                      );
+                    })}
+                  </div>
                 )}
               </div>
 
-              {/* Langkah 2: Upload Foto Bukti Bayar */}
-              <div className="rounded-2xl border border-slate-200 bg-white p-4">
-                <p className="font-extrabold text-slate-800">
-                  2. Unggah Bukti Pembayaran <span className="text-red-600">*</span>
-                </p>
-                <p className="mt-0.5 text-[11px] text-slate-500">
-                  Bukti transfer ini otomatis tercatat di Riwayat Invoice Anda sekaligus terkirim ke ruang Chat Admin untuk diverifikasi.
-                </p>
-
-                <div className="mt-3 flex flex-wrap items-center gap-3">
-                  <label className="inline-flex h-10 cursor-pointer items-center rounded-xl bg-[#072c4d] px-4 text-xs font-extrabold text-white hover:bg-[#04182b]">
-                    <span>
-                      {uploadingProof
-                        ? "Mengunggah Bukti..."
-                        : proofUrl
-                          ? "Ganti Foto Bukti"
-                          : "Pilih Foto / Screenshot Struk"}
-                    </span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      disabled={uploadingProof}
-                      onChange={handleUploadProofFile}
-                      className="hidden"
-                    />
-                  </label>
-
-                  {proofUrl && (
-                    <span className="text-[11px] font-extrabold text-emerald-700">
-                      ✓ Foto bukti siap dikirim
-                    </span>
-                  )}
-                </div>
-
-                {proofUrl && (
-                  <img
-                    src={proofUrl}
-                    alt="Pratinjau bukti bayar"
-                    className="mt-3 max-h-44 w-auto rounded-xl border border-slate-200 object-contain p-1"
-                  />
-                )}
-
-                <div className="mt-3">
-                  <label
-                    htmlFor="user-sender-note"
-                    className="block text-[11px] font-bold text-slate-700"
-                  >
-                    Nama Rekening Pengirim / Catatan (Opsional)
-                  </label>
-                  <input
-                    id="user-sender-note"
-                    type="text"
-                    value={userNote}
-                    onChange={(e) => setUserNote(e.target.value)}
-                    placeholder="Contoh: Transfer dari BRI a.n. Siti Aisyah"
-                    className="mt-1 h-9 w-full rounded-xl border border-slate-300 px-3 text-xs font-medium text-slate-900 focus:border-[#072c4d] focus:outline-none"
-                  />
-                </div>
+              <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-[11px] leading-relaxed text-slate-600">
+                Batas waktu pembayaran adalah <strong>24 jam</strong> sejak checkout. Nomor rekening / barcode QRIS akan muncul di tab{" "}
+                <strong>Proses Pembayaran</strong>, dan bukti bayar cukup dikirim lewat ruang <strong>Chat Admin</strong>.
               </div>
 
               <div className="flex items-center justify-end gap-2 pt-2">
@@ -483,10 +323,10 @@ export function UserSubPilihanPaket({
                 </button>
                 <button
                   type="submit"
-                  disabled={uploadingProof || methods.length === 0}
-                  className="h-10 cursor-pointer rounded-xl bg-[#f04e18] px-5 font-extrabold text-white shadow-sm hover:bg-[#d94110] disabled:cursor-not-allowed disabled:opacity-50"
+                  disabled={methods.length === 0}
+                  className="h-10 cursor-pointer rounded-xl bg-[#f04e18] px-5 font-extrabold text-white shadow-sm hover:bg-[#d94110] disabled:opacity-50"
                 >
-                  Kirim Bukti Pembayaran
+                  Buat Pesanan (Checkout)
                 </button>
               </div>
             </form>

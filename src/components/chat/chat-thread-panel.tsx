@@ -1,0 +1,532 @@
+"use client";
+
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type ClipboardEvent,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
+import {
+  formatRupiah,
+  getOrderStatusBadge,
+  type AdminOrderItem,
+} from "@/components/billing/billing-types";
+import {
+  formatChatDayDivider,
+  formatChatTimeShort,
+  type ChatMessageItem,
+} from "@/components/chat/chat-types";
+import { SystemOrderBubbleCard } from "@/components/chat/chat-order-cards";
+
+export function ChatThreadPanel({
+  viewerRole,
+  messages,
+  activeOrder,
+  emptyStateTitle,
+  emptyStateDesc,
+  placeholderText,
+  onSendMessage,
+  onOpenProof,
+  onOpenInvoice,
+  onApproveOrder,
+  onRequestRejectOrder,
+}: {
+  viewerRole: "ADMIN" | "PARTICIPANT";
+  messages: ChatMessageItem[];
+  activeOrder: AdminOrderItem | null;
+  emptyStateTitle: string;
+  emptyStateDesc: string;
+  placeholderText: string;
+  onSendMessage: (payload: {
+    body: string;
+    attachmentUrl: string | null;
+  }) => Promise<boolean>;
+  onOpenProof: (url: string, caption?: string) => void;
+  onOpenInvoice: (order: AdminOrderItem) => void;
+  onApproveOrder?: (orderId: string) => void;
+  onRequestRejectOrder?: (order: AdminOrderItem) => void;
+}) {
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const prevMsgCountRef = useRef<number>(0);
+
+  const [text, setText] = useState("");
+  const [stagedImageUrl, setStagedImageUrl] = useState<string | null>(null);
+  const [stagedFileName, setStagedFileName] = useState<string>("");
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [composerError, setComposerError] = useState<string | null>(null);
+
+  // Auto-scroll ke pesan paling bawah saat pertama buka atau ada pesan baru masuk
+  useEffect(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+
+    const prevCount = prevMsgCountRef.current;
+    const nextCount = messages.length;
+    const distanceFromBottom =
+      el.scrollHeight - el.scrollTop - el.clientHeight;
+
+    if (prevCount === 0 || nextCount > prevCount) {
+      if (prevCount === 0 || distanceFromBottom < 260) {
+        requestAnimationFrame(() => {
+          el.scrollTop = el.scrollHeight;
+        });
+      }
+    }
+    prevMsgCountRef.current = nextCount;
+  }, [messages]);
+
+  async function uploadImageFile(file: File) {
+    setComposerError(null);
+    setUploadingImage(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("folder", "proofs");
+
+      const res = await fetch("/api/upload", {
+        method: "POST",
+        body: fd,
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.url) {
+        setComposerError(
+          data?.error || "Gagal mengunggah gambar. Pastikan format JPG/PNG/WEBP.",
+        );
+        return;
+      }
+      setStagedImageUrl(String(data.url));
+      setStagedFileName(file.name || "lampiran-gambar.png");
+    } catch {
+      setComposerError(
+        "Terjadi kesalahan jaringan saat mengunggah gambar.",
+      );
+    } finally {
+      setUploadingImage(false);
+    }
+  }
+
+  async function handleFileInputChange(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    await uploadImageFile(file);
+  }
+
+  async function handlePasteClipboard(e: ClipboardEvent<HTMLTextAreaElement>) {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    for (let i = 0; i < items.length; i += 1) {
+      const item = items[i];
+      if (item.type.startsWith("image/")) {
+        const pastedFile = item.getAsFile();
+        if (pastedFile) {
+          e.preventDefault();
+          await uploadImageFile(pastedFile);
+          break;
+        }
+      }
+    }
+  }
+
+  async function submitCurrentMessage() {
+    if (sending || uploadingImage) return;
+    const cleanText = text.trim();
+    if (!cleanText && !stagedImageUrl) return;
+
+    setComposerError(null);
+    setSending(true);
+
+    const payloadBody = cleanText;
+    const payloadImg = stagedImageUrl;
+
+    // Bersihkan input lebih dulu agar responsif (Optimistic feel)
+    setText("");
+    setStagedImageUrl(null);
+    setStagedFileName("");
+
+    const ok = await onSendMessage({
+      body: payloadBody,
+      attachmentUrl: payloadImg,
+    });
+
+    if (!ok) {
+      // Kembalikan teks & gambar jika gagal terkirim agar pengguna tidak kehilangan ketikan
+      setText(payloadBody);
+      setStagedImageUrl(payloadImg);
+    }
+    setSending(false);
+  }
+
+  function handleFormSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    void submitCurrentMessage();
+  }
+
+  function handleTextareaKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      void submitCurrentMessage();
+    }
+  }
+
+  const willAutoAttachAsProof =
+    viewerRole === "PARTICIPANT" &&
+    Boolean(stagedImageUrl) &&
+    Boolean(activeOrder);
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col bg-[#f4f7fb]">
+      {/* Area Gelembung Percakapan */}
+      <div
+        ref={scrollContainerRef}
+        className="min-h-0 flex-1 space-y-2.5 overflow-y-auto px-4 py-4 sm:px-6"
+      >
+        {messages.length === 0 ? (
+          <div className="flex h-full min-h-[260px] flex-col items-center justify-center px-4 text-center">
+            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#072c4d]/10 text-[#072c4d]">
+              <svg
+                className="h-7 w-7"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                aria-hidden="true"
+              >
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+              </svg>
+            </div>
+            <h3 className="mt-3 text-sm font-extrabold text-slate-900">
+              {emptyStateTitle}
+            </h3>
+            <p className="mt-1 max-w-md text-xs leading-relaxed text-slate-500">
+              {emptyStateDesc}
+            </p>
+          </div>
+        ) : (
+          messages.map((msg, idx) => {
+            const currentDayLabel = formatChatDayDivider(msg.createdAtIso);
+            const prevDayLabel =
+              idx > 0
+                ? formatChatDayDivider(messages[idx - 1].createdAtIso)
+                : "";
+            const showDayDivider = currentDayLabel !== prevDayLabel;
+
+            // Pesan milik sisi penampil berada di kanan, lawan bicara di kiri
+            const isMine = msg.senderRole === viewerRole;
+
+            return (
+              <div key={msg.id}>
+                {showDayDivider && (
+                  <div className="my-3 flex justify-center">
+                    <span className="rounded-full border border-slate-200/80 bg-white/90 px-3 py-1 text-[10px] font-extrabold text-slate-500 shadow-2xs">
+                      {currentDayLabel}
+                    </span>
+                  </div>
+                )}
+
+                {msg.type === "SYSTEM" ? (
+                  <SystemOrderBubbleCard
+                    msg={msg}
+                    onOpenInvoice={onOpenInvoice}
+                  />
+                ) : (
+                  <div
+                    className={`flex ${
+                      isMine ? "justify-end" : "justify-start"
+                    }`}
+                  >
+                    <div
+                      className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 text-xs shadow-2xs sm:max-w-[74%] ${
+                        isMine
+                          ? "rounded-br-md bg-[#072c4d] text-white"
+                          : "rounded-bl-md border border-slate-200/90 bg-white text-slate-900"
+                      } ${msg.optimistic ? "opacity-75" : ""}`}
+                    >
+                      {/* Nama pengirim pada gelembung masuk */}
+                      {!isMine && (
+                        <p className="mb-1 text-[11px] font-extrabold text-[#0c4f82]">
+                          {msg.senderRole === "ADMIN"
+                            ? `${msg.senderName} (Admin)`
+                            : msg.senderName}
+                        </p>
+                      )}
+
+                      {/* Label Khusus Jika Pesan Adalah Bukti Pembayaran */}
+                      {msg.type === "PAYMENT_PROOF" && msg.order && (
+                        <div
+                          className={`mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 ${
+                            isMine
+                              ? "bg-white/12 text-white"
+                              : "border border-amber-200 bg-amber-50/80 text-slate-900"
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <p className="text-[10px] font-extrabold tracking-wide uppercase opacity-85">
+                              Bukti Pembayaran
+                            </p>
+                            <p className="font-mono text-[11px] font-black">
+                              #{msg.order.invoiceNo} •{" "}
+                              {formatRupiah(msg.order.totalAmount)}
+                            </p>
+                          </div>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold whitespace-nowrap ${
+                              getOrderStatusBadge(msg.order.status).className
+                            }`}
+                          >
+                            {getOrderStatusBadge(msg.order.status).label}
+                          </span>
+                        </div>
+                      )}
+
+                      {/* Lampiran Foto / Bukti Transfer */}
+                      {msg.attachmentUrl && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onOpenProof(
+                              msg.attachmentUrl!,
+                              msg.order
+                                ? `Bukti Pembayaran #${msg.order.invoiceNo}`
+                                : `Lampiran dari ${msg.senderName}`,
+                            )
+                          }
+                          className="group relative mb-1.5 block overflow-hidden rounded-xl border border-black/10 bg-black/5 text-left"
+                        >
+                          <img
+                            src={msg.attachmentUrl}
+                            alt="Lampiran gambar chat"
+                            className="max-h-64 w-auto max-w-full rounded-xl object-contain transition group-hover:brightness-95"
+                          />
+                          <span className="absolute right-2 bottom-2 rounded-lg bg-slate-950/70 px-2 py-0.5 text-[10px] font-bold text-white opacity-0 transition group-hover:opacity-100">
+                            Perbesar Gambar
+                          </span>
+                        </button>
+                      )}
+
+                      {/* Isi Teks Pesan */}
+                      {msg.body && (
+                        <p className="leading-relaxed whitespace-pre-wrap break-words">
+                          {msg.body}
+                        </p>
+                      )}
+
+                      {/* Tombol Cepat Accept / Tolak untuk Admin langsung di bawah Foto Bukti Bayar */}
+                      {viewerRole === "ADMIN" &&
+                        msg.type === "PAYMENT_PROOF" &&
+                        msg.order &&
+                        (msg.order.status === "WAITING_VERIFICATION" ||
+                          msg.order.status === "PENDING") && (
+                          <div className="mt-2.5 flex flex-wrap items-center justify-end gap-1.5 border-t border-slate-200 pt-2">
+                            {onRequestRejectOrder && (
+                              <button
+                                type="button"
+                                onClick={() => onRequestRejectOrder(msg.order!)}
+                                className="h-8 cursor-pointer rounded-lg border border-red-300 bg-red-50 px-3 text-[11px] font-extrabold text-red-800 transition hover:bg-red-100"
+                              >
+                                Tolak
+                              </button>
+                            )}
+                            {onApproveOrder && (
+                              <button
+                                type="button"
+                                onClick={() => onApproveOrder(msg.order!.id)}
+                                className="h-8 cursor-pointer rounded-lg bg-emerald-600 px-3.5 text-[11px] font-extrabold text-white shadow-2xs transition hover:bg-emerald-700"
+                              >
+                                Accept (Setujui)
+                              </button>
+                            )}
+                          </div>
+                        )}
+
+                      {/* Tombol Lihat Invoice langsung pada bubble bukti bayar yang sudah LUNAS */}
+                      {msg.type === "PAYMENT_PROOF" &&
+                        msg.order &&
+                        msg.order.status === "PAID" && (
+                          <div
+                            className={`mt-2 border-t pt-2 ${
+                              isMine ? "border-white/15" : "border-slate-200"
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => onOpenInvoice(msg.order!)}
+                              className={`h-8 w-full cursor-pointer rounded-lg px-3 text-[11px] font-extrabold transition ${
+                                isMine
+                                  ? "bg-white text-[#072c4d] hover:bg-sky-50"
+                                  : "bg-[#072c4d] text-white hover:bg-[#04182b]"
+                              }`}
+                            >
+                              Lihat Invoice Resmi (PDF)
+                            </button>
+                          </div>
+                        )}
+
+                      {/* Jam & Indikator Status Dibaca */}
+                      <div
+                        className={`mt-1 flex items-center justify-end gap-1.5 text-[10px] ${
+                          isMine ? "text-sky-200/85" : "text-slate-400"
+                        }`}
+                      >
+                        <span>{formatChatTimeShort(msg.createdAtIso)}</span>
+                        {isMine && (
+                          <span className="font-bold">
+                            {msg.optimistic
+                              ? "• Mengirim..."
+                              : msg.readAtIso
+                                ? "• Dibaca"
+                                : "• Terkirim"}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* Bar Input Pesan Sederhana (1 Tombol Upload Gambar + Paste Ctrl+V + Ketik Teks) */}
+      <form
+        onSubmit={handleFormSubmit}
+        className="border-t border-slate-200 bg-white px-3.5 py-3 sm:px-5"
+      >
+        {composerError && (
+          <div className="mb-2.5 flex items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-800">
+            <span>{composerError}</span>
+            <button
+              type="button"
+              onClick={() => setComposerError(null)}
+              className="cursor-pointer px-1 font-extrabold"
+            >
+              ✕
+            </button>
+          </div>
+        )}
+
+        {/* Preview Gambar yang Akan Dikirim */}
+        {stagedImageUrl && (
+          <div className="mb-2.5 flex items-center justify-between gap-3 rounded-2xl border border-sky-200 bg-sky-50/70 p-2.5">
+            <div className="flex min-w-0 items-center gap-3">
+              <img
+                src={stagedImageUrl}
+                alt="Preview lampiran"
+                className="h-12 w-12 shrink-0 rounded-xl border border-slate-200 bg-white object-cover"
+              />
+              <div className="min-w-0">
+                <p className="truncate text-xs font-extrabold text-slate-900">
+                  {stagedFileName || "Gambar siap dikirim"}
+                </p>
+                {willAutoAttachAsProof ? (
+                  <p className="text-[11px] font-bold text-emerald-700">
+                    Otomatis ditautkan sebagai Bukti Bayar #
+                    {activeOrder?.invoiceNo} (Menunggu Accept)
+                  </p>
+                ) : (
+                  <p className="text-[11px] text-slate-500">
+                    Tambahkan keterangan jika perlu, lalu klik Kirim.
+                  </p>
+                )}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setStagedImageUrl(null);
+                setStagedFileName("");
+              }}
+              aria-label="Batalkan gambar"
+              className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-white text-xs font-extrabold text-slate-600 shadow-2xs hover:bg-red-50 hover:text-red-600"
+            >
+              ✕
+            </button>
+          </div>
+        )}
+
+        <div className="flex items-end gap-2">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            onChange={handleFileInputChange}
+            className="hidden"
+          />
+
+          {/* 1 Tombol Tunggal Lampirkan Gambar */}
+          <button
+            type="button"
+            disabled={uploadingImage || sending}
+            onClick={() => fileInputRef.current?.click()}
+            title="Lampirkan foto atau bukti transfer"
+            aria-label="Lampirkan foto atau bukti transfer"
+            className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-slate-700 transition hover:border-[#072c4d] hover:bg-sky-50 hover:text-[#072c4d] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {uploadingImage ? (
+              <span className="h-4 w-4 animate-spin rounded-full border-2 border-slate-300 border-t-[#072c4d]" />
+            ) : (
+              <svg
+                className="h-5 w-5"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                <circle cx="8.5" cy="8.5" r="1.5" />
+                <polyline points="21 15 16 10 5 21" />
+              </svg>
+            )}
+          </button>
+
+          {/* Kotak Ketik Pesan (Mendukung Paste Screenshot Ctrl+V) */}
+          <textarea
+            rows={1}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={handleTextareaKeyDown}
+            onPaste={handlePasteClipboard}
+            placeholder={
+              uploadingImage ? "Mengunggah gambar..." : placeholderText
+            }
+            aria-label="Tulis pesan chat"
+            className="max-h-32 min-h-[44px] min-w-0 flex-1 resize-none rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs font-medium text-slate-900 placeholder-slate-400 transition focus:border-[#072c4d] focus:bg-white focus:outline-none"
+          />
+
+          {/* Tombol Kirim */}
+          <button
+            type="submit"
+            disabled={
+              sending || uploadingImage || (!text.trim() && !stagedImageUrl)
+            }
+            className="inline-flex h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-2xl bg-[#f04e18] px-4 text-xs font-extrabold text-white shadow-2xs transition hover:bg-[#d94110] disabled:cursor-not-allowed disabled:opacity-45 sm:px-5"
+          >
+            <span>Kirim</span>
+            <svg
+              className="h-4 w-4"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.3"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <line x1="22" y1="2" x2="11" y2="13" />
+              <polygon points="22 2 15 22 11 13 2 9 22 2" />
+            </svg>
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}

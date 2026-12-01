@@ -550,6 +550,19 @@ export function CatExamRoom({
     currentQuestion,
   ]);
 
+  // Kirim metadata judul & kategori tryout ke Breadcrumb Topbar
+  useEffect(() => {
+    window.dispatchEvent(
+      new CustomEvent("tryout:breadcrumb", {
+        detail: {
+          pathname: `/dashboard/tryouts/${tryoutData.slug}`,
+          category: tryoutData.category,
+          title: tryoutData.title,
+        },
+      }),
+    );
+  }, [tryoutData.slug, tryoutData.category, tryoutData.title]);
+
   return (
     <div className="space-y-4">
       {/* ==================== 1 LOADER SAJA: OVERLAY BLUR SERASI DENGAN GLOBAL LOADING.TSX ==================== */}
@@ -569,64 +582,6 @@ export function CatExamRoom({
           </p>
         </div>
       )}
-
-      {/* Navigasi Breadcrumb + Tombol Back (< Dashboard / Simulasi Tryout / Kategori / Judul) */}
-      <nav
-        aria-label="Breadcrumb"
-        className="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-600"
-      >
-        <Link
-          href="/dashboard/tryouts"
-          title="Kembali ke Simulasi Tryout"
-          aria-label="Kembali ke Simulasi Tryout"
-          className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 shadow-2xs transition hover:border-[#072c4d] hover:bg-sky-50 hover:text-[#072c4d]"
-        >
-          <svg
-            className="h-4 w-4"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.4"
-            aria-hidden="true"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M15 19l-7-7 7-7"
-            />
-          </svg>
-        </Link>
-
-        <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-3.5 py-2 shadow-2xs">
-          <Link
-            href="/dashboard"
-            className="text-slate-500 transition hover:text-[#072c4d]"
-          >
-            Dashboard
-          </Link>
-          <span aria-hidden="true" className="text-slate-300">
-            /
-          </span>
-          <Link
-            href="/dashboard/tryouts"
-            className="text-slate-500 transition hover:text-[#072c4d]"
-          >
-            Simulasi Tryout
-          </Link>
-          <span aria-hidden="true" className="text-slate-300">
-            /
-          </span>
-          <span className="rounded-md bg-[#f04e18]/15 px-2 py-0.5 text-[11px] font-extrabold text-[#f04e18] uppercase">
-            {tryoutData.category}
-          </span>
-          <span aria-hidden="true" className="text-slate-300">
-            /
-          </span>
-          <span className="max-w-[260px] truncate font-extrabold text-[#072c4d] sm:max-w-md">
-            {tryoutData.title}
-          </span>
-        </div>
-      </nav>
 
       {/* Header Atas Tryout (Serasi dengan Header Modul: Badge Orange, Judul, Deskripsi + Gambar Menyatu) */}
       <div className="relative overflow-hidden rounded-[28px] border border-[#0c4f82]/40 bg-[#072c4d] p-6 text-white shadow-xl sm:px-9 sm:py-8">

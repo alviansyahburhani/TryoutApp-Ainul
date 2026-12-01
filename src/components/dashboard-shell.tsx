@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
 import { DashboardTopbar } from "@/components/dashboard/topbar";
 import { DashboardSidebar } from "@/components/dashboard/sidebar";
 
@@ -20,8 +21,6 @@ export type DashboardUserSummary = {
   attemptCount: number;
   pendingOrdersCount: number;
   unreadChatsCount: number;
-  moduleCategories?: string[];
-  tryoutCategories?: string[];
 };
 
 export function DashboardShell({
@@ -33,8 +32,25 @@ export function DashboardShell({
   logoutAction: () => Promise<void>;
   children: ReactNode;
 }) {
+  const pathname = usePathname();
+  const isChatPage = Boolean(pathname?.startsWith("/dashboard/chat"));
+
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [isCollapsed, setIsCollapsed] = useState(false);
+  const [isCollapsed, setIsCollapsed] = useState<boolean>(isChatPage);
+  const autoCollapsedByChatRef = useRef<boolean>(isChatPage);
+
+  // Otomatis sembunyikan teks sidebar (tampilkan ikon/logo saja) saat berada di ruang Chat,
+  // dan kembalikan ke normal saat berpindah keluar dari halaman Chat.
+  useEffect(() => {
+    if (isChatPage) {
+      setIsCollapsed(true);
+      autoCollapsedByChatRef.current = true;
+      setMobileOpen(false);
+    } else if (autoCollapsedByChatRef.current) {
+      setIsCollapsed(false);
+      autoCollapsedByChatRef.current = false;
+    }
+  }, [isChatPage]);
 
   // Dengarkan sinyal dari Ruang Ujian CAT agar sidebar otomatis mengecil (collapse) saat peserta mulai mengerjakan soal
   useEffect(() => {
@@ -51,27 +67,27 @@ export function DashboardShell({
   }, []);
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#f8fafc] text-slate-900">
-      <DashboardTopbar
+    <div className="flex min-h-screen overflow-x-clip bg-[#f8fafc] text-slate-900">
+      <DashboardSidebar
         user={user}
         mobileOpen={mobileOpen}
-        onToggleMobile={() => setMobileOpen((v) => !v)}
+        isCollapsed={isCollapsed}
+        onCloseMobile={() => setMobileOpen(false)}
+        onToggleCollapse={() => setIsCollapsed((v) => !v)}
+        logoutAction={logoutAction}
       />
 
-      <div className="relative flex flex-1">
-        <DashboardSidebar
+      <div className="flex min-w-0 flex-1 flex-col">
+        <DashboardTopbar
           user={user}
           mobileOpen={mobileOpen}
-          isCollapsed={isCollapsed}
-          onCloseMobile={() => setMobileOpen(false)}
-          onToggleCollapse={() => setIsCollapsed((v) => !v)}
-          logoutAction={logoutAction}
+          onToggleMobile={() => setMobileOpen((v) => !v)}
         />
 
         <main
           id="main-content"
           tabIndex={-1}
-          className="flex-1 px-4 pt-2 pb-12 focus:outline-none sm:px-8 lg:px-10"
+          className="min-w-0 flex-1 px-4 pt-2 pb-10 focus:outline-none sm:px-6 lg:px-7"
         >
           {children}
         </main>

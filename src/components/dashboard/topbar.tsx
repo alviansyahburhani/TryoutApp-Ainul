@@ -1,10 +1,28 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import type { DashboardUserSummary } from "@/components/dashboard-shell";
 import { AccountStatusPopover } from "@/components/dashboard/account-status-popover";
+
+type BreadcrumbSegment = {
+  label: string;
+  href?: string;
+  isBadge?: boolean;
+};
+
+type DynamicDetailMeta = {
+  pathname: string;
+  category?: string;
+  title: string;
+};
+
+function prettifySlugFallback(slug: string): string {
+  return decodeURIComponent(slug)
+    .replace(/[-_]+/g, " ")
+    .replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
 
 export function DashboardTopbar({
   user,
@@ -15,107 +33,201 @@ export function DashboardTopbar({
   mobileOpen: boolean;
   onToggleMobile: () => void;
 }) {
-  const router = useRouter();
-  const pathname = usePathname();
-  const [searchText, setSearchText] = useState("");
-  const [filterOpen, setFilterOpen] = useState(false);
-  const [searchScope, setSearchScope] = useState<"modules" | "tryouts">(
-    "modules",
-  );
-  const [selectedCategory, setSelectedCategory] = useState<string>("SEMUA");
-  const filterWrapRef = useRef<HTMLDivElement>(null);
+  const pathname = usePathname() || "/dashboard";
+  const [hiddenOnScroll, setHiddenOnScroll] = useState(false);
+  const [detailMeta, setDetailMeta] = useState<DynamicDetailMeta | null>(null);
 
-  const availableCategories =
-    searchScope === "tryouts"
-      ? (user.tryoutCategories ?? ["TWK", "TIU", "TKP", "SKD"])
-      : (user.moduleCategories ?? ["TWK", "TIU", "TKP", "SKD"]);
-
-  // Sinkronkan scope otomatis saat berpindah halaman Modul <-> Tryout
+  // Hilangkan Topbar secara mulus begitu pengguna mulai melakukan scroll pada halaman,
+  // dan tampilkan kembali saat kembali ke bagian atas halaman.
   useEffect(() => {
-    if (pathname?.startsWith("/dashboard/tryouts")) {
-      setSearchScope("tryouts");
-    } else if (pathname?.startsWith("/dashboard/modules")) {
-      setSearchScope("modules");
+    function handleWindowScroll() {
+      const y = window.scrollY || document.documentElement.scrollTop || 0;
+      setHiddenOnScroll(y > 16);
     }
+
+    handleWindowScroll();
+    window.addEventListener("scroll", handleWindowScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleWindowScroll);
+  }, []);
+
+  // Reset visibilitas Topbar saat berpindah halaman
+  useEffect(() => {
+    setHiddenOnScroll(false);
   }, [pathname]);
 
-  // Tutup dropdown filter saat klik di luar
+  // Dengarkan metadata judul detail dari halaman Modul [slug] maupun Tryout [slug]
   useEffect(() => {
-    function handleOutsideClick(e: MouseEvent) {
-      if (
-        filterWrapRef.current &&
-        !filterWrapRef.current.contains(e.target as Node)
-      ) {
-        setFilterOpen(false);
+    function handleBreadcrumbMeta(e: Event) {
+      const detail = (e as CustomEvent<DynamicDetailMeta>).detail;
+      if (detail?.title && detail?.pathname) {
+        setDetailMeta(detail);
       }
     }
-    if (filterOpen) {
-      document.addEventListener("mousedown", handleOutsideClick);
+    window.addEventListener("tryout:breadcrumb", handleBreadcrumbMeta);
+    return () =>
+      window.removeEventListener("tryout:breadcrumb", handleBreadcrumbMeta);
+  }, []);
+
+  const { backHref, segments } = useMemo((): {
+    backHref: string | null;
+    segments: BreadcrumbSegment[];
+  } => {
+    const isAdmin = user.role === "ADMIN";
+
+    // 1. Halaman Utama Dashboard
+    if (pathname === "/dashboard") {
+      return {
+        backHref: null,
+        segments: [{ label: "Dashboard" }],
+      };
     }
-    return () => document.removeEventListener("mousedown", handleOutsideClick);
-  }, [filterOpen]);
 
-  function navigateWithFilter(
-    scope: "modules" | "tryouts",
-    category: string,
-    rawQuery: string,
-  ) {
-    const targetBase =
-      scope === "tryouts" ? "/dashboard/tryouts" : "/dashboard/modules";
-    const trimmed = rawQuery.trim();
-    const effectiveQuery =
-      category !== "SEMUA" && !trimmed ? category : trimmed;
+    // 2. Halaman Billing & Sub-Bab Billing
+    if (pathname.startsWith("/dashboard/billing")) {
+      const parentLabel = isAdmin ? "Verifikasi Billing" : "Billing & Paket";
+      const subSlug =
+        pathname.replace("/dashboard/billing", "").replace(/^\//, "") || "";
 
-    router.push(
-      effectiveQuery
-        ? `${targetBase}?q=${encodeURIComponent(effectiveQuery)}`
-        : targetBase,
-    );
-  }
+      let subLabel = isAdmin ? "Verifikasi & Invoice" : "Pilihan Paket";
+      if (isAdmin) {
+        if (subSlug === "paket") subLabel = "Paket Langganan";
+        else if (subSlug === "rekening") subLabel = "Rekening & QRIS";
+        else if (subSlug === "beri-paket") subLabel = "Beri Paket Langsung";
+      } else {
+        if (subSlug === "aktif") subLabel = "Paket Aktif Saya";
+        else if (subSlug === "invoice") subLabel = "Pesanan & Invoice";
+      }
 
-  function handleSearchSubmit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    setFilterOpen(false);
-    navigateWithFilter(searchScope, selectedCategory, searchText);
-  }
-
-  function handleSelectScope(nextScope: "modules" | "tryouts") {
-    setSearchScope(nextScope);
-    setSelectedCategory("SEMUA");
-    navigateWithFilter(nextScope, "SEMUA", searchText);
-  }
-
-  function handleSelectCategory(cat: string) {
-    setSelectedCategory(cat);
-    setFilterOpen(false);
-    if (cat === "SEMUA") {
-      setSearchText("");
-      navigateWithFilter(searchScope, "SEMUA", "");
-    } else {
-      setSearchText(cat);
-      navigateWithFilter(searchScope, cat, cat);
+      return {
+        backHref: "/dashboard",
+        segments: [
+          { label: "Dashboard", href: "/dashboard" },
+          { label: parentLabel, href: "/dashboard/billing" },
+          { label: subLabel },
+        ],
+      };
     }
-  }
 
-  const hasActiveFilter = selectedCategory !== "SEMUA";
+    // 3. Halaman Modul Materi & Detail Modul [slug]
+    if (pathname === "/dashboard/modules") {
+      return {
+        backHref: "/dashboard",
+        segments: [
+          { label: "Dashboard", href: "/dashboard" },
+          { label: "Modul Pembelajaran" },
+        ],
+      };
+    }
+    if (pathname.startsWith("/dashboard/modules/")) {
+      const slug = pathname.slice("/dashboard/modules/".length);
+      const matched = detailMeta?.pathname === pathname ? detailMeta : null;
+      const items: BreadcrumbSegment[] = [
+        { label: "Dashboard", href: "/dashboard" },
+        { label: "Modul Pembelajaran", href: "/dashboard/modules" },
+      ];
+      if (matched?.category) {
+        items.push({ label: matched.category, isBadge: true });
+      }
+      items.push({ label: matched?.title || prettifySlugFallback(slug) });
+      return {
+        backHref: "/dashboard/modules",
+        segments: items,
+      };
+    }
+
+    // 4. Halaman Simulasi Tryout & Ruang CAT [slug]
+    if (pathname === "/dashboard/tryouts") {
+      return {
+        backHref: "/dashboard",
+        segments: [
+          { label: "Dashboard", href: "/dashboard" },
+          { label: "Simulasi Tryout" },
+        ],
+      };
+    }
+    if (pathname.startsWith("/dashboard/tryouts/")) {
+      const slug = pathname.slice("/dashboard/tryouts/".length);
+      const matched = detailMeta?.pathname === pathname ? detailMeta : null;
+      const items: BreadcrumbSegment[] = [
+        { label: "Dashboard", href: "/dashboard" },
+        { label: "Simulasi Tryout", href: "/dashboard/tryouts" },
+      ];
+      if (matched?.category) {
+        items.push({ label: matched.category, isBadge: true });
+      }
+      items.push({ label: matched?.title || prettifySlugFallback(slug) });
+      return {
+        backHref: "/dashboard/tryouts",
+        segments: items,
+      };
+    }
+
+    // 5. Halaman Ruang Chat Terpadu
+    if (pathname.startsWith("/dashboard/chat")) {
+      return {
+        backHref: "/dashboard",
+        segments: [
+          { label: "Dashboard", href: "/dashboard" },
+          {
+            label: isAdmin ? "Inbox Chat Peserta" : "Chat & Konsultasi",
+          },
+        ],
+      };
+    }
+
+    // 6. Halaman Data Pengguna (Admin)
+    if (pathname.startsWith("/dashboard/users")) {
+      return {
+        backHref: "/dashboard",
+        segments: [
+          { label: "Dashboard", href: "/dashboard" },
+          { label: "Data Pengguna" },
+        ],
+      };
+    }
+
+    // 7. Halaman Pengaturan Profil
+    if (pathname.startsWith("/dashboard/profile")) {
+      return {
+        backHref: "/dashboard",
+        segments: [
+          { label: "Dashboard", href: "/dashboard" },
+          { label: "Pengaturan Profil" },
+        ],
+      };
+    }
+
+    return {
+      backHref: "/dashboard",
+      segments: [{ label: "Dashboard", href: "/dashboard" }],
+    };
+  }, [pathname, user.role, detailMeta]);
+
+  const shouldHide = hiddenOnScroll && !mobileOpen;
 
   return (
-    <header className="sticky top-0 z-30 flex h-20 items-center justify-between bg-[#f8fafc] px-4 sm:px-6">
-      {/* Kiri: Tombol Menu Mobile + Brand Logo */}
-      <div className="flex items-center gap-3 lg:w-64">
+    <header
+      className={`sticky top-0 z-30 flex h-16 items-center justify-between gap-3 bg-[#f8fafc]/95 px-4 backdrop-blur-xs transition-all duration-300 ease-out sm:px-6 lg:px-7 ${
+        shouldHide
+          ? "pointer-events-none -translate-y-full opacity-0"
+          : "translate-y-0 opacity-100"
+      }`}
+    >
+      {/* Kiri Khusus Mobile (< lg): Tombol Hamburger + Logo Ringkas */}
+      <div className="flex shrink-0 items-center gap-2.5 lg:hidden">
         <button
           type="button"
           onClick={onToggleMobile}
           aria-label={mobileOpen ? "Tutup menu navigasi" : "Buka menu navigasi"}
           aria-expanded={mobileOpen}
-          className="cursor-pointer rounded-xl p-2 text-slate-700 hover:bg-slate-200/70 lg:hidden"
+          className="cursor-pointer rounded-xl p-2 text-slate-700 hover:bg-slate-200/70"
         >
           <svg
-            className="h-6 w-6"
+            className="h-5 w-5"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
-            strokeWidth="2"
+            strokeWidth="2.2"
           >
             <line x1="3" y1="6" x2="21" y2="6" />
             <line x1="3" y1="12" x2="21" y2="12" />
@@ -125,177 +237,88 @@ export function DashboardTopbar({
 
         <Link
           href="/dashboard"
-          className="flex items-center gap-2.5 text-xl font-extrabold text-[#08355c]"
+          className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#072c4d] text-xs font-extrabold text-white shadow-2xs"
         >
-          <span
-            aria-hidden="true"
-            className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#08355c] text-sm font-extrabold text-white shadow-sm"
-          >
-            TA
-          </span>
-          <span>Tryout App</span>
+          TA
         </Link>
       </div>
 
-      {/* Tengah: Minimalist Search Bar + Sleek Filter Icon */}
-      <form
-        onSubmit={handleSearchSubmit}
-        role="search"
-        className="hidden max-w-md flex-1 px-4 md:block"
-      >
-        <label htmlFor="dashboard-search" className="sr-only">
-          Cari modul atau tryout
-        </label>
-        <div className="relative flex h-11 items-center gap-2.5 rounded-full border border-slate-200/80 bg-white pr-1.5 pl-4 shadow-2xs transition focus-within:border-[#0c4f82] focus-within:ring-3 focus-within:ring-[#0c4f82]/12">
-          <svg
-            className="h-4 w-4 shrink-0 text-slate-400"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            aria-hidden="true"
-          >
-            <circle cx="11" cy="11" r="8" />
-            <line x1="21" y1="21" x2="16.65" y2="16.65" />
-          </svg>
-
-          <input
-            id="dashboard-search"
-            type="search"
-            value={searchText}
-            onChange={(e) => {
-              setSearchText(e.target.value);
-              if (!e.target.value.trim()) {
-                setSelectedCategory("SEMUA");
-              }
-            }}
-            placeholder={
-              searchScope === "tryouts"
-                ? "Cari simulasi tryout..."
-                : "Cari modul materi..."
-            }
-            className="h-full w-full bg-transparent text-xs font-medium text-slate-800 placeholder-slate-400 focus:outline-none"
-          />
-
-          {/* Tombol Ikon Filter Minimalis */}
-          <div ref={filterWrapRef} className="relative shrink-0">
-            <button
-              type="button"
-              onClick={() => setFilterOpen((prev) => !prev)}
-              aria-expanded={filterOpen}
-              aria-label="Filter pencarian"
-              title="Filter"
-              className={`relative flex h-8 w-8 cursor-pointer items-center justify-center rounded-full transition ${
-                filterOpen || hasActiveFilter
-                  ? "bg-[#072c4d] text-white"
-                  : "text-slate-500 hover:bg-slate-100 hover:text-slate-800"
-              }`}
+      {/* Kiri-Tengah: Navigasi Breadcrumb Dinamis */}
+      <div className="flex min-w-0 flex-1 items-center">
+        <nav
+          aria-label="Breadcrumb"
+          className="flex min-w-0 items-center gap-2 text-xs font-bold text-slate-600"
+        >
+          {backHref && (
+            <Link
+              href={backHref}
+              title="Kembali ke halaman sebelumnya"
+              aria-label="Kembali ke halaman sebelumnya"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 shadow-2xs transition hover:border-[#072c4d] hover:bg-sky-50 hover:text-[#072c4d]"
             >
-              {/* Ikon Sliders Minimalis Modern */}
               <svg
                 className="h-4 w-4"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
+                strokeWidth="2.4"
                 aria-hidden="true"
               >
-                <line x1="4" y1="6" x2="20" y2="6" />
-                <line x1="4" y1="12" x2="20" y2="12" />
-                <line x1="4" y1="18" x2="20" y2="18" />
-                <circle cx="9" cy="6" r="2" fill="currentColor" />
-                <circle cx="15" cy="12" r="2" fill="currentColor" />
-                <circle cx="10" cy="18" r="2" fill="currentColor" />
-              </svg>
-
-              {hasActiveFilter && (
-                <span
-                  aria-hidden="true"
-                  className="absolute top-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-white bg-[#f04e18]"
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M15 19l-7-7 7-7"
                 />
-              )}
-            </button>
+              </svg>
+            </Link>
+          )}
 
-            {/* Popover Minimalist Modern */}
-            {filterOpen && (
-              <div
-                role="dialog"
-                aria-label="Filter pencarian"
-                className="absolute top-11 right-0 z-50 w-64 rounded-2xl border border-slate-200/80 bg-white/95 p-3 shadow-[0_12px_36px_-8px_rgba(7,44,77,0.18)] backdrop-blur-md"
-              >
-                {/* Segmented Pill Switch: Module vs Tryout */}
-                <div className="grid grid-cols-2 rounded-xl bg-slate-100 p-1">
-                  <button
-                    type="button"
-                    onClick={() => handleSelectScope("modules")}
-                    className={`cursor-pointer rounded-lg py-1.5 text-[11px] font-bold transition ${
-                      searchScope === "modules"
-                        ? "bg-white text-[#072c4d] shadow-2xs"
-                        : "text-slate-500 hover:text-slate-800"
-                    }`}
-                  >
-                    Module
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleSelectScope("tryouts")}
-                    className={`cursor-pointer rounded-lg py-1.5 text-[11px] font-bold transition ${
-                      searchScope === "tryouts"
-                        ? "bg-white text-[#072c4d] shadow-2xs"
-                        : "text-slate-500 hover:text-slate-800"
-                    }`}
-                  >
-                    Tryout
-                  </button>
-                </div>
-
-                {/* Daftar Kategori Bersih (Pills) */}
-                <div className="mt-3">
-                  <div className="mb-1.5 flex items-center justify-between px-0.5">
-                    <span className="text-[10px] font-semibold text-slate-400">
-                      Kategori
+          <div className="hidden min-w-0 items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-3.5 py-1.5 shadow-2xs sm:flex">
+            {segments.map((seg, idx) => {
+              const isLast = idx === segments.length - 1;
+              return (
+                <div
+                  key={`${seg.label}-${idx}`}
+                  className="flex min-w-0 items-center gap-1.5"
+                >
+                  {idx > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="shrink-0 text-slate-300"
+                    >
+                      /
                     </span>
-                    {hasActiveFilter && (
-                      <button
-                        type="button"
-                        onClick={() => handleSelectCategory("SEMUA")}
-                        className="cursor-pointer text-[10px] font-semibold text-slate-400 transition hover:text-[#f04e18]"
-                      >
-                        Reset
-                      </button>
-                    )}
-                  </div>
+                  )}
 
-                  <div className="flex flex-wrap gap-1.5">
-                    {["SEMUA", ...availableCategories].map((cat) => {
-                      const active = selectedCategory === cat;
-                      return (
-                        <button
-                          key={cat}
-                          type="button"
-                          onClick={() => handleSelectCategory(cat)}
-                          className={`cursor-pointer rounded-full px-3 py-1 text-[11px] font-semibold transition ${
-                            active
-                              ? "bg-[#072c4d] text-white"
-                              : "bg-slate-100/80 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900"
-                          }`}
-                        >
-                          {cat === "SEMUA" ? "Semua" : cat}
-                        </button>
-                      );
-                    })}
-                  </div>
+                  {seg.isBadge ? (
+                    <span className="shrink-0 rounded-md bg-[#f04e18]/15 px-2 py-0.5 text-[11px] font-extrabold text-[#f04e18] uppercase">
+                      {seg.label}
+                    </span>
+                  ) : seg.href && !isLast ? (
+                    <Link
+                      href={seg.href}
+                      className="shrink-0 text-slate-500 transition hover:text-[#072c4d]"
+                    >
+                      {seg.label}
+                    </Link>
+                  ) : (
+                    <span className="max-w-[200px] truncate font-extrabold text-[#072c4d] md:max-w-[300px] xl:max-w-[440px]">
+                      {seg.label}
+                    </span>
+                  )}
                 </div>
-              </div>
-            )}
+              );
+            })}
           </div>
-        </div>
-      </form>
+
+          <span className="truncate rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 font-extrabold text-[#072c4d] shadow-2xs sm:hidden">
+            {segments[segments.length - 1]?.label}
+          </span>
+        </nav>
+      </div>
 
       {/* Kanan: Ikon Aksi + Popover Welcome, User */}
-      <div className="flex items-center gap-2 sm:gap-3">
+      <div className="flex shrink-0 items-center gap-2 sm:gap-3">
         <Link
           href="/dashboard/billing"
           aria-label="Status Billing dan Pembayaran"

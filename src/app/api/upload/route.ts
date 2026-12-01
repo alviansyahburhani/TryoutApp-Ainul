@@ -43,6 +43,30 @@ export async function POST(request: Request) {
       );
     }
 
+    // Khusus lampiran chat / bukti bayar ("proofs"), pastikan formatnya gambar yang aman
+    if (folder === "proofs") {
+      const allowedImageTypes = [
+        "image/jpeg",
+        "image/jpg",
+        "image/png",
+        "image/webp",
+        "image/gif",
+      ];
+      if (!allowedImageTypes.includes(file.type.toLowerCase())) {
+        return NextResponse.json(
+          { error: "Format lampiran harus berupa gambar (JPG, PNG, WEBP, atau GIF)." },
+          { status: 400 }
+        );
+      }
+      const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+      if (file.size > MAX_IMAGE_BYTES) {
+        return NextResponse.json(
+          { error: "Ukuran gambar maksimal adalah 10 MB." },
+          { status: 400 }
+        );
+      }
+    }
+
     const result = await uploadFileToStorage(file, folder);
 
     return NextResponse.json({

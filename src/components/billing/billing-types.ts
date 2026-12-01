@@ -69,6 +69,10 @@ export type AdminOrderItem = {
   planName: string;
   planDurationDays: number;
   paymentMethodName: string | null;
+  paymentAccountName?: string | null;
+  paymentAccountNumber?: string | null;
+  paymentQrisImageUrl?: string | null;
+  paymentInstructions?: string | null;
   verifiedByName: string | null;
   // Relasi Masa Aktif Langganan (jika sudah PAID)
   subscriptionStartsAtIso: string | null;
@@ -142,27 +146,27 @@ export function getOrderStatusBadge(status: AdminOrderItem["status"]): {
   switch (status) {
     case "WAITING_VERIFICATION":
       return {
-        label: "Menunggu Verifikasi",
+        label: "Menunggu Accept",
         className: "bg-amber-100 text-amber-900 border border-amber-300",
       };
     case "PAID":
       return {
-        label: "Lunas (Disetujui)",
+        label: "Pesanan Selesai (Lunas)",
         className: "bg-emerald-100 text-emerald-900 border border-emerald-300",
       };
     case "PENDING":
       return {
-        label: "Menunggu Bukti Bayar",
+        label: "Proses Pembayaran",
         className: "bg-sky-100 text-[#072c4d] border border-sky-200",
       };
     case "REJECTED":
       return {
-        label: "Ditolak",
+        label: "Ditolak Admin",
         className: "bg-red-100 text-red-900 border border-red-300",
       };
     case "EXPIRED":
       return {
-        label: "Kedaluwarsa",
+        label: "Kedaluwarsa (Lewat Waktu)",
         className: "bg-slate-100 text-slate-600 border border-slate-200",
       };
     default:

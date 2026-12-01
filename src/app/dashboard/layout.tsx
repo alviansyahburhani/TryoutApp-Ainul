@@ -17,13 +17,8 @@ export default async function DashboardLayout({
     redirect("/onboarding");
   }
 
-  // Hitung badge untuk Admin / Peserta + ambil daftar kategori Modul & Tryout untuk filter detail di Topbar
-  const [
-    pendingOrdersCount,
-    unreadChatsCount,
-    dbModuleCats,
-    dbTryoutCats,
-  ] = await Promise.all([
+  // Hitung badge real-time untuk Admin / Peserta
+  const [pendingOrdersCount, unreadChatsCount] = await Promise.all([
     user.role === "ADMIN"
       ? prisma.order.count({ where: { status: "WAITING_VERIFICATION" } })
       : Promise.resolve(0),
@@ -40,35 +35,7 @@ export default async function DashboardLayout({
               sender: { role: "ADMIN" },
             },
     }),
-    prisma.module.findMany({
-      where: user.role === "ADMIN" ? {} : { isPublished: true },
-      select: { category: true },
-      distinct: ["category"],
-    }),
-    prisma.tryout.findMany({
-      where: user.role === "ADMIN" ? {} : { isPublished: true },
-      select: { category: true },
-      distinct: ["category"],
-    }),
   ]);
-
-  const defaultCategories = ["TWK", "TIU", "TKP", "SKD"];
-  const moduleCategories = Array.from(
-    new Set([
-      ...defaultCategories,
-      ...dbModuleCats
-        .map((m) => (m.category ?? "").trim().toUpperCase())
-        .filter(Boolean),
-    ]),
-  );
-  const tryoutCategories = Array.from(
-    new Set([
-      ...defaultCategories,
-      ...dbTryoutCats
-        .map((t) => (t.category ?? "").trim().toUpperCase())
-        .filter(Boolean),
-    ]),
-  );
 
   const subscriptionDaysLeft = user.activeSubscription
     ? Math.max(
@@ -100,8 +67,6 @@ export default async function DashboardLayout({
         attemptCount: user._count.attempts,
         pendingOrdersCount,
         unreadChatsCount,
-        moduleCategories,
-        tryoutCategories,
       }}
       logoutAction={async () => {
         "use server";

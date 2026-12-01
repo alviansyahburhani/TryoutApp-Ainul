@@ -22,7 +22,6 @@ export function GrantProModal({
   availablePlans,
   onClose,
   onConfirmPlan,
-  onConfirmCustomDays,
 }: {
   targetUser: AdminManagedUserItem;
   availablePlans: SelectableAdminPlan[];
@@ -34,18 +33,12 @@ export function GrantProModal({
     idempotencyKey: string;
     confirmExtension: boolean;
   }) => void;
-  onConfirmCustomDays: (payload: {
-    days: number;
-    idempotencyKey: string;
-    confirmExtension: boolean;
-  }) => void;
 }) {
   const [selectedPlanId, setSelectedPlanId] = useState(
     availablePlans[0]?.id ?? "",
   );
   const [generateInvoice, setGenerateInvoice] = useState(false);
   const [adminNote, setAdminNote] = useState("");
-  const [grantDays, setGrantDays] = useState<number>(30);
   const [confirmExtension, setConfirmExtension] = useState(false);
   const [idempotencyKey] = useState(() => createClientIdempotencyKey());
 
@@ -58,7 +51,10 @@ export function GrantProModal({
   );
   const needsExtensionCheck = Boolean(targetUser.isPremium && !waitingOrder);
   const isBlocked =
-    Boolean(waitingOrder) || (needsExtensionCheck && !confirmExtension);
+    !hasAdminPlans ||
+    !selectedPlanId ||
+    Boolean(waitingOrder) ||
+    (needsExtensionCheck && !confirmExtension);
 
   return (
     <div
@@ -217,50 +213,19 @@ export function GrantProModal({
               </div>
             </>
           ) : (
-            <div>
-              <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11px] text-amber-900">
-                Belum ada paket resmi di menu{" "}
-                <Link
-                  href="/dashboard/billing/paket"
-                  className="font-extrabold underline"
-                >
-                  Verifikasi Billing &gt; Paket Langganan
-                </Link>
-                . Anda tetap dapat mengaktifkan berdasarkan durasi hari di bawah:
-              </div>
-              <label
-                htmlFor="grant-duration-days"
-                className="block text-xs font-bold text-slate-700"
+            <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-5 text-center text-xs text-slate-700">
+              <p className="font-extrabold text-slate-900">
+                Belum Ada Paket Langganan Resmi
+              </p>
+              <p className="mt-1 leading-relaxed text-slate-600">
+                Buat minimal 1 Paket Langganan terlebih dahulu di menu Verifikasi Billing agar paket yang diberikan seragam.
+              </p>
+              <Link
+                href="/dashboard/billing/paket"
+                className="mt-3 inline-flex h-9 items-center rounded-xl bg-[#072c4d] px-4 text-xs font-extrabold text-white hover:bg-[#04182b]"
               >
-                Pilih Durasi Masa Aktif Pro (Hari)
-              </label>
-              <div className="mt-2 grid grid-cols-4 gap-2">
-                {[7, 30, 90, 365].map((d) => (
-                  <button
-                    key={d}
-                    type="button"
-                    onClick={() => setGrantDays(d)}
-                    className={`h-9 cursor-pointer rounded-xl border text-xs font-extrabold transition ${
-                      grantDays === d
-                        ? "border-[#072c4d] bg-[#072c4d] text-white"
-                        : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
-                    }`}
-                  >
-                    {d} Hari
-                  </button>
-                ))}
-              </div>
-              <input
-                id="grant-duration-days"
-                type="number"
-                min={1}
-                max={3650}
-                value={grantDays}
-                onChange={(e) =>
-                  setGrantDays(Math.max(1, Number(e.target.value) || 1))
-                }
-                className="mt-2.5 h-10 w-full rounded-xl border border-slate-300 px-3.5 text-xs font-bold text-slate-900 focus:border-[#072c4d] focus:outline-none"
-              />
+                Buat Paket Sekarang
+              </Link>
             </div>
           )}
 
@@ -272,34 +237,26 @@ export function GrantProModal({
             >
               Batal
             </button>
-            <button
-              type="button"
-              disabled={isBlocked}
-              onClick={() => {
-                if (hasAdminPlans && selectedPlanId) {
+            {hasAdminPlans && (
+              <button
+                type="button"
+                disabled={isBlocked}
+                onClick={() =>
                   onConfirmPlan({
                     planId: selectedPlanId,
                     generateInvoice,
                     adminNote,
                     idempotencyKey,
                     confirmExtension,
-                  });
-                } else {
-                  onConfirmCustomDays({
-                    days: grantDays,
-                    idempotencyKey,
-                    confirmExtension,
-                  });
+                  })
                 }
-              }}
-              className="h-10 cursor-pointer rounded-xl bg-[#f04e18] px-5 text-xs font-extrabold text-white shadow-sm hover:bg-[#d94110] disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {hasAdminPlans
-                ? generateInvoice
+                className="h-10 cursor-pointer rounded-xl bg-[#f04e18] px-5 text-xs font-extrabold text-white shadow-sm hover:bg-[#d94110] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {generateInvoice
                   ? "Aktifkan & Cetak Invoice"
-                  : "Aktifkan Paket"
-                : `Aktifkan Pro (${grantDays} Hari)`}
-            </button>
+                  : "Aktifkan Paket"}
+              </button>
+            )}
           </div>
         </div>
       </div>

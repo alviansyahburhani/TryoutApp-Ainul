@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { syncExpiredBillingRecords } from "@/lib/billing-domain";
 import type { DashboardUserSummary } from "@/components/dashboard-shell";
 import type {
   AdminOrderItem,
@@ -17,6 +18,7 @@ export async function loadAdminBillingData(): Promise<{
   participants: ParticipantOptionItem[];
 }> {
   const now = new Date();
+  await syncExpiredBillingRecords(undefined, now);
 
   const [dbOrders, dbPlans, dbMethods, dbParticipants] = await Promise.all([
     prisma.order.findMany({
@@ -35,7 +37,13 @@ export async function loadAdminBillingData(): Promise<{
           select: { id: true, name: true, durationDays: true },
         },
         paymentMethod: {
-          select: { name: true },
+          select: {
+            name: true,
+            accountName: true,
+            accountNumber: true,
+            qrisImageUrl: true,
+            instructions: true,
+          },
         },
         verifiedBy: {
           select: { name: true, email: true },
@@ -115,6 +123,10 @@ export async function loadAdminBillingData(): Promise<{
     planName: o.plan.name,
     planDurationDays: o.plan.durationDays,
     paymentMethodName: o.paymentMethod?.name ?? null,
+    paymentAccountName: o.paymentMethod?.accountName ?? null,
+    paymentAccountNumber: o.paymentMethod?.accountNumber ?? null,
+    paymentQrisImageUrl: o.paymentMethod?.qrisImageUrl ?? null,
+    paymentInstructions: o.paymentMethod?.instructions ?? null,
     verifiedByName: o.verifiedBy?.name || o.verifiedBy?.email || null,
     subscriptionStartsAtIso: o.subscription?.startsAt.toISOString() ?? null,
     subscriptionEndsAtIso: o.subscription?.endsAt.toISOString() ?? null,
@@ -205,6 +217,9 @@ export async function loadParticipantBillingData(user: {
   methods: AdminPaymentMethodItem[];
   myOrders: AdminOrderItem[];
 }> {
+  const now = new Date();
+  await syncExpiredBillingRecords(user.id, now);
+
   const [activePlans, activeMethods, userOrders] = await Promise.all([
     prisma.plan.findMany({
       where: { isActive: true },
@@ -219,7 +234,15 @@ export async function loadParticipantBillingData(user: {
       orderBy: { createdAt: "desc" },
       include: {
         plan: { select: { id: true, name: true, durationDays: true } },
-        paymentMethod: { select: { name: true } },
+        paymentMethod: {
+          select: {
+            name: true,
+            accountName: true,
+            accountNumber: true,
+            qrisImageUrl: true,
+            instructions: true,
+          },
+        },
         verifiedBy: { select: { name: true, email: true } },
         subscription: { select: { startsAt: true, endsAt: true } },
       },
@@ -313,6 +336,10 @@ export async function loadParticipantBillingData(user: {
     planName: o.plan.name,
     planDurationDays: o.plan.durationDays,
     paymentMethodName: o.paymentMethod?.name ?? null,
+    paymentAccountName: o.paymentMethod?.accountName ?? null,
+    paymentAccountNumber: o.paymentMethod?.accountNumber ?? null,
+    paymentQrisImageUrl: o.paymentMethod?.qrisImageUrl ?? null,
+    paymentInstructions: o.paymentMethod?.instructions ?? null,
     verifiedByName: o.verifiedBy?.name || o.verifiedBy?.email || null,
     subscriptionStartsAtIso: o.subscription?.startsAt.toISOString() ?? null,
     subscriptionEndsAtIso: o.subscription?.endsAt.toISOString() ?? null,

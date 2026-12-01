@@ -1,7 +1,6 @@
 "use client";
 
 import { useActionState, useEffect, useState, type ChangeEvent } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   createChapterAction,
@@ -107,6 +106,19 @@ export function ModuleReader({
     }
   }, [state, router]);
 
+  // Kirim metadata judul & kategori modul ke Breadcrumb Topbar
+  useEffect(() => {
+    window.dispatchEvent(
+      new CustomEvent("tryout:breadcrumb", {
+        detail: {
+          pathname: `/dashboard/modules/${moduleData.slug}`,
+          category: moduleData.category,
+          title: moduleData.title,
+        },
+      }),
+    );
+  }, [moduleData.slug, moduleData.category, moduleData.title]);
+
   return (
     <div className="space-y-4">
       {/* ==================== 1 LOADER SAJA: OVERLAY BLUR SERASI DENGAN GLOBAL LOADING.TSX ==================== */}
@@ -126,64 +138,6 @@ export function ModuleReader({
           </p>
         </div>
       )}
-
-      {/* Navigasi Breadcrumb + Tombol Back (< Modul Pembelajaran / Kategori / Judul Modul) */}
-      <nav
-        aria-label="Breadcrumb"
-        className="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-600"
-      >
-        <Link
-          href="/dashboard/modules"
-          title="Kembali ke Modul Pembelajaran"
-          aria-label="Kembali ke Modul Pembelajaran"
-          className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 shadow-2xs transition hover:border-[#072c4d] hover:bg-sky-50 hover:text-[#072c4d]"
-        >
-          <svg
-            className="h-4 w-4"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.4"
-            aria-hidden="true"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M15 19l-7-7 7-7"
-            />
-          </svg>
-        </Link>
-
-        <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-3.5 py-2 shadow-2xs">
-          <Link
-            href="/dashboard"
-            className="text-slate-500 transition hover:text-[#072c4d]"
-          >
-            Dashboard
-          </Link>
-          <span aria-hidden="true" className="text-slate-300">
-            /
-          </span>
-          <Link
-            href="/dashboard/modules"
-            className="text-slate-500 transition hover:text-[#072c4d]"
-          >
-            Modul Pembelajaran
-          </Link>
-          <span aria-hidden="true" className="text-slate-300">
-            /
-          </span>
-          <span className="rounded-md bg-[#f04e18]/15 px-2 py-0.5 text-[11px] font-extrabold text-[#f04e18] uppercase">
-            {moduleData.category}
-          </span>
-          <span aria-hidden="true" className="text-slate-300">
-            /
-          </span>
-          <span className="max-w-[260px] truncate font-extrabold text-[#072c4d] sm:max-w-md">
-            {moduleData.title}
-          </span>
-        </div>
-      </nav>
 
       {/* Header Atas Modul (Rich Hero Layout, Badge Kategori Orange #f04e18, Fokus pada 3 Teks Utama + Gambar Menyatu Ala Hero Banner) */}
       <div className="relative overflow-hidden rounded-[28px] border border-[#0c4f82]/40 bg-[#072c4d] p-6 text-white shadow-xl sm:px-9 sm:py-8">

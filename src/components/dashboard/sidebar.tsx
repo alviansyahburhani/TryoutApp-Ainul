@@ -15,11 +15,37 @@ type SubNavItem = {
 type NavItem = {
   href: string;
   label: string;
+  exact?: boolean;
   badge?: number;
   adminOnly?: boolean;
   icon: ReactNode;
   children?: SubNavItem[];
 };
+
+/**
+ * Lengkungan cekung mulus (inverted radius) berwarna putih halaman (#f8fafc)
+ * di sudut kanan atas & kanan bawah tab aktif agar menyatu mulus tanpa garis batas ke area konten.
+ */
+function ActiveWhiteCurveCutouts() {
+  return (
+    <>
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 14 14"
+        className="pointer-events-none absolute -top-3.5 right-0 z-10 h-3.5 w-3.5 text-white lg:text-[#f8fafc]"
+      >
+        <path d="M14 0 L14 14 L0 14 A14 14 0 0 0 14 0 Z" fill="currentColor" />
+      </svg>
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 14 14"
+        className="pointer-events-none absolute right-0 -bottom-3.5 z-10 h-3.5 w-3.5 -scale-y-100 text-white lg:text-[#f8fafc]"
+      >
+        <path d="M14 0 L14 14 L0 14 A14 14 0 0 0 14 0 Z" fill="currentColor" />
+      </svg>
+    </>
+  );
+}
 
 export function DashboardSidebar({
   user,
@@ -39,6 +65,7 @@ export function DashboardSidebar({
   const pathname = usePathname();
   const isBillingRoute = Boolean(pathname?.startsWith("/dashboard/billing"));
   const [billingExpanded, setBillingExpanded] = useState(isBillingRoute);
+  const [liveUnreadCount, setLiveUnreadCount] = useState<number | null>(null);
 
   useEffect(() => {
     if (isBillingRoute) {
@@ -46,17 +73,58 @@ export function DashboardSidebar({
     }
   }, [isBillingRoute]);
 
+  useEffect(() => {
+    setLiveUnreadCount(null);
+  }, [user.unreadChatsCount]);
+
+  useEffect(() => {
+    function handleUnreadSync(e: Event) {
+      const detail = (e as CustomEvent<{ totalUnread?: number }>).detail;
+      if (detail && typeof detail.totalUnread === "number") {
+        setLiveUnreadCount(detail.totalUnread);
+      }
+    }
+    window.addEventListener("tryout:unread-sync", handleUnreadSync);
+    return () =>
+      window.removeEventListener("tryout:unread-sync", handleUnreadSync);
+  }, []);
+
+  const effectiveTotalUnread =
+    liveUnreadCount !== null ? liveUnreadCount : user.unreadChatsCount;
+
   const navItems: NavItem[] = [
+    {
+      href: "/dashboard",
+      label: "Dashboard",
+      exact: true,
+      icon: (
+        <svg
+          className="h-[18px] w-[18px] shrink-0"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.9"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M3 10.5 12 3l9 7.5" />
+          <path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5" />
+          <path d="M9.5 21v-6h5v6" />
+        </svg>
+      ),
+    },
     {
       href: "/dashboard/modules",
       label: "Modul Materi",
       icon: (
         <svg
-          className="h-5 w-5 shrink-0"
+          className="h-[18px] w-[18px] shrink-0"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
-          strokeWidth="2"
+          strokeWidth="1.9"
+          strokeLinecap="round"
+          strokeLinejoin="round"
         >
           <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
           <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
@@ -68,11 +136,13 @@ export function DashboardSidebar({
       label: "Simulasi Tryout",
       icon: (
         <svg
-          className="h-5 w-5 shrink-0"
+          className="h-[18px] w-[18px] shrink-0"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
-          strokeWidth="2"
+          strokeWidth="1.9"
+          strokeLinecap="round"
+          strokeLinejoin="round"
         >
           <path d="M9 11l3 3L22 4" />
           <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
@@ -85,13 +155,15 @@ export function DashboardSidebar({
       badge: user.role === "ADMIN" ? user.pendingOrdersCount : undefined,
       icon: (
         <svg
-          className="h-5 w-5 shrink-0"
+          className="h-[18px] w-[18px] shrink-0"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
-          strokeWidth="2"
+          strokeWidth="1.9"
+          strokeLinecap="round"
+          strokeLinejoin="round"
         >
-          <rect x="2" y="5" width="20" height="14" rx="2" />
+          <rect x="2" y="5" width="20" height="14" rx="2.5" />
           <line x1="2" y1="10" x2="22" y2="10" />
         </svg>
       ),
@@ -132,22 +204,24 @@ export function DashboardSidebar({
               },
               {
                 href: "/dashboard/billing/invoice",
-                label: "Riwayat Invoice",
+                label: "Pesanan & Invoice",
               },
             ],
     },
     {
       href: "/dashboard/chat",
       label:
-        user.role === "ADMIN" ? "Inbox Chat Peserta" : "Konsultasi ke Mentor",
-      badge: user.unreadChatsCount > 0 ? user.unreadChatsCount : undefined,
+        user.role === "ADMIN" ? "Inbox Chat Peserta" : "Chat & Konsultasi",
+      badge: effectiveTotalUnread > 0 ? effectiveTotalUnread : undefined,
       icon: (
         <svg
-          className="h-5 w-5 shrink-0"
+          className="h-[18px] w-[18px] shrink-0"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
-          strokeWidth="2"
+          strokeWidth="1.9"
+          strokeLinecap="round"
+          strokeLinejoin="round"
         >
           <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
         </svg>
@@ -159,11 +233,13 @@ export function DashboardSidebar({
       adminOnly: true,
       icon: (
         <svg
-          className="h-5 w-5 shrink-0"
+          className="h-[18px] w-[18px] shrink-0"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
-          strokeWidth="2"
+          strokeWidth="1.9"
+          strokeLinecap="round"
+          strokeLinejoin="round"
         >
           <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
           <circle cx="9" cy="7" r="4" />
@@ -177,11 +253,13 @@ export function DashboardSidebar({
       label: "Pengaturan",
       icon: (
         <svg
-          className="h-5 w-5 shrink-0"
+          className="h-[18px] w-[18px] shrink-0"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
-          strokeWidth="2"
+          strokeWidth="1.9"
+          strokeLinecap="round"
+          strokeLinejoin="round"
         >
           <circle cx="12" cy="12" r="3" />
           <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
@@ -196,303 +274,364 @@ export function DashboardSidebar({
 
   return (
     <>
+      {/* Backdrop Gelap Halus Saat Drawer Mobile Terbuka */}
       {mobileOpen && (
         <div
           aria-hidden="true"
           onClick={onCloseMobile}
-          className="fixed inset-0 z-30 bg-slate-900/40 backdrop-blur-xs lg:hidden"
+          className="fixed inset-0 z-40 bg-slate-950/40 backdrop-blur-xs lg:hidden"
         />
       )}
 
       <aside
         aria-label="Menu navigasi utama"
-        className={`fixed top-20 bottom-0 left-0 z-40 flex shrink-0 flex-col justify-between overflow-y-auto bg-[linear-gradient(180deg,#0c4f82_0%,#072c4d_52%,#04182b_100%)] py-6 text-white shadow-[12px_0_36px_rgba(4,24,43,0.18)] transition-all duration-200 lg:static lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 flex shrink-0 flex-col justify-between bg-[linear-gradient(180deg,#0c4f82_0%,#072c4d_55%,#05203a_100%)] text-white transition-[width,transform] duration-200 ease-out lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
           mobileOpen ? "translate-x-0" : "-translate-x-full"
-        } ${
-          isCollapsed
-            ? "w-64 rounded-tr-[44px] px-6 lg:w-20 lg:rounded-tr-[32px] lg:px-3"
-            : "w-64 rounded-tr-[44px] px-6"
-        }`}
+        } ${isCollapsed ? "w-56 lg:w-[68px]" : "w-56"}`}
       >
-        {/* Bagian Atas Sidebar: Tombol Dashboard + Hide & Daftar Menu */}
-        <div>
-          <div
-            className={`flex items-center gap-2.5 ${
-              isCollapsed ? "lg:flex-col-reverse" : ""
-            }`}
+        {/* ================= 1. HEADER BRAND LOGO + TOGGLE HIDE ================= */}
+        <div
+          className={`flex shrink-0 items-center border-b border-white/10 px-3.5 ${
+            isCollapsed
+              ? "h-16 justify-between lg:h-24 lg:flex-col lg:justify-center lg:gap-2 lg:px-0"
+              : "h-16 justify-between"
+          }`}
+        >
+          <Link
+            href="/dashboard"
+            onClick={onCloseMobile}
+            title="Tryout App"
+            className="flex min-w-0 items-center gap-2.5"
           >
-            <Link
-              href="/dashboard"
-              onClick={onCloseMobile}
-              title="Dashboard"
-              aria-label="Dashboard"
-              aria-current={pathname === "/dashboard" ? "page" : undefined}
-              className={`flex h-11 items-center justify-center rounded-full bg-white text-sm font-bold text-[#072c4d] shadow-md transition hover:bg-sky-50 ${
-                isCollapsed
-                  ? "flex-1 gap-2.5 px-4 lg:h-11 lg:w-11 lg:flex-none lg:px-0"
-                  : "flex-1 gap-2.5 px-4"
+            <span
+              aria-hidden="true"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-xs font-black tracking-tight text-[#072c4d] shadow-xs"
+            >
+              TA
+            </span>
+            <span
+              className={`truncate text-sm font-extrabold tracking-wide text-white uppercase ${
+                isCollapsed ? "lg:hidden" : ""
               }`}
             >
-              <svg
-                className="h-4 w-4 shrink-0"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                aria-hidden="true"
-              >
-                <rect x="3" y="3" width="7" height="9" rx="1.5" />
-                <rect x="14" y="3" width="7" height="5" rx="1.5" />
-                <rect x="14" y="12" width="7" height="9" rx="1.5" />
-                <rect x="3" y="16" width="7" height="5" rx="1.5" />
-              </svg>
-              <span className={isCollapsed ? "lg:hidden" : ""}>Dashboard</span>
-            </Link>
+              Tryout App
+            </span>
+          </Link>
 
-            <button
-              type="button"
-              onClick={onToggleCollapse}
-              aria-label={
-                isCollapsed
-                  ? "Tampilkan teks menu sidebar"
-                  : "Sembunyikan teks menu sidebar (hanya ikon)"
-              }
-              aria-expanded={!isCollapsed}
-              title={isCollapsed ? "Perluas Sidebar" : "Sembunyikan Sidebar"}
-              className="hidden h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full bg-white/12 text-sky-100 transition hover:bg-white/22 hover:text-white lg:flex"
+          {/* Tombol Lipat / Perluas Sidebar (Desktop lg) */}
+          <button
+            type="button"
+            onClick={onToggleCollapse}
+            aria-label={
+              isCollapsed
+                ? "Perluas teks menu sidebar"
+                : "Sembunyikan teks sidebar (tampilkan ikon saja)"
+            }
+            aria-expanded={!isCollapsed}
+            title={isCollapsed ? "Perluas Sidebar" : "Kecilkan Sidebar"}
+            className="hidden h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg text-sky-200/80 transition hover:bg-white/12 hover:text-white lg:flex"
+          >
+            <svg
+              className={`h-4 w-4 transition-transform duration-200 ${
+                isCollapsed ? "rotate-180" : ""
+              }`}
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
             >
-              <svg
-                className={`h-5 w-5 transition-transform duration-200 ${
-                  isCollapsed ? "rotate-180" : ""
-                }`}
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <rect x="3" y="3" width="18" height="18" rx="3" />
-                <line x1="9" y1="3" x2="9" y2="21" />
-                <path d="m15 15-3-3 3-3" />
-              </svg>
-            </button>
-          </div>
+              <path d="m15 18-6-6 6-6" />
+            </svg>
+          </button>
 
-          <nav aria-label="Menu dashboard" className="mt-8 space-y-1.5">
-            {visibleNav.map((item) => {
-              const isActive = pathname?.startsWith(item.href);
+          {/* Tombol Tutup Drawer (Mobile < lg) */}
+          <button
+            type="button"
+            onClick={onCloseMobile}
+            aria-label="Tutup menu"
+            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-sky-200 hover:bg-white/12 hover:text-white lg:hidden"
+          >
+            ✕
+          </button>
+        </div>
 
-              // Jika item memiliki Sub-Bab (khusus Admin Verifikasi Billing)
-              if (item.children && item.children.length > 0) {
-                return (
-                  <div key={item.href}>
-                    {/* Mode Sidebar Terlipat (Desktop lg): tetap berupa Link langsung ke /dashboard/billing */}
-                    {isCollapsed ? (
-                      <Link
-                        href={item.href}
-                        onClick={onCloseMobile}
-                        title={item.label}
-                        aria-label={item.label}
-                        aria-current={isActive ? "page" : undefined}
-                        className={`relative flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium transition lg:justify-center lg:px-0 lg:py-3 ${
+        {/* ================= 2. DAFTAR MENU UTAMA & SUB-BAB ================= */}
+        <nav
+          aria-label="Menu dashboard"
+          className="min-h-0 flex-1 space-y-1.5 overflow-x-hidden overflow-y-auto py-5"
+        >
+          {visibleNav.map((item) => {
+            const isActive = item.exact
+              ? pathname === item.href
+              : Boolean(pathname?.startsWith(item.href));
+
+            // Render Menu dengan Sub-Bab (Verifikasi Billing / Billing & Paket)
+            if (item.children && item.children.length > 0) {
+              return (
+                <div key={item.href}>
+                  {/* Saat Sidebar Terlipat (Desktop lg): menjadi Link langsung berikon bulat jika aktif */}
+                  {isCollapsed ? (
+                    <Link
+                      href={item.href}
+                      onClick={onCloseMobile}
+                      title={item.label}
+                      aria-label={item.label}
+                      aria-current={isActive ? "page" : undefined}
+                      className={`group relative flex items-center transition-all duration-200 ${
+                        isActive
+                          ? "ml-2.5 rounded-l-full bg-white py-1.5 pr-3 pl-1.5 text-[#072c4d] lg:ml-2 lg:bg-[#f8fafc] lg:pr-1.5"
+                          : "mx-2.5 rounded-xl py-1.5 pr-2.5 pl-1.5 text-sky-100/85 hover:bg-white/10 hover:text-white lg:mx-auto lg:w-10 lg:justify-center lg:px-0"
+                      }`}
+                    >
+                      {isActive && <ActiveWhiteCurveCutouts />}
+
+                      <span
+                        aria-hidden="true"
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition ${
                           isActive
-                            ? "bg-[linear-gradient(90deg,#1166a8_0%,#093d6b_100%)] font-bold text-white shadow-xs ring-1 ring-sky-300/25"
-                            : "text-sky-100/85 hover:bg-white/10 hover:text-white"
+                            ? "bg-[#f04e18] text-white shadow-[0_3px_10px_rgba(240,78,24,0.38)]"
+                            : "text-sky-200/85 group-hover:text-white"
                         }`}
                       >
-                        <span className="flex items-center gap-3">
+                        {item.icon}
+                      </span>
+
+                      <span
+                        className={`ml-2.5 truncate text-xs tracking-wide lg:hidden ${
+                          isActive
+                            ? "font-extrabold text-[#072c4d]"
+                            : "font-semibold"
+                        }`}
+                      >
+                        {item.label}
+                      </span>
+
+                      {item.badge !== undefined && item.badge > 0 && (
+                        <span className="ml-auto rounded-full bg-[#f04e18] px-1.5 py-0.5 text-[10px] font-black text-white lg:absolute lg:top-1 lg:right-1.5 lg:ml-0 lg:px-1 lg:py-0 lg:text-[9px]">
+                          {item.badge}
+                        </span>
+                      )}
+                    </Link>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setBillingExpanded((v) => !v)}
+                        aria-expanded={billingExpanded}
+                        className={`group relative flex cursor-pointer items-center justify-between text-left transition-all duration-200 ${
+                          isActive
+                            ? "ml-2.5 w-[calc(100%-0.625rem)] rounded-l-full bg-white py-1.5 pr-3 pl-1.5 text-[#072c4d] lg:bg-[#f8fafc]"
+                            : "mx-2.5 w-[calc(100%-1.25rem)] rounded-xl py-1.5 pr-2.5 pl-1.5 text-sky-100/85 hover:bg-white/10 hover:text-white"
+                        }`}
+                      >
+                        {isActive && <ActiveWhiteCurveCutouts />}
+
+                        <span className="flex min-w-0 items-center gap-2.5">
                           <span
                             aria-hidden="true"
-                            className={
-                              isActive ? "text-white" : "text-sky-200/80"
-                            }
+                            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition ${
+                              isActive
+                                ? "bg-[#f04e18] text-white shadow-[0_3px_10px_rgba(240,78,24,0.38)]"
+                                : "text-sky-200/85 group-hover:text-white"
+                            }`}
                           >
                             {item.icon}
                           </span>
-                          <span className="lg:hidden">{item.label}</span>
+                          <span
+                            className={`truncate text-xs tracking-wide ${
+                              isActive
+                                ? "font-extrabold text-[#072c4d]"
+                                : "font-semibold"
+                            }`}
+                          >
+                            {item.label}
+                          </span>
                         </span>
 
-                        {item.badge !== undefined && item.badge > 0 && (
-                          <span className="rounded-full bg-[#f04e18] px-2 py-0.5 text-xs font-bold text-white lg:absolute lg:top-1 lg:right-1 lg:px-1.5 lg:py-0 lg:text-[10px]">
-                            {item.badge}
-                          </span>
-                        )}
-                      </Link>
-                    ) : (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => setBillingExpanded((v) => !v)}
-                          aria-expanded={billingExpanded}
-                          className={`flex w-full cursor-pointer items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium transition ${
-                            isActive
-                              ? "bg-[linear-gradient(90deg,#1166a8_0%,#093d6b_100%)] font-bold text-white shadow-xs ring-1 ring-sky-300/25"
-                              : "text-sky-100/85 hover:bg-white/10 hover:text-white"
+                        <span className="flex shrink-0 items-center gap-1">
+                          {item.badge !== undefined && item.badge > 0 && (
+                            <span className="rounded-full bg-[#f04e18] px-1.5 py-0.5 text-[10px] font-black text-white">
+                              {item.badge}
+                            </span>
+                          )}
+                          <svg
+                            aria-hidden="true"
+                            className={`h-3.5 w-3.5 transition-transform duration-200 ${
+                              billingExpanded ? "rotate-180" : ""
+                            } ${
+                              isActive ? "text-[#072c4d]" : "text-sky-200/80"
+                            }`}
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2.3"
+                          >
+                            <path
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              d="m6 9 6 6 6-6"
+                            />
+                          </svg>
+                        </span>
+                      </button>
+
+                      {/* Daftar Sub-Bab di Atas Dasar Biru */}
+                      {billingExpanded && (
+                        <div
+                          className={`mr-2.5 ml-7 space-y-0.5 border-l border-sky-300/25 pl-3 ${
+                            isActive ? "mt-3.5 mb-2" : "mt-1.5 mb-1"
                           }`}
                         >
-                          <span className="flex items-center gap-3">
-                            <span
-                              aria-hidden="true"
-                              className={
-                                isActive ? "text-white" : "text-sky-200/80"
-                              }
-                            >
-                              {item.icon}
-                            </span>
-                            <span>{item.label}</span>
-                          </span>
+                          {item.children.map((sub) => {
+                            const subActive = sub.exact
+                              ? pathname === sub.href ||
+                                pathname === "/dashboard/billing/verifikasi" ||
+                                pathname === "/dashboard/billing/pilihan"
+                              : pathname === sub.href;
 
-                          <span className="flex items-center gap-1.5">
-                            {item.badge !== undefined && item.badge > 0 && (
-                              <span className="rounded-full bg-[#f04e18] px-2 py-0.5 text-xs font-bold text-white">
-                                {item.badge}
-                              </span>
-                            )}
-                            <svg
-                              aria-hidden="true"
-                              className={`h-4 w-4 text-sky-200 transition-transform duration-200 ${
-                                billingExpanded ? "rotate-180" : ""
-                              }`}
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              stroke="currentColor"
-                              strokeWidth="2.2"
-                            >
-                              <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                d="m6 9 6 6 6-6"
-                              />
-                            </svg>
-                          </span>
-                        </button>
+                            return (
+                              <Link
+                                key={sub.href}
+                                href={sub.href}
+                                onClick={onCloseMobile}
+                                aria-current={subActive ? "page" : undefined}
+                                className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 text-[11px] transition ${
+                                  subActive
+                                    ? "bg-white/16 font-extrabold text-white ring-1 ring-white/15"
+                                    : "font-medium text-sky-100/75 hover:bg-white/8 hover:text-white"
+                                }`}
+                              >
+                                <span className="flex min-w-0 items-center gap-2">
+                                  <span
+                                    aria-hidden="true"
+                                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                                      subActive
+                                        ? "bg-[#f04e18]"
+                                        : "bg-sky-300/40"
+                                    }`}
+                                  />
+                                  <span className="truncate">{sub.label}</span>
+                                </span>
 
-                        {billingExpanded && (
-                          <div className="mt-1.5 ml-5 space-y-1 border-l border-sky-300/25 pl-3">
-                            {item.children.map((sub) => {
-                              const subActive = sub.exact
-                                ? pathname === sub.href ||
-                                  pathname === "/dashboard/billing/verifikasi" ||
-                                  pathname === "/dashboard/billing/pilihan"
-                                : pathname === sub.href;
-
-                              return (
-                                <Link
-                                  key={sub.href}
-                                  href={sub.href}
-                                  onClick={onCloseMobile}
-                                  aria-current={subActive ? "page" : undefined}
-                                  className={`flex items-center justify-between rounded-lg px-3 py-2 text-xs transition ${
-                                    subActive
-                                      ? "bg-white/16 font-extrabold text-white ring-1 ring-sky-300/20"
-                                      : "font-medium text-sky-100/75 hover:bg-white/8 hover:text-white"
-                                  }`}
-                                >
-                                  <span className="flex items-center gap-2">
-                                    <span
-                                      aria-hidden="true"
-                                      className={`h-1.5 w-1.5 rounded-full ${
-                                        subActive
-                                          ? "bg-[#f04e18]"
-                                          : "bg-sky-300/40"
-                                      }`}
-                                    />
-                                    <span>{sub.label}</span>
+                                {sub.badge !== undefined && sub.badge > 0 && (
+                                  <span className="ml-1 shrink-0 rounded-full bg-[#f04e18] px-1.5 py-0.5 text-[9px] font-black text-white">
+                                    {sub.badge}
                                   </span>
+                                )}
+                              </Link>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              );
+            }
 
-                                  {sub.badge !== undefined && sub.badge > 0 && (
-                                    <span className="rounded-full bg-[#f04e18] px-1.5 py-0.5 text-[10px] font-extrabold text-white">
-                                      {sub.badge}
-                                    </span>
-                                  )}
-                                </Link>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </>
-                    )}
-                  </div>
-                );
-              }
+            // Render Item Menu Tunggal dengan Tab Putih Lengkung & Lingkaran Ikon Aktif
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                onClick={onCloseMobile}
+                title={item.label}
+                aria-label={item.label}
+                aria-current={isActive ? "page" : undefined}
+                className={`group relative flex items-center justify-between transition-all duration-200 ${
+                  isActive
+                    ? isCollapsed
+                      ? "ml-2.5 rounded-l-full bg-white py-1.5 pr-3 pl-1.5 text-[#072c4d] lg:ml-2 lg:bg-[#f8fafc] lg:pr-1.5"
+                      : "ml-2.5 rounded-l-full bg-white py-1.5 pr-3 pl-1.5 text-[#072c4d] lg:bg-[#f8fafc]"
+                    : isCollapsed
+                      ? "mx-2.5 rounded-xl py-1.5 pr-2.5 pl-1.5 text-sky-100/85 hover:bg-white/10 hover:text-white lg:mx-auto lg:w-10 lg:justify-center lg:px-0"
+                      : "mx-2.5 rounded-xl py-1.5 pr-2.5 pl-1.5 text-sky-100/85 hover:bg-white/10 hover:text-white"
+                }`}
+              >
+                {isActive && <ActiveWhiteCurveCutouts />}
 
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  onClick={onCloseMobile}
-                  title={item.label}
-                  aria-label={item.label}
-                  aria-current={isActive ? "page" : undefined}
-                  className={`relative flex items-center rounded-xl py-2.5 text-sm font-medium transition ${
-                    isCollapsed
-                      ? "justify-between px-3.5 lg:justify-center lg:px-0 lg:py-3"
-                      : "justify-between px-3.5"
-                  } ${
-                    isActive
-                      ? "bg-[linear-gradient(90deg,#1166a8_0%,#093d6b_100%)] font-bold text-white shadow-xs ring-1 ring-sky-300/25"
-                      : "text-sky-100/85 hover:bg-white/10 hover:text-white"
-                  }`}
-                >
-                  <span className="flex items-center gap-3">
-                    <span
-                      aria-hidden="true"
-                      className={isActive ? "text-white" : "text-sky-200/80"}
-                    >
-                      {item.icon}
-                    </span>
-                    <span className={isCollapsed ? "lg:hidden" : ""}>
-                      {item.label}
-                    </span>
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <span
+                    aria-hidden="true"
+                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition ${
+                      isActive
+                        ? "bg-[#f04e18] text-white shadow-[0_3px_10px_rgba(240,78,24,0.38)]"
+                        : "text-sky-200/85 group-hover:text-white"
+                    }`}
+                  >
+                    {item.icon}
                   </span>
 
-                  {item.badge !== undefined && item.badge > 0 && (
-                    <span
-                      className={`rounded-full bg-[#f04e18] px-2 py-0.5 text-xs font-bold text-white ${
-                        isCollapsed
-                          ? "lg:absolute lg:top-1 lg:right-1 lg:px-1.5 lg:py-0 lg:text-[10px]"
-                          : ""
-                      }`}
-                    >
-                      {item.badge}
-                    </span>
-                  )}
-                </Link>
-              );
-            })}
-          </nav>
-        </div>
+                  <span
+                    className={`truncate text-xs tracking-wide ${
+                      isCollapsed ? "lg:hidden" : ""
+                    } ${
+                      isActive
+                        ? "font-extrabold text-[#072c4d]"
+                        : "font-semibold"
+                    }`}
+                  >
+                    {item.label}
+                  </span>
+                </span>
 
-        {/* Bagian Bawah Sidebar: Tombol Logout (Keluar) */}
-        <div className="mt-8 border-t border-white/12 pt-4">
+                {item.badge !== undefined && item.badge > 0 && (
+                  <span
+                    className={`shrink-0 rounded-full bg-[#f04e18] px-1.5 py-0.5 text-[10px] font-black text-white ${
+                      isCollapsed
+                        ? "lg:absolute lg:top-1 lg:right-1.5 lg:px-1 lg:py-0 lg:text-[9px]"
+                        : ""
+                    }`}
+                  >
+                    {item.badge}
+                  </span>
+                )}
+              </Link>
+            );
+          })}
+        </nav>
+
+        {/* ================= 3. BAGIAN BAWAH: HANYA TOMBOL KELUAR (LOGOUT) ================= */}
+        <div className="shrink-0 border-t border-white/10 p-2.5">
           <form action={logoutAction}>
             <button
               type="submit"
               title="Keluar dari akun"
               aria-label="Keluar dari akun"
-              className={`flex w-full cursor-pointer items-center rounded-xl bg-white/8 py-2.5 text-sm font-bold text-sky-100 transition hover:bg-red-500/90 hover:text-white ${
+              className={`group flex w-full cursor-pointer items-center rounded-xl py-1.5 text-xs font-bold text-sky-100/85 transition hover:bg-red-500/90 hover:text-white ${
                 isCollapsed
-                  ? "justify-start gap-3 px-3.5 lg:justify-center lg:px-0 lg:py-3"
-                  : "justify-start gap-3 px-3.5"
+                  ? "gap-2.5 px-1.5 lg:justify-center lg:px-0"
+                  : "gap-2.5 px-1.5"
               }`}
             >
-              <svg
-                className="h-5 w-5 shrink-0"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
+              <span
                 aria-hidden="true"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sky-200/85 transition group-hover:bg-white/15 group-hover:text-white"
               >
-                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-                <polyline points="16 17 21 12 16 7" />
-                <line x1="21" y1="12" x2="9" y2="12" />
-              </svg>
-              <span className={isCollapsed ? "lg:hidden" : ""}>Keluar</span>
+                <svg
+                  className="h-[18px] w-[18px]"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.9"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                  <polyline points="16 17 21 12 16 7" />
+                  <line x1="21" y1="12" x2="9" y2="12" />
+                </svg>
+              </span>
+              <span
+                className={`tracking-wide uppercase ${
+                  isCollapsed ? "lg:hidden" : ""
+                }`}
+              >
+                Keluar
+              </span>
             </button>
           </form>
         </div>

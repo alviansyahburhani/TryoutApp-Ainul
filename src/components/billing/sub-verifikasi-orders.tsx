@@ -25,7 +25,11 @@ export function SubVerifikasiOrders({
   onSwitchToGrantTab: () => void;
 }) {
   const [statusFilter, setStatusFilter] = useState<
-    "ALL" | "WAITING_VERIFICATION" | "PAID" | "PENDING" | "REJECTED"
+    | "ALL"
+    | "WAITING_VERIFICATION"
+    | "PENDING"
+    | "PAID"
+    | "DIBATALKAN_ATAU_DITOLAK"
   >("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
@@ -42,7 +46,17 @@ export function SubVerifikasiOrders({
   const filteredOrders = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return orders.filter((o) => {
-      if (statusFilter !== "ALL" && o.status !== statusFilter) return false;
+      if (statusFilter === "DIBATALKAN_ATAU_DITOLAK") {
+        if (
+          o.status !== "CANCELLED" &&
+          o.status !== "EXPIRED" &&
+          o.status !== "REJECTED"
+        ) {
+          return false;
+        }
+      } else if (statusFilter !== "ALL" && o.status !== statusFilter) {
+        return false;
+      }
       if (!q) return true;
       return (
         o.invoiceNo.toLowerCase().includes(q) ||
@@ -82,11 +96,11 @@ export function SubVerifikasiOrders({
   }
 
   return (
-    <div className="space-y-5">
-      <div className="rounded-3xl border border-slate-200/90 bg-white p-5 shadow-xs sm:p-6">
+    <div className="min-w-0 space-y-5">
+      <div className="min-w-0 rounded-3xl border border-slate-200/90 bg-white p-4 shadow-xs sm:p-6">
         {/* Header Sub-Bab 1 + Filter & Search */}
-        <div className="flex flex-col gap-4 border-b border-slate-200 pb-5 lg:flex-row lg:items-center lg:justify-between">
-          <div>
+        <div className="flex flex-col gap-4 border-b border-slate-200 pb-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
             <h2 className="text-base font-extrabold text-slate-900 sm:text-lg">
               Verifikasi Pembayaran &amp; Riwayat Invoice
             </h2>
@@ -95,11 +109,11 @@ export function SubVerifikasiOrders({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex shrink-0 flex-wrap items-center gap-2.5">
             <button
               type="button"
               onClick={onSwitchToGrantTab}
-              className="h-10 cursor-pointer rounded-xl bg-[#f04e18] px-4 text-xs font-extrabold text-white shadow-2xs transition hover:bg-[#d94110]"
+              className="h-10 cursor-pointer rounded-xl bg-[#f04e18] px-4 text-xs font-extrabold whitespace-nowrap text-white shadow-2xs transition hover:bg-[#d94110]"
             >
               + Berikan Paket Langsung
             </button>
@@ -107,15 +121,18 @@ export function SubVerifikasiOrders({
         </div>
 
         {/* Baris Filter Status & Pencarian */}
-        <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex flex-wrap items-center gap-1.5">
             {(
               [
                 { key: "ALL", label: "Semua Transaksi" },
-                { key: "WAITING_VERIFICATION", label: "Menunggu Verifikasi" },
-                { key: "PAID", label: "Lunas (Invoice)" },
-                { key: "PENDING", label: "Belum Upload Bukti" },
-                { key: "REJECTED", label: "Ditolak" },
+                { key: "WAITING_VERIFICATION", label: "Menunggu Accept" },
+                { key: "PENDING", label: "Proses Pembayaran" },
+                { key: "PAID", label: "Pesanan Selesai (Invoice)" },
+                {
+                  key: "DIBATALKAN_ATAU_DITOLAK",
+                  label: "Dibatalkan / Ditolak",
+                },
               ] as const
             ).map((pill) => (
               <button
@@ -136,7 +153,7 @@ export function SubVerifikasiOrders({
             ))}
           </div>
 
-          <div className="relative sm:w-68">
+          <div className="relative w-full lg:w-68 lg:shrink-0">
             <svg
               aria-hidden="true"
               className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400"
@@ -162,9 +179,9 @@ export function SubVerifikasiOrders({
           </div>
         </div>
 
-        {/* Tabel Daftar Order & Invoice */}
+        {/* Daftar Order & Invoice (Responsif Penuh di Segala Ukuran Layar) */}
         {filteredOrders.length === 0 ? (
-          <div className="mt-6 rounded-2xl border border-dashed border-slate-200 py-14 text-center">
+          <div className="mt-6 rounded-2xl border border-dashed border-slate-200 px-4 py-14 text-center">
             <p className="text-sm font-bold text-slate-700">
               Belum ada data transaksi atau invoice pada kategori ini.
             </p>
@@ -173,37 +190,25 @@ export function SubVerifikasiOrders({
             </p>
           </div>
         ) : (
-          <div className="mt-5 overflow-x-auto">
-            <table className="w-full min-w-[960px] border-collapse text-left text-xs">
-              <thead>
-                <tr className="border-b border-slate-200 bg-slate-50/90 text-[11px] font-extrabold tracking-wider text-slate-600 uppercase">
-                  <th className="rounded-tl-xl px-4 py-3.5">
-                    No. Invoice &amp; Waktu
-                  </th>
-                  <th className="px-4 py-3.5">Data Peserta</th>
-                  <th className="px-4 py-3.5">Paket &amp; Nominal</th>
-                  <th className="px-4 py-3.5">Metode &amp; Bukti Bayar</th>
-                  <th className="px-4 py-3.5">Status</th>
-                  <th className="rounded-tr-xl px-4 py-3.5 text-right">
-                    Tindakan Admin
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {paginatedOrders.map((o) => {
-                  const statusMeta = getOrderStatusBadge(o.status);
+          <>
+            {/* 1. TAMPILAN KARTU RESPONSIF (Mobile, Tablet, & Layar Menengah < 1280px) */}
+            <div className="mt-5 space-y-3.5 xl:hidden">
+              {paginatedOrders.map((o) => {
+                const statusMeta = getOrderStatusBadge(o.status);
 
-                  return (
-                    <tr
-                      key={o.id}
-                      className={`transition hover:bg-sky-50/40 ${
-                        o.status === "WAITING_VERIFICATION"
-                          ? "bg-amber-50/30"
-                          : "bg-white"
-                      }`}
-                    >
-                      <td className="px-4 py-4 align-top">
-                        <p className="font-mono font-extrabold text-[#072c4d]">
+                return (
+                  <article
+                    key={o.id}
+                    className={`rounded-2xl border p-4 transition ${
+                      o.status === "WAITING_VERIFICATION"
+                        ? "border-amber-200 bg-amber-50/35"
+                        : "border-slate-200/90 bg-slate-50/40"
+                    }`}
+                  >
+                    {/* Baris Atas: No Invoice + Badge Status */}
+                    <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-200/80 pb-3">
+                      <div className="min-w-0">
+                        <p className="font-mono text-xs font-extrabold text-[#072c4d] sm:text-sm">
                           #{o.invoiceNo}
                         </p>
                         <p className="mt-0.5 text-[11px] text-slate-500">
@@ -215,13 +220,26 @@ export function SubVerifikasiOrders({
                             {o.verifiedByName ? ` (oleh ${o.verifiedByName})` : ""}
                           </p>
                         )}
-                      </td>
+                      </div>
 
-                      <td className="px-4 py-4 align-top">
-                        <p className="font-extrabold text-slate-900">
+                      <span
+                        className={`inline-block shrink-0 rounded-full px-2.5 py-1 text-[10px] font-extrabold whitespace-nowrap ${statusMeta.className}`}
+                      >
+                        {statusMeta.label}
+                      </span>
+                    </div>
+
+                    {/* Grid Informasi Peserta, Paket, & Metode Pembayaran */}
+                    <div className="mt-3 grid grid-cols-1 gap-3 text-xs sm:grid-cols-3">
+                      {/* Data Peserta */}
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-bold tracking-wider text-slate-400 uppercase">
+                          Data Peserta
+                        </p>
+                        <p className="mt-0.5 truncate font-extrabold text-slate-900">
                           {o.userName}
                         </p>
-                        <p className="text-slate-500">{o.userEmail}</p>
+                        <p className="truncate text-slate-500">{o.userEmail}</p>
                         <div className="mt-1 flex flex-wrap items-center gap-2">
                           {o.userWhatsapp && (
                             <a
@@ -234,32 +252,40 @@ export function SubVerifikasiOrders({
                             </a>
                           )}
                           <Link
-                            href="/dashboard/chat"
+                            href={`/dashboard/chat?userId=${encodeURIComponent(o.userId)}`}
                             className="font-bold text-[#0c4f82] underline"
                           >
                             Buka Chat
                           </Link>
                         </div>
-                      </td>
+                      </div>
 
-                      <td className="px-4 py-4 align-top">
-                        <p className="font-extrabold text-slate-900">
+                      {/* Paket & Nominal */}
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-bold tracking-wider text-slate-400 uppercase">
+                          Paket &amp; Nominal
+                        </p>
+                        <p className="mt-0.5 font-extrabold text-slate-900">
                           {o.planName}
                         </p>
                         <p className="text-[11px] text-slate-500">
                           Durasi: {o.planDurationDays} Hari
                         </p>
-                        <p className="mt-1 text-sm font-black text-[#f04e18]">
+                        <p className="mt-0.5 text-sm font-black text-[#f04e18]">
                           {formatRupiah(o.totalAmount)}
                         </p>
-                      </td>
+                      </div>
 
-                      <td className="px-4 py-4 align-top">
-                        <p className="font-bold text-slate-800">
+                      {/* Metode & Bukti Bayar */}
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-bold tracking-wider text-slate-400 uppercase">
+                          Metode &amp; Bukti Bayar
+                        </p>
+                        <p className="mt-0.5 font-bold text-slate-800">
                           {o.paymentMethodName || "Aktivasi Langsung Admin"}
                         </p>
                         {o.userNote && (
-                          <p className="mt-0.5 max-w-[200px] truncate text-[11px] text-slate-500">
+                          <p className="mt-0.5 line-clamp-2 text-[11px] text-slate-500">
                             Catatan: {o.userNote}
                           </p>
                         )}
@@ -278,63 +304,226 @@ export function SubVerifikasiOrders({
                               : "Belum ada foto bukti"}
                           </span>
                         )}
-                      </td>
+                      </div>
+                    </div>
 
-                      <td className="px-4 py-4 align-top">
-                        <span
-                          className={`inline-block rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${statusMeta.className}`}
-                        >
-                          {statusMeta.label}
-                        </span>
-                        {o.status === "REJECTED" && o.rejectReason && (
-                          <p className="mt-1 max-w-[180px] text-[11px] font-medium text-red-700">
-                            Alasan: {o.rejectReason}
-                          </p>
-                        )}
-                      </td>
+                    {o.status === "REJECTED" && o.rejectReason && (
+                      <div className="mt-3 rounded-xl border border-red-200 bg-red-50/70 px-3 py-2 text-[11px] font-semibold text-red-800">
+                        Alasan Penolakan: {o.rejectReason}
+                      </div>
+                    )}
 
-                      <td className="px-4 py-4 text-right align-top">
-                        <div className="flex flex-wrap items-center justify-end gap-1.5">
-                          {(o.status === "WAITING_VERIFICATION" ||
-                            o.status === "PENDING") && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => onApproveOrder(o.id)}
-                                className="h-8 cursor-pointer rounded-lg bg-emerald-600 px-3 text-[11px] font-extrabold text-white shadow-2xs transition hover:bg-emerald-700"
-                              >
-                                Accept (Setujui)
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setRejectTarget(o);
-                                  setRejectReason("");
-                                  setRejectError("");
-                                }}
-                                className="h-8 cursor-pointer rounded-lg border border-red-300 bg-red-50 px-2.5 text-[11px] font-extrabold text-red-800 transition hover:bg-red-100"
-                              >
-                                Tolak
-                              </button>
-                            </>
-                          )}
-
-                          {o.status === "PAID" && (
+                    {/* Baris Tombol Tindakan Admin */}
+                    {(o.status === "WAITING_VERIFICATION" ||
+                      o.status === "PENDING" ||
+                      o.status === "PAID") && (
+                      <div className="mt-3.5 flex flex-wrap items-center justify-end gap-2 border-t border-slate-200/80 pt-3">
+                        {(o.status === "WAITING_VERIFICATION" ||
+                          o.status === "PENDING") && (
+                          <>
                             <button
                               type="button"
-                              onClick={() => setInvoiceOrder(o)}
-                              className="h-8 cursor-pointer rounded-lg bg-[#072c4d] px-3 text-[11px] font-extrabold text-white shadow-2xs transition hover:bg-[#04182b]"
+                              onClick={() => {
+                                setRejectTarget(o);
+                                setRejectReason("");
+                                setRejectError("");
+                              }}
+                              className="h-9 cursor-pointer rounded-xl border border-red-300 bg-red-50 px-3.5 text-xs font-extrabold text-red-800 transition hover:bg-red-100"
                             >
-                              Invoice (PDF)
+                              Tolak
                             </button>
+                            <button
+                              type="button"
+                              onClick={() => onApproveOrder(o.id)}
+                              className="h-9 cursor-pointer rounded-xl bg-emerald-600 px-4 text-xs font-extrabold text-white shadow-2xs transition hover:bg-emerald-700"
+                            >
+                              Accept (Setujui)
+                            </button>
+                          </>
+                        )}
+
+                        {o.status === "PAID" && (
+                          <button
+                            type="button"
+                            onClick={() => setInvoiceOrder(o)}
+                            className="h-9 cursor-pointer rounded-xl bg-[#072c4d] px-4 text-xs font-extrabold text-white shadow-2xs transition hover:bg-[#04182b]"
+                          >
+                            Invoice (PDF)
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+
+            {/* 2. TAMPILAN TABEL DESKTOP FLUID (>= 1280px, Tanpa Overflow paksa) */}
+            <div className="mt-5 hidden min-w-0 overflow-x-auto xl:block">
+              <table className="w-full border-collapse text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50/90 text-[11px] font-extrabold tracking-wider text-slate-600 uppercase">
+                    <th className="rounded-tl-xl px-3.5 py-3.5">
+                      No. Invoice &amp; Waktu
+                    </th>
+                    <th className="px-3.5 py-3.5">Data Peserta</th>
+                    <th className="px-3.5 py-3.5">Paket &amp; Nominal</th>
+                    <th className="px-3.5 py-3.5">Metode &amp; Bukti Bayar</th>
+                    <th className="px-3.5 py-3.5">Status</th>
+                    <th className="rounded-tr-xl px-3.5 py-3.5 text-right">
+                      Tindakan Admin
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {paginatedOrders.map((o) => {
+                    const statusMeta = getOrderStatusBadge(o.status);
+
+                    return (
+                      <tr
+                        key={o.id}
+                        className={`transition hover:bg-sky-50/40 ${
+                          o.status === "WAITING_VERIFICATION"
+                            ? "bg-amber-50/30"
+                            : "bg-white"
+                        }`}
+                      >
+                        <td className="px-3.5 py-4 align-top">
+                          <p className="font-mono font-extrabold whitespace-nowrap text-[#072c4d]">
+                            #{o.invoiceNo}
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-slate-500">
+                            Dibuat: {formatBillingDateTime(o.createdAtIso)}
+                          </p>
+                          {o.verifiedAtIso && (
+                            <p className="text-[11px] text-emerald-700">
+                              Verifikasi: {formatBillingDateTime(o.verifiedAtIso)}
+                              {o.verifiedByName ? ` (oleh ${o.verifiedByName})` : ""}
+                            </p>
                           )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                        </td>
+
+                        <td className="px-3.5 py-4 align-top">
+                          <p className="font-extrabold text-slate-900">
+                            {o.userName}
+                          </p>
+                          <p className="max-w-[200px] truncate text-slate-500">
+                            {o.userEmail}
+                          </p>
+                          <div className="mt-1 flex flex-wrap items-center gap-2">
+                            {o.userWhatsapp && (
+                              <a
+                                href={`https://wa.me/${o.userWhatsapp}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="font-bold whitespace-nowrap text-emerald-700 underline"
+                              >
+                                +{o.userWhatsapp}
+                              </a>
+                            )}
+                            <Link
+                              href={`/dashboard/chat?userId=${encodeURIComponent(o.userId)}`}
+                              className="font-bold whitespace-nowrap text-[#0c4f82] underline"
+                            >
+                              Buka Chat
+                            </Link>
+                          </div>
+                        </td>
+
+                        <td className="px-3.5 py-4 align-top">
+                          <p className="font-extrabold text-slate-900">
+                            {o.planName}
+                          </p>
+                          <p className="text-[11px] text-slate-500">
+                            Durasi: {o.planDurationDays} Hari
+                          </p>
+                          <p className="mt-1 text-sm font-black whitespace-nowrap text-[#f04e18]">
+                            {formatRupiah(o.totalAmount)}
+                          </p>
+                        </td>
+
+                        <td className="px-3.5 py-4 align-top">
+                          <p className="font-bold text-slate-800">
+                            {o.paymentMethodName || "Aktivasi Langsung Admin"}
+                          </p>
+                          {o.userNote && (
+                            <p className="mt-0.5 max-w-[180px] truncate text-[11px] text-slate-500">
+                              Catatan: {o.userNote}
+                            </p>
+                          )}
+                          {o.proofUrl ? (
+                            <button
+                              type="button"
+                              onClick={() => setProofOrder(o)}
+                              className="mt-1.5 inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#072c4d] bg-white px-2.5 py-1 text-[11px] font-extrabold whitespace-nowrap text-[#072c4d] hover:bg-sky-50"
+                            >
+                              Lihat Bukti Bayar
+                            </button>
+                          ) : (
+                            <span className="mt-1 inline-block text-[11px] text-slate-400">
+                              {o.status === "PAID"
+                                ? "Tanpa lampiran struk"
+                                : "Belum ada foto bukti"}
+                            </span>
+                          )}
+                        </td>
+
+                        <td className="px-3.5 py-4 align-top">
+                          <span
+                            className={`inline-block rounded-full px-2.5 py-0.5 text-[10px] font-extrabold whitespace-nowrap ${statusMeta.className}`}
+                          >
+                            {statusMeta.label}
+                          </span>
+                          {o.status === "REJECTED" && o.rejectReason && (
+                            <p className="mt-1 max-w-[160px] text-[11px] font-medium text-red-700">
+                              Alasan: {o.rejectReason}
+                            </p>
+                          )}
+                        </td>
+
+                        <td className="px-3.5 py-4 text-right align-top">
+                          <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
+                            {(o.status === "WAITING_VERIFICATION" ||
+                              o.status === "PENDING") && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => onApproveOrder(o.id)}
+                                  className="h-8 cursor-pointer rounded-lg bg-emerald-600 px-3 text-[11px] font-extrabold text-white shadow-2xs transition hover:bg-emerald-700"
+                                >
+                                  Accept (Setujui)
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setRejectTarget(o);
+                                    setRejectReason("");
+                                    setRejectError("");
+                                  }}
+                                  className="h-8 cursor-pointer rounded-lg border border-red-300 bg-red-50 px-2.5 text-[11px] font-extrabold text-red-800 transition hover:bg-red-100"
+                                >
+                                  Tolak
+                                </button>
+                              </>
+                            )}
+
+                            {o.status === "PAID" && (
+                              <button
+                                type="button"
+                                onClick={() => setInvoiceOrder(o)}
+                                className="h-8 cursor-pointer rounded-lg bg-[#072c4d] px-3 text-[11px] font-extrabold text-white shadow-2xs transition hover:bg-[#04182b]"
+                              >
+                                Invoice (PDF)
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
 
             {/* Paginasi 5 Baris per Halaman */}
             <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
@@ -388,7 +577,7 @@ export function SubVerifikasiOrders({
                 </button>
               </div>
             </div>
-          </div>
+          </>
         )}
       </div>
 

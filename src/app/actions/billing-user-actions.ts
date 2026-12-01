@@ -1,8 +1,12 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { requireAuthUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/prisma";
+import {
+  formatIdrCurrency,
+  generateSecureInvoiceNumber,
+  revalidateBillingEcosystemPaths,
+} from "@/lib/billing-domain";
 
 export type UserBillingActionResult = {
   ok: boolean;
@@ -18,38 +22,15 @@ class UserBillingGuardError extends Error {
   }
 }
 
-function generateUserInvoiceNumber(now = new Date()): string {
-  const yyyy = now.getFullYear();
-  const mm = String(now.getMonth() + 1).padStart(2, "0");
-  const dd = String(now.getDate()).padStart(2, "0");
-  const rand = `${String(now.getTime()).slice(-3)}${Math.floor(100 + Math.random() * 900)}`;
-  return `INV-${yyyy}${mm}${dd}-${rand}`;
-}
-
-function formatIdr(amount: number): string {
-  return new Intl.NumberFormat("id-ID", {
-    style: "currency",
-    currency: "IDR",
-    maximumFractionDigits: 0,
-  }).format(amount);
-}
-
-function revalidateUserBillingPaths() {
-  revalidatePath("/dashboard");
-  revalidatePath("/dashboard/billing", "layout");
-  revalidatePath("/dashboard/chat");
-  revalidatePath("/dashboard/users");
-}
-
 /**
- * Peserta memilih Paket + Metode Pembayaran Manual dan mengunggah foto bukti transfer.
- * Otomatis membuat Order (`WAITING_VERIFICATION`) sekaligus mengirim pesan `PAYMENT_PROOF` ke Chat Admin.
+ * Checkout Pesanan Gaya Shopee (Tanpa Upload Gambar di Awal):
+ * Membuat Order berstatus `PENDING` (Proses Pembayaran) dengan batas waktu bayar 24 jam,
+ * mengunci baris pengguna (`FOR UPDATE`), mencegah klik ganda (`idempotencyKey`),
+ * sekaligus mencatat kartu ringkasan pesanan di ruang Chat terpadu.
  */
-export async function submitParticipantOrderWithProofAction(input: {
+export async function checkoutParticipantOrderAction(input: {
   planId: string;
   paymentMethodId: string;
-  proofUrl: string;
-  userNote?: string;
   idempotencyKey?: string;
 }): Promise<UserBillingActionResult> {
   try {
@@ -57,20 +38,11 @@ export async function submitParticipantOrderWithProofAction(input: {
     if (user.role !== "PARTICIPANT") {
       return {
         ok: false,
-        error: "Hanya akun Peserta yang dapat mengajukan pembelian paket.",
+        error: "Hanya akun Peserta yang dapat melakukan checkout paket.",
       };
     }
 
-    const cleanProofUrl = input.proofUrl.trim();
-    const cleanNote = input.userNote?.trim() || "";
     const cleanIdem = input.idempotencyKey?.trim() || "";
-
-    if (!cleanProofUrl) {
-      return {
-        ok: false,
-        error: "Mohon unggah foto atau screenshot bukti pembayaran terlebih dahulu.",
-      };
-    }
 
     const [plan, method] = await Promise.all([
       prisma.plan.findFirst({
@@ -96,46 +68,61 @@ export async function submitParticipantOrderWithProofAction(input: {
 
     const now = new Date();
     const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
-    const invoiceNo = generateUserInvoiceNumber(now);
+    const invoiceNo = generateSecureInvoiceNumber(now);
 
     await prisma.$transaction(async (tx) => {
-      // 1. Kunci baris user untuk mencegah klik ganda membuat 2 pesanan kembar
       await tx.$queryRaw`SELECT id FROM users WHERE id = ${user.id} FOR UPDATE`;
 
       if (cleanIdem) {
         const existingKey = await tx.rateLimitBucket.findUnique({
-          where: { key: `idem:user-order:${cleanIdem}` },
+          where: { key: `idem:checkout:${cleanIdem}` },
         });
         if (existingKey) {
           throw new UserBillingGuardError(
-            "Bukti pembayaran Anda sudah terkirim sebelumnya (klik ganda berhasil dicegah).",
+            "Pesanan ini sudah dibuat sebelumnya (klik ganda berhasil dicegah).",
           );
         }
         await tx.rateLimitBucket.create({
           data: {
-            key: `idem:user-order:${cleanIdem}`,
+            key: `idem:checkout:${cleanIdem}`,
             count: 1,
             resetAt: expiresAt,
           },
         });
       }
 
-      // 2. Pastikan tidak ada pesanan lain milik peserta ini yang masih mengantre verifikasi
-      const existingWaiting = await tx.order.findFirst({
+      // Hanguskan otomatis jika ada order PENDING lama yang sudah melewati batas waktu
+      await tx.order.updateMany({
         where: {
           userId: user.id,
-          status: "WAITING_VERIFICATION",
+          status: "PENDING",
+          expiresAt: { lte: now },
         },
-        select: { invoiceNo: true },
+        data: { status: "EXPIRED" },
       });
 
-      if (existingWaiting) {
+      // Cegah penumpukan pesanan gantung jika masih ada 1 pesanan aktif yang belum selesai
+      const activeUnfinishedOrder = await tx.order.findFirst({
+        where: {
+          userId: user.id,
+          OR: [
+            { status: "PENDING", expiresAt: { gt: now } },
+            { status: "WAITING_VERIFICATION" },
+          ],
+        },
+        select: { invoiceNo: true, status: true },
+      });
+
+      if (activeUnfinishedOrder) {
+        const statusLabel =
+          activeUnfinishedOrder.status === "PENDING"
+            ? "Proses Pembayaran"
+            : "Menunggu Accept";
         throw new UserBillingGuardError(
-          `Anda masih memiliki pengajuan bukti bayar (#${existingWaiting.invoiceNo}) yang sedang menunggu verifikasi Admin. Cek progresnya di sub-bab Riwayat Invoice.`,
+          `Anda masih memiliki pesanan aktif #${activeUnfinishedOrder.invoiceNo} (${statusLabel}). Selesaikan atau batalkan pesanan tersebut terlebih dahulu di menu Pesanan & Invoice.`,
         );
       }
 
-      // 3. Simpan Order baru dengan status WAITING_VERIFICATION (Nominal Pas)
       const createdOrder = await tx.order.create({
         data: {
           invoiceNo,
@@ -145,15 +132,11 @@ export async function submitParticipantOrderWithProofAction(input: {
           baseAmount: plan.price,
           uniqueCode: 0,
           totalAmount: plan.price,
-          status: "WAITING_VERIFICATION",
-          proofUrl: cleanProofUrl,
-          proofUploadedAt: now,
-          userNote: cleanNote || null,
+          status: "PENDING",
           expiresAt,
         },
       });
 
-      // 4. Kirim otomatis pesan Bukti Pembayaran (PAYMENT_PROOF) ke ruang Chat Admin
       const conversation = await tx.conversation.upsert({
         where: { userId: user.id },
         create: {
@@ -167,31 +150,45 @@ export async function submitParticipantOrderWithProofAction(input: {
         },
       });
 
-      const proofChatBody = [
-        `Konfirmasi Bukti Pembayaran — #${invoiceNo}`,
-        `Paket Dipilih: ${plan.name} (${plan.durationDays} Hari)`,
-        `Nominal: ${formatIdr(plan.price)}`,
-        `Tujuan Transfer: ${method.name}`,
-        ...(cleanNote ? [`Catatan Pengirim: ${cleanNote}`] : []),
+      const checkoutSummaryBody = [
+        `Pesanan Baru Dibuat — #${invoiceNo}`,
+        `Paket: ${plan.name} (${plan.durationDays} Hari)`,
+        `Nominal Pembayaran: ${formatIdrCurrency(plan.price)}`,
+        `Metode Tujuan: ${method.name}${method.accountNumber ? ` (${method.accountNumber})` : ""}`,
+        `Batas Waktu Bayar: 24 Jam`,
       ].join("\n");
 
       await tx.message.create({
         data: {
           conversationId: conversation.id,
           senderId: user.id,
-          type: "PAYMENT_PROOF",
-          attachmentUrl: cleanProofUrl,
+          type: "SYSTEM",
           orderId: createdOrder.id,
-          body: proofChatBody,
+          body: checkoutSummaryBody,
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          actorId: user.id,
+          action: "ORDER_CHECKOUT_CREATED",
+          targetType: "Order",
+          targetId: createdOrder.id,
+          meta: {
+            invoiceNo,
+            planName: plan.name,
+            totalAmount: plan.price,
+            paymentMethod: method.name,
+          },
         },
       });
     });
 
-    revalidateUserBillingPaths();
+    revalidateBillingEcosystemPaths();
     return {
       ok: true,
       invoiceNo,
-      message: `Bukti pembayaran untuk #${invoiceNo} berhasil dikirim! Admin akan segera memverifikasi dan mengaktifkan paket Pro Anda.`,
+      message: `Pesanan #${invoiceNo} berhasil dibuat! Silakan selesaikan pembayaran sebelum batas waktu 24 jam berakhir.`,
     };
   } catch (err) {
     if (err instanceof UserBillingGuardError) {
@@ -199,127 +196,76 @@ export async function submitParticipantOrderWithProofAction(input: {
     }
     return {
       ok: false,
-      error: "Terjadi kesalahan saat mengirim bukti pembayaran.",
+      error: "Terjadi kesalahan saat membuat pesanan.",
     };
   }
 }
 
 /**
- * Unggah ulang bukti pembayaran untuk Order milik peserta yang berstatus REJECTED atau PENDING.
- */
-export async function reuploadParticipantProofAction(input: {
-  orderId: string;
-  proofUrl: string;
-  userNote?: string;
-}): Promise<UserBillingActionResult> {
-  try {
-    const user = await requireAuthUser();
-    const cleanProofUrl = input.proofUrl.trim();
-    const cleanNote = input.userNote?.trim() || "";
-
-    if (!cleanProofUrl) {
-      return { ok: false, error: "Mohon unggah foto bukti pembayaran baru." };
-    }
-
-    const order = await prisma.order.findFirst({
-      where: { id: input.orderId, userId: user.id },
-      include: { plan: true, paymentMethod: true },
-    });
-
-    if (!order) {
-      return { ok: false, error: "Pesanan tidak ditemukan." };
-    }
-    if (order.status === "PAID") {
-      return { ok: false, error: "Pesanan ini sudah lunas." };
-    }
-
-    const now = new Date();
-
-    await prisma.$transaction(async (tx) => {
-      await tx.order.update({
-        where: { id: order.id },
-        data: {
-          status: "WAITING_VERIFICATION",
-          proofUrl: cleanProofUrl,
-          proofUploadedAt: now,
-          userNote: cleanNote || order.userNote,
-          rejectReason: null,
-        },
-      });
-
-      const conversation = await tx.conversation.upsert({
-        where: { userId: user.id },
-        create: {
-          userId: user.id,
-          status: "OPEN",
-          lastMessageAt: now,
-        },
-        update: {
-          status: "OPEN",
-          lastMessageAt: now,
-        },
-      });
-
-      await tx.message.create({
-        data: {
-          conversationId: conversation.id,
-          senderId: user.id,
-          type: "PAYMENT_PROOF",
-          attachmentUrl: cleanProofUrl,
-          orderId: order.id,
-          body: [
-            `Unggah Ulang Bukti Pembayaran — #${order.invoiceNo}`,
-            `Paket: ${order.plan.name}`,
-            `Nominal: ${formatIdr(order.totalAmount)}`,
-            ...(cleanNote ? [`Catatan Baru: ${cleanNote}`] : []),
-          ].join("\n"),
-        },
-      });
-    });
-
-    revalidateUserBillingPaths();
-    return {
-      ok: true,
-      message: `Bukti pembayaran baru untuk #${order.invoiceNo} telah dikirim kembali ke Admin.`,
-    };
-  } catch {
-    return { ok: false, error: "Gagal mengirim ulang bukti pembayaran." };
-  }
-}
-
-/**
- * Batalkan pesanan yang belum disetujui Admin (`PENDING` / `WAITING_VERIFICATION`).
+ * Batalkan pesanan yang masih berstatus `PENDING` (Proses Pembayaran) secara atomik.
+ * Dilengkapi penguncian baris (`FOR UPDATE`) agar tidak bertabrakan jika Admin sedang memproses verifikasi.
  */
 export async function cancelParticipantOrderAction(input: {
   orderId: string;
 }): Promise<UserBillingActionResult> {
   try {
     const user = await requireAuthUser();
-    const order = await prisma.order.findFirst({
-      where: { id: input.orderId, userId: user.id },
+    const now = new Date();
+    let cancelledInvoiceNo = "";
+
+    await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM orders WHERE id = ${input.orderId} FOR UPDATE`;
+
+      const order = await tx.order.findFirst({
+        where: { id: input.orderId, userId: user.id },
+      });
+
+      if (!order) {
+        throw new UserBillingGuardError("Pesanan tidak ditemukan.");
+      }
+      if (order.status === "PAID") {
+        throw new UserBillingGuardError(
+          "Pesanan yang sudah selesai (lunas) tidak dapat dibatalkan.",
+        );
+      }
+      if (order.status === "WAITING_VERIFICATION") {
+        throw new UserBillingGuardError(
+          "Bukti pembayaran pesanan ini sedang diperiksa Admin dan tidak dapat dibatalkan sepihak.",
+        );
+      }
+      if (order.status !== "PENDING") {
+        throw new UserBillingGuardError(
+          `Pesanan #${order.invoiceNo} sudah berstatus tidak aktif (${order.status}).`,
+        );
+      }
+
+      cancelledInvoiceNo = order.invoiceNo;
+
+      await tx.order.update({
+        where: { id: order.id },
+        data: { status: "CANCELLED" },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          actorId: user.id,
+          action: "ORDER_CANCELLED_BY_USER",
+          targetType: "Order",
+          targetId: order.id,
+          meta: { invoiceNo: order.invoiceNo, cancelledAt: now.toISOString() },
+        },
+      });
     });
 
-    if (!order) {
-      return { ok: false, error: "Pesanan tidak ditemukan." };
-    }
-    if (order.status === "PAID") {
-      return {
-        ok: false,
-        error: "Pesanan yang sudah lunas tidak dapat dibatalkan.",
-      };
-    }
-
-    await prisma.order.update({
-      where: { id: order.id },
-      data: { status: "CANCELLED" },
-    });
-
-    revalidateUserBillingPaths();
+    revalidateBillingEcosystemPaths();
     return {
       ok: true,
-      message: `Pesanan #${order.invoiceNo} telah dibatalkan.`,
+      message: `Pesanan #${cancelledInvoiceNo} telah dibatalkan dan dipindahkan ke tab Dibatalkan.`,
     };
-  } catch {
+  } catch (err) {
+    if (err instanceof UserBillingGuardError) {
+      return { ok: false, error: err.message };
+    }
     return { ok: false, error: "Gagal membatalkan pesanan." };
   }
 }

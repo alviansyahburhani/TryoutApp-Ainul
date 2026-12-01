@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   approveOrderAction,
@@ -28,13 +27,6 @@ import { SubVerifikasiOrders } from "@/components/billing/sub-verifikasi-orders"
 import { SubKelolaPaket } from "@/components/billing/sub-kelola-paket";
 import { SubRekeningQris } from "@/components/billing/sub-rekening-qris";
 import { SubBeriPaket } from "@/components/billing/sub-beri-paket";
-
-const SUB_TAB_TITLES: Record<BillingSubTab, string> = {
-  verifikasi: "Verifikasi & Invoice",
-  paket: "Paket Langganan",
-  rekening: "Rekening & QRIS",
-  "beri-paket": "Beri Paket Langsung",
-};
 
 export function AdminBillingShell({
   activeSubTab = "verifikasi",
@@ -90,7 +82,7 @@ export function AdminBillingShell({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       {/* Overlay Blur Loader Serasi dengan Global loading.tsx */}
       {isBusy && (
         <div
@@ -108,58 +100,6 @@ export function AdminBillingShell({
           </p>
         </div>
       )}
-
-      {/* Breadcrumb (< Dashboard / Verifikasi Billing / Sub-Bab) */}
-      <nav
-        aria-label="Breadcrumb"
-        className="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-600"
-      >
-        <Link
-          href="/dashboard"
-          title="Kembali ke Dashboard"
-          aria-label="Kembali ke Dashboard"
-          className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 shadow-2xs transition hover:border-[#072c4d] hover:bg-sky-50 hover:text-[#072c4d]"
-        >
-          <svg
-            className="h-4 w-4"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.4"
-            aria-hidden="true"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M15 19l-7-7 7-7"
-            />
-          </svg>
-        </Link>
-
-        <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-3.5 py-2 shadow-2xs">
-          <Link
-            href="/dashboard"
-            className="text-slate-500 transition hover:text-[#072c4d]"
-          >
-            Dashboard
-          </Link>
-          <span aria-hidden="true" className="text-slate-300">
-            /
-          </span>
-          <Link
-            href="/dashboard/billing"
-            className="text-slate-500 transition hover:text-[#072c4d]"
-          >
-            Verifikasi Billing
-          </Link>
-          <span aria-hidden="true" className="text-slate-300">
-            /
-          </span>
-          <span className="font-extrabold text-[#072c4d]">
-            {SUB_TAB_TITLES[activeSubTab]}
-          </span>
-        </div>
-      </nav>
 
       {/* 4 Kartu Ringkasan Real-Time (Ditampilkan pada Sub-Bab Utama Verifikasi & Invoice) */}
       {activeSubTab === "verifikasi" && (
