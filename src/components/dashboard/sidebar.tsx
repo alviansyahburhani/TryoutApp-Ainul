@@ -74,7 +74,7 @@ export function DashboardSidebar({
     },
     {
       href: "/dashboard/users",
-      label: "Kelola Peserta",
+      label: "Data Pengguna",
       adminOnly: true,
       icon: (
         <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">

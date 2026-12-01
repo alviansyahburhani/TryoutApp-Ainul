@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import type { DashboardUserSummary } from "@/components/dashboard-shell";
+import { MemberIdCardModal } from "@/components/dashboard/member-id-card-modal";
 
 function formatIdDate(iso: string | null) {
   if (!iso) return "-";
@@ -15,6 +16,7 @@ function formatIdDate(iso: string | null) {
 
 export function AccountStatusPopover({ user }: { user: DashboardUserSummary }) {
   const [accountOpen, setAccountOpen] = useState(false);
+  const [idCardOpen, setIdCardOpen] = useState(false);
 
   const initial = (user.name || user.email || "U")
     .trim()
@@ -169,8 +171,8 @@ export function AccountStatusPopover({ user }: { user: DashboardUserSummary }) {
                 )}
               </div>
 
-              <div className="flex flex-col gap-2">
-                {user.role !== "ADMIN" && (
+              {user.role !== "ADMIN" && (
+                <div className="flex flex-col gap-2">
                   <Link
                     href="/dashboard/billing"
                     onClick={() => setAccountOpen(false)}
@@ -180,18 +182,43 @@ export function AccountStatusPopover({ user }: { user: DashboardUserSummary }) {
                       ? "Perpanjang Masa Aktif Premium"
                       : "Upgrade ke Akun Premium"}
                   </Link>
-                )}
-                <Link
-                  href="/dashboard/profile"
-                  onClick={() => setAccountOpen(false)}
-                  className="flex h-9 w-full items-center justify-center rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
-                >
-                  Buka Pengaturan Profil
-                </Link>
-              </div>
+
+                  {user.isPremium && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAccountOpen(false);
+                        setIdCardOpen(true);
+                      }}
+                      className="flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#072c4d] bg-white px-4 text-xs font-extrabold text-[#072c4d] transition hover:bg-sky-50"
+                    >
+                      <svg
+                        className="h-4 w-4 shrink-0"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.2"
+                        aria-hidden="true"
+                      >
+                        <rect x="3" y="4" width="18" height="16" rx="2" />
+                        <circle cx="9" cy="10" r="2" />
+                        <path d="M15 8h2" />
+                        <path d="M15 12h2" />
+                        <path d="M7 16h10" />
+                      </svg>
+                      <span>Download ID Card (PDF)</span>
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </>
+      )}
+
+      {/* Modal Pratinjau & Unduh PDF ID Card Khusus Peserta Pro */}
+      {idCardOpen && user.role !== "ADMIN" && user.isPremium && (
+        <MemberIdCardModal user={user} onClose={() => setIdCardOpen(false)} />
       )}
     </div>
   );

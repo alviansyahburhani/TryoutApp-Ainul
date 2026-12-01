@@ -112,6 +112,19 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         });
       }
     },
+    async signIn({ user, account }) {
+      // Catat waktu login terbaru untuk Google OAuth maupun metode lainnya agar muncul paling atas di Data Pengguna
+      if (user?.id && account?.provider !== "credentials") {
+        await prisma.user.update({
+          where: { id: user.id },
+          data: {
+            lastLoginAt: new Date(),
+            failedLoginAttempts: 0,
+            lockedUntil: null,
+          },
+        });
+      }
+    },
   },
   callbacks: {
     ...authConfig.callbacks,

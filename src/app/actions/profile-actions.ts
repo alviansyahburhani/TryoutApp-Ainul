@@ -146,6 +146,7 @@ export async function saveProfileAction(
 
   revalidatePath("/dashboard");
   revalidatePath("/dashboard/profile");
+  revalidatePath("/dashboard/users");
 
   if (mode === "onboarding") {
     redirect("/dashboard");

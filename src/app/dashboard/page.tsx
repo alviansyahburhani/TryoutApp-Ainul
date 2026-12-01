@@ -178,6 +178,22 @@ export default async function DashboardOverviewPage() {
     isPremium: user.isPremium,
   };
 
+  const activeSubscriptionInfo = user.activeSubscription
+    ? {
+        planName: user.activeSubscription.plan.name,
+        durationDays: user.activeSubscription.plan.durationDays,
+        startsAtIso: user.activeSubscription.startsAt.toISOString(),
+        endsAtIso: user.activeSubscription.endsAt.toISOString(),
+        daysLeft: Math.max(
+          0,
+          Math.ceil(
+            (user.activeSubscription.endsAt.getTime() - Date.now()) /
+              (1000 * 60 * 60 * 24),
+          ),
+        ),
+      }
+    : null;
+
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
       {/* Kolom Kiri (8/12 di zoom 100% laptop): Hero Banner + (CircularStats saat layar diperkecil) + Modul + Tryout */}
@@ -214,6 +230,7 @@ export default async function DashboardOverviewPage() {
           isAdmin={isAdmin}
           isPremium={user.isPremium}
           pendingOrderCount={pendingOrderCount}
+          activeSubscription={activeSubscriptionInfo}
         />
       </div>
     </div>

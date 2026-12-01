@@ -88,6 +88,8 @@ export default async function DashboardLayout({
         email: user.email,
         role: user.role,
         isPremium: user.isPremium,
+        institution: user.institution ?? null,
+        domicile: user.domicile ?? null,
         planName: user.activeSubscription?.plan.name ?? null,
         planDurationDays: user.activeSubscription?.plan.durationDays ?? null,
         subscriptionStartsAt:

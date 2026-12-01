@@ -10,6 +10,8 @@ export type DashboardUserSummary = {
   email: string;
   role: "ADMIN" | "PARTICIPANT";
   isPremium: boolean;
+  institution?: string | null;
+  domicile?: string | null;
   planName: string | null;
   planDurationDays: number | null;
   subscriptionStartsAt: string | null;
