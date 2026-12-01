@@ -59,22 +59,37 @@ export default async function AdminUsersPage() {
             select: { name: true, email: true },
           },
           order: {
-            select: { invoiceNo: true },
+            select: { invoiceNo: true, userNote: true },
           },
         },
       },
       orders: {
         orderBy: { createdAt: "desc" },
-        take: 10,
+        take: 20,
         select: {
           id: true,
           invoiceNo: true,
+          baseAmount: true,
           totalAmount: true,
           status: true,
+          userNote: true,
+          rejectReason: true,
+          proofUrl: true,
+          proofUploadedAt: true,
           createdAt: true,
           verifiedAt: true,
+          expiresAt: true,
           plan: {
+            select: { id: true, name: true, durationDays: true },
+          },
+          paymentMethod: {
             select: { name: true },
+          },
+          verifiedBy: {
+            select: { name: true, email: true },
+          },
+          subscription: {
+            select: { startsAt: true, endsAt: true },
           },
         },
       },
@@ -242,15 +257,28 @@ export default async function AdminUsersPage() {
         createdAtIso: s.createdAt.toISOString(),
         grantedByName: s.grantedBy?.name || s.grantedBy?.email || null,
         invoiceNo: s.order?.invoiceNo ?? null,
+        orderNote: s.order?.userNote ?? null,
       })),
       ordersHistory: u.orders.map((o) => ({
         id: o.id,
         invoiceNo: o.invoiceNo,
+        planId: o.plan.id,
         planName: o.plan.name,
+        planDurationDays: o.plan.durationDays,
+        baseAmount: o.baseAmount,
         totalAmount: o.totalAmount,
         status: o.status,
+        userNote: o.userNote,
+        rejectReason: o.rejectReason,
+        proofUrl: o.proofUrl,
+        proofUploadedAtIso: o.proofUploadedAt?.toISOString() ?? null,
+        paymentMethodName: o.paymentMethod?.name ?? null,
+        verifiedByName: o.verifiedBy?.name || o.verifiedBy?.email || null,
         createdAtIso: o.createdAt.toISOString(),
         verifiedAtIso: o.verifiedAt?.toISOString() ?? null,
+        expiresAtIso: o.expiresAt.toISOString(),
+        subscriptionStartsAtIso: o.subscription?.startsAt.toISOString() ?? null,
+        subscriptionEndsAtIso: o.subscription?.endsAt.toISOString() ?? null,
       })),
     };
   });
@@ -272,11 +300,23 @@ export default async function AdminUsersPage() {
     ).length,
   };
 
+  const availablePlans = await prisma.plan.findMany({
+    orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+    select: {
+      id: true,
+      name: true,
+      price: true,
+      durationDays: true,
+      isActive: true,
+    },
+  });
+
   return (
     <UsersManagementClient
       currentAdminId={admin.id}
       users={mappedUsers}
       summary={summary}
+      availablePlans={availablePlans}
     />
   );
 }

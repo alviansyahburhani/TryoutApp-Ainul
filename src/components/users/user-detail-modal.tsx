@@ -7,7 +7,10 @@ import {
   formatRupiah,
   getInitials,
   type AdminManagedUserItem,
+  type UserOrderRecord,
 } from "@/components/users/user-admin-helpers";
+import { InvoicePreviewModal } from "@/components/billing/invoice-preview-modal";
+import type { AdminOrderItem } from "@/components/billing/billing-types";
 
 export function UserDetailModal({
   selectedUser,
@@ -33,6 +36,36 @@ export function UserDetailModal({
   const [detailTab, setDetailTab] = useState<
     "BIODATA" | "TRYOUT" | "SUBSCRIPTION"
   >("BIODATA");
+  const [previewOrder, setPreviewOrder] = useState<AdminOrderItem | null>(null);
+
+  function openInvoiceForOrder(o: UserOrderRecord) {
+    setPreviewOrder({
+      id: o.id,
+      invoiceNo: o.invoiceNo,
+      status: o.status,
+      baseAmount: o.baseAmount,
+      totalAmount: o.totalAmount,
+      proofUrl: o.proofUrl,
+      proofUploadedAtIso: o.proofUploadedAtIso,
+      userNote: o.userNote,
+      rejectReason: o.rejectReason,
+      createdAtIso: o.createdAtIso,
+      verifiedAtIso: o.verifiedAtIso,
+      expiresAtIso: o.expiresAtIso,
+      userId: selectedUser.id,
+      userName: selectedUser.name || "Peserta",
+      userEmail: selectedUser.email,
+      userWhatsapp: selectedUser.whatsapp,
+      userInstitution: selectedUser.institution,
+      planId: o.planId,
+      planName: o.planName,
+      planDurationDays: o.planDurationDays,
+      paymentMethodName: o.paymentMethodName,
+      verifiedByName: o.verifiedByName,
+      subscriptionStartsAtIso: o.subscriptionStartsAtIso,
+      subscriptionEndsAtIso: o.subscriptionEndsAtIso,
+    });
+  }
 
   return (
     <div
@@ -416,33 +449,148 @@ export function UserDetailModal({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {selectedUser.subscriptionsHistory.map((s) => (
-                        <tr key={s.id}>
-                          <td className="px-4 py-3 font-bold text-slate-900">
-                            {s.planName} ({s.durationDays} Hari)
+                      {selectedUser.subscriptionsHistory.map((s) => {
+                        const matchedOrder = s.invoiceNo
+                          ? selectedUser.ordersHistory.find(
+                              (ord) => ord.invoiceNo === s.invoiceNo,
+                            ) ?? null
+                          : null;
+                        const planTitleHasDays = /hari/i.test(s.planName);
+
+                        return (
+                          <tr key={s.id}>
+                            <td className="px-4 py-3 font-bold text-slate-900">
+                              <p>
+                                {planTitleHasDays
+                                  ? s.planName
+                                  : `${s.planName} (${s.durationDays} Hari)`}
+                              </p>
+                              {s.orderNote && (
+                                <p className="mt-0.5 text-[11px] font-normal text-slate-500">
+                                  Catatan: {s.orderNote}
+                                </p>
+                              )}
+                            </td>
+                            <td className="px-4 py-3 text-slate-600">
+                              {formatDateOnlyId(s.startsAtIso)} s/d{" "}
+                              <strong>{formatDateOnlyId(s.endsAtIso)}</strong>
+                            </td>
+                            <td className="px-4 py-3">
+                              <span
+                                className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${
+                                  s.status === "ACTIVE"
+                                    ? "bg-emerald-100 text-emerald-900"
+                                    : s.status === "REVOKED"
+                                      ? "bg-red-100 text-red-900"
+                                      : "bg-slate-100 text-slate-700"
+                                }`}
+                              >
+                                {s.status}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3 text-slate-600">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span>
+                                  {s.invoiceNo
+                                    ? `Invoice #${s.invoiceNo}`
+                                    : "Aktivasi Manual"}{" "}
+                                  {s.grantedByName
+                                    ? `(oleh ${s.grantedByName})`
+                                    : ""}
+                                </span>
+                                {matchedOrder && matchedOrder.status === "PAID" && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openInvoiceForOrder(matchedOrder)}
+                                    className="cursor-pointer rounded-lg bg-[#072c4d] px-2.5 py-1 text-[10px] font-extrabold text-white hover:bg-[#04182b]"
+                                  >
+                                    Invoice (PDF)
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            <div>
+              <h3 className="text-xs font-extrabold tracking-wide text-slate-700 uppercase">
+                Riwayat Order &amp; Invoice Resmi (
+                {selectedUser.ordersHistory.length})
+              </h3>
+              {selectedUser.ordersHistory.length === 0 ? (
+                <div className="mt-2 rounded-2xl border border-dashed border-slate-200 py-7 text-center text-xs text-slate-500">
+                  Belum ada riwayat invoice pada akun ini (aktivasi sebelumnya dilakukan tanpa cetak invoice).
+                </div>
+              ) : (
+                <div className="mt-2 overflow-x-auto rounded-2xl border border-slate-200">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 text-[11px] font-extrabold text-slate-600 uppercase">
+                      <tr>
+                        <th className="px-4 py-3">No. Invoice</th>
+                        <th className="px-4 py-3">Paket &amp; Catatan</th>
+                        <th className="px-4 py-3">Nominal</th>
+                        <th className="px-4 py-3">Status &amp; Verifikator</th>
+                        <th className="px-4 py-3 text-right">Dokumen</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {selectedUser.ordersHistory.map((o) => (
+                        <tr key={o.id}>
+                          <td className="px-4 py-3">
+                            <p className="font-mono font-bold text-[#072c4d]">
+                              #{o.invoiceNo}
+                            </p>
+                            <p className="text-[11px] text-slate-500">
+                              {formatDateTimeId(o.createdAtIso)}
+                            </p>
                           </td>
-                          <td className="px-4 py-3 text-slate-600">
-                            {formatDateOnlyId(s.startsAtIso)} s/d{" "}
-                            <strong>{formatDateOnlyId(s.endsAtIso)}</strong>
+                          <td className="px-4 py-3 text-slate-700">
+                            <p className="font-bold text-slate-900">
+                              {o.planName}
+                            </p>
+                            {o.userNote && (
+                              <p className="mt-0.5 text-[11px] text-slate-500">
+                                Catatan: {o.userNote}
+                              </p>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 font-extrabold text-[#072c4d]">
+                            {formatRupiah(o.totalAmount)}
                           </td>
                           <td className="px-4 py-3">
                             <span
-                              className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${
-                                s.status === "ACTIVE"
+                              className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                                o.status === "PAID"
                                   ? "bg-emerald-100 text-emerald-900"
-                                  : s.status === "REVOKED"
+                                  : o.status === "REJECTED"
                                     ? "bg-red-100 text-red-900"
-                                    : "bg-slate-100 text-slate-700"
+                                    : "bg-amber-100 text-amber-900"
                               }`}
                             >
-                              {s.status}
+                              {o.status === "PAID" ? "LUNAS" : o.status}
                             </span>
+                            {o.verifiedByName && (
+                              <p className="mt-0.5 text-[11px] text-slate-500">
+                                oleh {o.verifiedByName}
+                              </p>
+                            )}
                           </td>
-                          <td className="px-4 py-3 text-slate-600">
-                            {s.invoiceNo
-                              ? `Order #${s.invoiceNo}`
-                              : "Aktivasi Manual"}{" "}
-                            {s.grantedByName ? `(oleh ${s.grantedByName})` : ""}
+                          <td className="px-4 py-3 text-right">
+                            {o.status === "PAID" && (
+                              <button
+                                type="button"
+                                onClick={() => openInvoiceForOrder(o)}
+                                className="h-8 cursor-pointer rounded-lg bg-[#072c4d] px-3 text-[11px] font-extrabold text-white hover:bg-[#04182b]"
+                              >
+                                Invoice (PDF)
+                              </button>
+                            )}
                           </td>
                         </tr>
                       ))}
@@ -451,52 +599,16 @@ export function UserDetailModal({
                 </div>
               )}
             </div>
-
-            {selectedUser.ordersHistory.length > 0 && (
-              <div>
-                <h3 className="text-xs font-extrabold tracking-wide text-slate-700 uppercase">
-                  Riwayat Invoice Pembayaran (
-                  {selectedUser.ordersHistory.length})
-                </h3>
-                <div className="mt-2 overflow-x-auto rounded-2xl border border-slate-200">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-50 text-[11px] font-extrabold text-slate-600 uppercase">
-                      <tr>
-                        <th className="px-4 py-3">No. Invoice</th>
-                        <th className="px-4 py-3">Paket</th>
-                        <th className="px-4 py-3">Nominal Unik</th>
-                        <th className="px-4 py-3">Status</th>
-                        <th className="px-4 py-3">Tanggal</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {selectedUser.ordersHistory.map((o) => (
-                        <tr key={o.id}>
-                          <td className="px-4 py-3 font-mono font-bold text-slate-900">
-                            {o.invoiceNo}
-                          </td>
-                          <td className="px-4 py-3 text-slate-700">
-                            {o.planName}
-                          </td>
-                          <td className="px-4 py-3 font-extrabold text-[#072c4d]">
-                            {formatRupiah(o.totalAmount)}
-                          </td>
-                          <td className="px-4 py-3 font-bold text-slate-700">
-                            {o.status}
-                          </td>
-                          <td className="px-4 py-3 text-slate-500">
-                            {formatDateTimeId(o.createdAtIso)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            )}
           </div>
         )}
       </div>
+
+      {previewOrder && (
+        <InvoicePreviewModal
+          order={previewOrder}
+          onClose={() => setPreviewOrder(null)}
+        />
+      )}
     </div>
   );
 }

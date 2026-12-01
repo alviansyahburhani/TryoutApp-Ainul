@@ -11,6 +11,7 @@ import {
   toggleBanUserAction,
   unlockUserLoginAction,
 } from "@/app/actions/user-admin-actions";
+import { grantPlanDirectlyByAdminAction } from "@/app/actions/billing-admin-actions";
 import {
   downloadUsersCsv,
   type AdminManagedUserItem,
@@ -18,7 +19,10 @@ import {
 } from "@/components/users/user-admin-helpers";
 import { UsersSummaryCards } from "@/components/users/users-summary-cards";
 import { UsersDirectoryTableSection } from "@/components/users/users-directory-table";
-import { GrantProModal } from "@/components/users/grant-pro-modal";
+import {
+  GrantProModal,
+  type SelectableAdminPlan,
+} from "@/components/users/grant-pro-modal";
 import { UserDetailModal } from "@/components/users/user-detail-modal";
 
 export type {
@@ -36,10 +40,12 @@ export function UsersManagementClient({
   currentAdminId,
   users,
   summary,
+  availablePlans = [],
 }: {
   currentAdminId: string;
   users: AdminManagedUserItem[];
   summary: UsersSummaryData;
+  availablePlans?: SelectableAdminPlan[];
 }) {
   const router = useRouter();
 
@@ -56,7 +62,6 @@ export function UsersManagementClient({
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [grantModalUser, setGrantModalUser] =
     useState<AdminManagedUserItem | null>(null);
-  const [grantDays, setGrantDays] = useState<number>(30);
 
   const [isBusy, setIsBusy] = useState(false);
   const [feedback, setFeedback] = useState<{
@@ -306,10 +311,7 @@ export function UsersManagementClient({
         startRowIndex={startRowIndex}
         onChangePage={setCurrentPage}
         onOpenDetail={(userId) => setSelectedUserId(userId)}
-        onOpenGrantPro={(u) => {
-          setGrantModalUser(u);
-          setGrantDays(30);
-        }}
+        onOpenGrantPro={(u) => setGrantModalUser(u)}
         onUnlockLogin={(userId) =>
           runServerAction(() => unlockUserLoginAction({ targetUserId: userId }))
         }
@@ -319,17 +321,41 @@ export function UsersManagementClient({
       {grantModalUser && (
         <GrantProModal
           targetUser={grantModalUser}
-          grantDays={grantDays}
-          setGrantDays={setGrantDays}
+          availablePlans={availablePlans}
           onClose={() => setGrantModalUser(null)}
-          onConfirm={async () => {
+          onConfirmPlan={async ({
+            planId,
+            generateInvoice,
+            adminNote,
+            idempotencyKey,
+            confirmExtension,
+          }) => {
             const targetId = grantModalUser.id;
-            const days = grantDays;
+            setGrantModalUser(null);
+            await runServerAction(() =>
+              grantPlanDirectlyByAdminAction({
+                targetUserId: targetId,
+                planId,
+                generateInvoice,
+                adminNote,
+                idempotencyKey,
+                confirmExtension,
+              }),
+            );
+          }}
+          onConfirmCustomDays={async ({
+            days,
+            idempotencyKey,
+            confirmExtension,
+          }) => {
+            const targetId = grantModalUser.id;
             setGrantModalUser(null);
             await runServerAction(() =>
               grantManualPremiumAction({
                 targetUserId: targetId,
                 durationDays: days,
+                idempotencyKey,
+                confirmExtension,
               }),
             );
           }}

@@ -50,43 +50,95 @@ function revalidateUserAdminPaths() {
 export async function grantManualPremiumAction(input: {
   targetUserId: string;
   durationDays: number;
+  idempotencyKey?: string;
+  confirmExtension?: boolean;
 }): Promise<AdminUserActionResult> {
   try {
     const admin = await requireAdminUser();
-    const days = Math.max(1, Math.min(3650, Math.floor(Number(input.durationDays) || 30)));
-
-    const target = await prisma.user.findUnique({
-      where: { id: input.targetUserId },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        subscriptions: {
-          where: {
-            status: "ACTIVE",
-            endsAt: { gt: new Date() },
-          },
-          orderBy: { endsAt: "desc" },
-          take: 1,
-        },
-      },
-    });
-
-    if (!target) {
-      return { ok: false, error: "Pengguna tidak ditemukan." };
-    }
-
-    const plan = await ensureManualProPlan(days);
+    const days = Math.max(
+      1,
+      Math.min(3650, Math.floor(Number(input.durationDays) || 30)),
+    );
     const now = new Date();
-    const activeSub = target.subscriptions[0] ?? null;
+    const fiveMinutesAgo = new Date(now.getTime() - 5 * 60 * 1000);
+    const cleanIdem = input.idempotencyKey?.trim() || "";
+    const plan = await ensureManualProPlan(days);
 
-    // Jika sudah punya Pro aktif, tambahkan durasi dari tanggal berakhirnya saat ini
-    const baseStart =
-      activeSub && activeSub.endsAt > now ? activeSub.endsAt : now;
-    const endsAt = new Date(baseStart.getTime() + days * 24 * 60 * 60 * 1000);
+    let resultError = "";
+    let targetLabel = "";
 
-    await prisma.$transaction([
-      prisma.subscription.create({
+    await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${input.targetUserId} FOR UPDATE`;
+
+      if (cleanIdem) {
+        const existingKey = await tx.rateLimitBucket.findUnique({
+          where: { key: `idem:grant-days:${cleanIdem}` },
+        });
+        if (existingKey) {
+          resultError =
+            "Permintaan ini sudah diproses sebelumnya (klik ganda berhasil dicegah).";
+          return;
+        }
+        await tx.rateLimitBucket.create({
+          data: {
+            key: `idem:grant-days:${cleanIdem}`,
+            count: 1,
+            resetAt: new Date(now.getTime() + 24 * 60 * 60 * 1000),
+          },
+        });
+      }
+
+      const target = await tx.user.findUnique({
+        where: { id: input.targetUserId },
+        select: { id: true, name: true, email: true },
+      });
+
+      if (!target) {
+        resultError = "Pengguna tidak ditemukan.";
+        return;
+      }
+      targetLabel = target.name || target.email;
+
+      const waitingOrder = await tx.order.findFirst({
+        where: { userId: target.id, status: "WAITING_VERIFICATION" },
+        select: { invoiceNo: true },
+      });
+      if (waitingOrder) {
+        resultError = `Peserta sedang memiliki bukti bayar (#${waitingOrder.invoiceNo}) yang menunggu verifikasi. Silakan Accept dari menu Verifikasi & Invoice agar tidak terkirim dua kali.`;
+        return;
+      }
+
+      const recentSub = await tx.subscription.findFirst({
+        where: {
+          userId: target.id,
+          status: "ACTIVE",
+          createdAt: { gt: fiveMinutesAgo },
+        },
+        include: { grantedBy: { select: { name: true, email: true } } },
+      });
+      if (recentSub) {
+        const granter =
+          recentSub.grantedBy?.name || recentSub.grantedBy?.email || "Admin";
+        resultError = `Ditahan otomatis! Paket peserta ini baru saja diaktifkan oleh ${granter} kurang dari 5 menit lalu.`;
+        return;
+      }
+
+      const activeSub = await tx.subscription.findFirst({
+        where: { userId: target.id, status: "ACTIVE", endsAt: { gt: now } },
+        orderBy: { endsAt: "desc" },
+      });
+
+      if (activeSub && !input.confirmExtension) {
+        resultError =
+          "Peserta ini masih berstatus Pro Aktif. Centang kotak konfirmasi perpanjangan terlebih dahulu jika benar ingin menambah masa aktif.";
+        return;
+      }
+
+      const baseStart =
+        activeSub && activeSub.endsAt > now ? activeSub.endsAt : now;
+      const endsAt = new Date(baseStart.getTime() + days * 24 * 60 * 60 * 1000);
+
+      await tx.subscription.create({
         data: {
           userId: target.id,
           planId: plan.id,
@@ -95,13 +147,14 @@ export async function grantManualPremiumAction(input: {
           endsAt,
           grantedById: admin.id,
         },
-      }),
-      // Sentuh updatedAt user agar otomatis naik ke urutan teratas daftar Data Pengguna
-      prisma.user.update({
+      });
+
+      await tx.user.update({
         where: { id: target.id },
         data: { updatedAt: now },
-      }),
-      prisma.auditLog.create({
+      });
+
+      await tx.auditLog.create({
         data: {
           actorId: admin.id,
           action: "SUBSCRIPTION_GRANTED_MANUAL",
@@ -110,16 +163,22 @@ export async function grantManualPremiumAction(input: {
           meta: {
             email: target.email,
             durationDays: days,
+            isExtension: Boolean(activeSub),
             endsAt: endsAt.toISOString(),
           },
         },
-      }),
-    ]);
+      });
+    });
+
+    if (resultError) {
+      return { ok: false, error: resultError };
+    }
 
     revalidateUserAdminPaths();
+    revalidatePath("/dashboard/billing", "layout");
     return {
       ok: true,
-      message: `Akses Pro (${days} hari) berhasil diaktifkan untuk ${target.name || target.email}.`,
+      message: `Akses Pro (${days} hari) berhasil diaktifkan untuk ${targetLabel}.`,
     };
   } catch {
     return {

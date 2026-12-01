@@ -21,16 +21,35 @@ export type UserSubscriptionRecord = {
   createdAtIso: string;
   grantedByName: string | null;
   invoiceNo: string | null;
+  orderNote: string | null;
 };
 
 export type UserOrderRecord = {
   id: string;
   invoiceNo: string;
+  planId: string;
   planName: string;
+  planDurationDays: number;
+  baseAmount: number;
   totalAmount: number;
-  status: string;
+  status:
+    | "PENDING"
+    | "WAITING_VERIFICATION"
+    | "PAID"
+    | "REJECTED"
+    | "EXPIRED"
+    | "CANCELLED";
+  userNote: string | null;
+  rejectReason: string | null;
+  proofUrl: string | null;
+  proofUploadedAtIso: string | null;
+  paymentMethodName: string | null;
+  verifiedByName: string | null;
   createdAtIso: string;
   verifiedAtIso: string | null;
+  expiresAtIso: string;
+  subscriptionStartsAtIso: string | null;
+  subscriptionEndsAtIso: string | null;
 };
 
 export type LatestActivityReason =
