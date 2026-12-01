@@ -368,10 +368,7 @@ export function UsersManagementClient({
           selectedUser={selectedUser}
           currentAdminId={currentAdminId}
           onClose={() => setSelectedUserId(null)}
-          onOpenGrantPro={(u) => {
-            setGrantModalUser(u);
-            setGrantDays(30);
-          }}
+          onOpenGrantPro={(u) => setGrantModalUser(u)}
           onRevokePro={(userId) =>
             runServerAction(() => revokePremiumAction({ targetUserId: userId }))
           }
