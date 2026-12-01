@@ -329,21 +329,27 @@ export function DashboardSidebar({
             }
             aria-expanded={!isCollapsed}
             title={isCollapsed ? "Perluas Sidebar" : "Kecilkan Sidebar"}
-            className="hidden h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg text-sky-200/80 transition hover:bg-white/12 hover:text-white lg:flex"
+            className="hidden h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-sky-100/85 transition hover:bg-white/15 hover:text-white lg:flex"
           >
             <svg
-              className={`h-4 w-4 transition-transform duration-200 ${
-                isCollapsed ? "rotate-180" : ""
-              }`}
+              className="h-[18px] w-[18px]"
               viewBox="0 0 24 24"
               fill="none"
-              stroke="currentColor"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
               aria-hidden="true"
             >
-              <path d="m15 18-6-6 6-6" />
+              <rect
+                x="3"
+                y="3.5"
+                width="18"
+                height="17"
+                rx="3.8"
+                stroke="currentColor"
+                strokeWidth="2.2"
+              />
+              <path
+                d="M6.8 3.5H10V20.5H6.8C4.70132 20.5 3 18.7987 3 16.7V7.3C3 5.20132 4.70132 3.5 6.8 3.5Z"
+                fill="currentColor"
+              />
             </svg>
           </button>
 

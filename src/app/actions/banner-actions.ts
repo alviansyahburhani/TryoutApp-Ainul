@@ -18,6 +18,7 @@ export type BannerActionState = {
 };
 
 const bannerSchema = z.object({
+  id: z.string().trim().optional(),
   heading: z
     .string()
     .trim()
@@ -43,13 +44,15 @@ const bannerSchema = z.object({
     .min(5, "Silakan pilih gambar dari perangkat atau masukkan URL gambar"),
 });
 
-export async function createBannerAction(
+export async function saveBannerAction(
   _prev: BannerActionState,
   formData: FormData,
 ): Promise<BannerActionState> {
   const admin = await requireAdminUser();
 
+  const rawId = String(formData.get("id") || "").trim();
   const parsed = bannerSchema.safeParse({
+    id: rawId || undefined,
     heading: formData.get("heading"),
     description: formData.get("description"),
     buttonText: formData.get("buttonText") || "Continue Learning",
@@ -69,10 +72,32 @@ export async function createBannerAction(
   }
 
   try {
+    const { id, ...data } = parsed.data;
+
+    if (id && !id.startsWith("default-")) {
+      const updated = await prisma.dashboardBanner.update({
+        where: { id },
+        data,
+      });
+
+      await prisma.auditLog.create({
+        data: {
+          actorId: admin.id,
+          action: "BANNER_UPDATED",
+          targetType: "DashboardBanner",
+          targetId: updated.id,
+          meta: { heading: updated.heading },
+        },
+      });
+
+      revalidatePath("/dashboard");
+      return { success: "Slide banner berhasil diperbarui!" };
+    }
+
     const count = await prisma.dashboardBanner.count();
     const created = await prisma.dashboardBanner.create({
       data: {
-        ...parsed.data,
+        ...data,
         sortOrder: count,
       },
     });
@@ -91,11 +116,13 @@ export async function createBannerAction(
     return { success: "Slide banner baru berhasil ditambahkan!" };
   } catch {
     return {
-      error:
-        "Gagal menyimpan ke database. Pastikan kamu sudah menjalankan 'npx prisma migrate dev' & 'npx prisma generate'.",
+      error: "Gagal menyimpan slide banner ke database.",
     };
   }
 }
+
+// Pertahankan alias agar kompatibel bila ada pemanggilan lama
+export const createBannerAction = saveBannerAction;
 
 export async function deleteBannerAction(bannerId: string) {
   const admin = await requireAdminUser();

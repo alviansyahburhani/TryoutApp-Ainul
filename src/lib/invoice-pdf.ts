@@ -25,6 +25,52 @@ function drawRoundedRect(
   ctx.closePath();
 }
 
+/**
+ * Menggambar siluet struk tiket modern:
+ * sudut atas membulat, cekungan setengah lingkaran kiri-kanan di garis pemisah pertama,
+ * dan tepi bawah bergerigi setengah lingkaran (scalloped receipt edge).
+ */
+function traceReceiptCardPath(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  topRadius: number,
+  notchY: number,
+  notchR: number,
+) {
+  const bottomY = y + h;
+  const scallopCount = 8;
+  const stepW = w / scallopCount;
+  const scR = 24;
+
+  ctx.beginPath();
+  ctx.moveTo(x + topRadius, y);
+  ctx.lineTo(x + w - topRadius, y);
+  ctx.arcTo(x + w, y, x + w, y + topRadius, topRadius);
+
+  // Sisi kanan + cekungan tiket kanan
+  ctx.lineTo(x + w, notchY - notchR);
+  ctx.arc(x + w, notchY, notchR, -Math.PI / 2, Math.PI / 2, true);
+  ctx.lineTo(x + w, bottomY);
+
+  // Tepi bawah bergerigi (dari kanan ke kiri)
+  for (let i = scallopCount - 1; i >= 0; i -= 1) {
+    const cx = x + i * stepW + stepW / 2;
+    ctx.lineTo(cx + scR, bottomY);
+    ctx.arc(cx, bottomY, scR, 0, Math.PI, true);
+  }
+  ctx.lineTo(x, bottomY);
+
+  // Sisi kiri + cekungan tiket kiri
+  ctx.lineTo(x, notchY + notchR);
+  ctx.arc(x, notchY, notchR, Math.PI / 2, -Math.PI / 2, true);
+  ctx.lineTo(x, y + topRadius);
+  ctx.arcTo(x, y, x + topRadius, y, topRadius);
+  ctx.closePath();
+}
+
 function trimCanvasText(
   ctx: CanvasRenderingContext2D,
   text: string,
@@ -38,7 +84,7 @@ function trimCanvasText(
   return clean + "…";
 }
 
-function drawQrBox(
+function drawReceiptQrBox(
   ctx: CanvasRenderingContext2D,
   url: string,
   x: number,
@@ -51,16 +97,16 @@ function drawQrBox(
   const total = count + quiet * 2;
   const cell = size / total;
 
-  drawRoundedRect(ctx, x, y, size, size, 18);
+  drawRoundedRect(ctx, x, y, size, size, 24);
   ctx.fillStyle = "#ffffff";
   ctx.fill();
-  ctx.strokeStyle = "#cbd5e1";
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = "rgba(12, 79, 130, 0.35)";
+  ctx.lineWidth = 2.5;
   ctx.stroke();
 
-  ctx.fillStyle = "#04182b";
-  for (let r = 0; r < count; r++) {
-    for (let c = 0; c < count; c++) {
+  ctx.fillStyle = "#072c4d";
+  for (let r = 0; r < count; r += 1) {
+    for (let c = 0; c < count; c += 1) {
       if (matrix[r][c]) {
         ctx.fillRect(
           Math.floor(x + (c + quiet) * cell),
@@ -76,321 +122,310 @@ function drawQrBox(
 function base64ToUint8Array(base64: string): Uint8Array {
   const binStr = window.atob(base64);
   const bytes = new Uint8Array(binStr.length);
-  for (let i = 0; i < binStr.length; i++) {
+  for (let i = 0; i < binStr.length; i += 1) {
     bytes[i] = binStr.charCodeAt(i);
   }
   return bytes;
 }
 
 /**
- * Mencetak Invoice Resmi (`LUNAS`) beresolusi tinggi ke format `.pdf` dan langsung men-downloadnya.
+ * Mencetak Struk Invoice Resmi (`LUNAS`) beresolusi tinggi dengan proporsi vertikal modern,
+ * tepi & garis aksen biru `#0c4f82`, QR Code, dan tepi bawah bergerigi ke format `.pdf`.
  */
 export function downloadOfficialInvoicePdf(order: AdminOrderItem) {
-  const W = 1240;
-  const H = 1620;
+  const hasNote = Boolean(order.userNote?.trim());
+  const W = 940;
+  const H = hasNote ? 1560 : 1480;
+
   const canvas = document.createElement("canvas");
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Canvas 2D tidak tersedia.");
 
-  // Background kertas bersih
-  ctx.fillStyle = "#f8fafc";
+  // Background abu-abu lembut ala desain struk modern
+  ctx.fillStyle = "#eef2f6";
   ctx.fillRect(0, 0, W, H);
 
-  // Kotak lembar Invoice utama
-  const M = 56;
-  const sheetW = W - M * 2;
-  const sheetH = H - M * 2;
-  drawRoundedRect(ctx, M, M, sheetW, sheetH, 36);
+  const cardX = 80;
+  const cardY = 64;
+  const cardW = W - cardX * 2; // 780
+  const cardH = H - cardY * 2;
+  const notchY = 390;
+  const notchR = 24;
+
+  // Bayangan lembut + Badan Putih Struk
+  ctx.save();
+  ctx.shadowColor = "rgba(7, 44, 77, 0.12)";
+  ctx.shadowBlur = 34;
+  ctx.shadowOffsetY = 14;
+  traceReceiptCardPath(ctx, cardX, cardY, cardW, cardH, 38, notchY, notchR);
   ctx.fillStyle = "#ffffff";
   ctx.fill();
-  ctx.strokeStyle = "#dbeafe";
-  ctx.lineWidth = 3;
-  ctx.stroke();
-
-  // Header Banner Ocean Blue
-  const headerH = 260;
-  ctx.save();
-  drawRoundedRect(ctx, M, M, sheetW, headerH, 36);
-  ctx.clip();
-  const hGrad = ctx.createLinearGradient(M, M, M + sheetW, M + headerH);
-  hGrad.addColorStop(0, "#0c4f82");
-  hGrad.addColorStop(0.6, "#072c4d");
-  hGrad.addColorStop(1, "#04182b");
-  ctx.fillStyle = hGrad;
-  ctx.fillRect(M, M, sheetW, headerH);
   ctx.restore();
 
-  // Meratakan sudut bawah header agar lurus menyambung ke isi putih
-  ctx.fillStyle = "#072c4d";
-  ctx.fillRect(M, M + headerH - 36, sheetW, 36);
-
-  // Brand Kiri Header
-  ctx.fillStyle = "#f04e18";
-  drawRoundedRect(ctx, M + 60, M + 58, 68, 68, 18);
-  ctx.fill();
-  ctx.fillStyle = "#ffffff";
-  ctx.font = "900 30px system-ui, -apple-system, Segoe UI, sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText("TA", M + 94, M + 93);
-  ctx.textAlign = "left";
-  ctx.textBaseline = "alphabetic";
-
-  ctx.fillStyle = "#ffffff";
-  ctx.font = "900 38px system-ui, -apple-system, Segoe UI, sans-serif";
-  ctx.fillText("TRYOUT APP", M + 148, M + 92);
-  ctx.fillStyle = "rgba(186, 230, 253, 0.9)";
-  ctx.font = "600 22px system-ui, -apple-system, Segoe UI, sans-serif";
-  ctx.fillText("Bukti Pembayaran & Aktivasi Paket Resmi", M + 148, M + 126);
-
-  // Judul INVOICE & Badge LUNAS di Kanan Header
-  ctx.textAlign = "right";
-  ctx.fillStyle = "#ffffff";
-  ctx.font = "900 44px system-ui, -apple-system, Segoe UI, sans-serif";
-  ctx.fillText("INVOICE RESMI", M + sheetW - 60, M + 96);
-  ctx.fillStyle = "#bae6fd";
-  ctx.font = "700 24px ui-monospace, SFMono-Regular, Consolas, monospace";
-  ctx.fillText(`#${order.invoiceNo}`, M + sheetW - 60, M + 136);
-  ctx.textAlign = "left";
-
-  // Baris Info Status & Tanggal Verifikasi
-  const contentX = M + 60;
-  const contentRightX = M + sheetW - 60;
-  const innerW = sheetW - 120;
-  let y = M + headerH + 68;
-
-  // Badge LUNAS / PAID
-  drawRoundedRect(ctx, contentX, y - 34, 230, 50, 25);
-  ctx.fillStyle = order.status === "PAID" ? "#dcfce7" : "#fef3c7";
-  ctx.fill();
-  ctx.fillStyle = order.status === "PAID" ? "#14532d" : "#78350f";
-  ctx.font = "800 22px system-ui, -apple-system, Segoe UI, sans-serif";
-  ctx.textAlign = "center";
-  ctx.fillText(
-    order.status === "PAID" ? "✓ LUNAS (PAID)" : order.status,
-    contentX + 115,
-    y - 1,
-  );
-  ctx.textAlign = "left";
-
-  ctx.fillStyle = "#64748b";
-  ctx.font = "600 22px system-ui, -apple-system, Segoe UI, sans-serif";
-  ctx.textAlign = "right";
-  ctx.fillText(
-    `Tanggal Terbit: ${formatBillingDateTime(order.verifiedAtIso || order.createdAtIso)}`,
-    contentRightX,
-    y - 2,
-  );
-  ctx.textAlign = "left";
-
-  // 2 Kotak Informasi: Diterbitkan Untuk (Kiri) & Detail Pembayaran (Kanan)
-  y += 56;
-  const colW = (innerW - 32) / 2;
-  const boxH = 220;
-
-  drawRoundedRect(ctx, contentX, y, colW, boxH, 22);
-  ctx.fillStyle = "#f8fafc";
-  ctx.fill();
-  ctx.strokeStyle = "#e2e8f0";
-  ctx.lineWidth = 2;
+  // Garis tepi biru halus mengelilingi seluruh kontur struk (termasuk cekungan & gerigi)
+  traceReceiptCardPath(ctx, cardX, cardY, cardW, cardH, 38, notchY, notchR);
+  ctx.strokeStyle = "rgba(12, 79, 130, 0.32)";
+  ctx.lineWidth = 2.5;
   ctx.stroke();
 
-  drawRoundedRect(ctx, contentX + colW + 32, y, colW, boxH, 22);
-  ctx.fillStyle = "#f8fafc";
+  // ==================== 1. PUNCAK STRUK ====================
+  const centerX = W / 2;
+
+  // Lencana Sukses Bulat di Puncak
+  drawRoundedRect(ctx, centerX - 52, cardY + 62, 104, 104, 28);
+  ctx.fillStyle = "#f0f9ff";
   ctx.fill();
+  ctx.strokeStyle = "rgba(12, 79, 130, 0.28)";
+  ctx.lineWidth = 2.5;
   ctx.stroke();
 
-  // Isi Kotak Kiri (Peserta)
-  ctx.fillStyle = "#64748b";
-  ctx.font = "800 19px system-ui, -apple-system, Segoe UI, sans-serif";
-  ctx.fillText("DITERBITKAN UNTUK PESERTA", contentX + 28, y + 42);
+  // Ikon Lingkaran Centang Hijau
+  ctx.beginPath();
+  ctx.arc(centerX, cardY + 114, 26, 0, Math.PI * 2);
+  ctx.strokeStyle = "#059669";
+  ctx.lineWidth = 5;
+  ctx.stroke();
 
+  ctx.beginPath();
+  ctx.moveTo(centerX - 11, cardY + 115);
+  ctx.lineTo(centerX - 3, cardY + 123);
+  ctx.lineTo(centerX + 13, cardY + 105);
+  ctx.strokeStyle = "#059669";
+  ctx.lineWidth = 5;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.stroke();
+
+  ctx.textAlign = "center";
   ctx.fillStyle = "#0f172a";
-  ctx.font = "800 28px system-ui, -apple-system, Segoe UI, sans-serif";
-  ctx.fillText(
-    trimCanvasText(ctx, order.userName, colW - 56),
-    contentX + 28,
-    y + 88,
-  );
+  ctx.font = "900 42px system-ui, -apple-system, Segoe UI, sans-serif";
+  ctx.fillText("Pembayaran Lunas!", centerX, cardY + 226);
 
-  ctx.fillStyle = "#475569";
-  ctx.font = "600 22px system-ui, -apple-system, Segoe UI, sans-serif";
-  ctx.fillText(
-    trimCanvasText(ctx, order.userEmail, colW - 56),
-    contentX + 28,
-    y + 126,
-  );
-  ctx.fillText(
-    order.userWhatsapp ? `WhatsApp: +${order.userWhatsapp}` : "WhatsApp: -",
-    contentX + 28,
-    y + 162,
-  );
-  if (order.userInstitution) {
-    ctx.fillStyle = "#64748b";
-    ctx.font = "600 20px system-ui, -apple-system, Segoe UI, sans-serif";
-    ctx.fillText(
-      trimCanvasText(ctx, order.userInstitution, colW - 56),
-      contentX + 28,
-      y + 196,
-    );
-  }
-
-  // Isi Kotak Kanan (Metode & Verifikator)
-  const rightBoxX = contentX + colW + 32;
   ctx.fillStyle = "#64748b";
-  ctx.font = "800 19px system-ui, -apple-system, Segoe UI, sans-serif";
-  ctx.fillText("INFORMASI VERIFIKASI", rightBoxX + 28, y + 42);
+  ctx.font = "500 22px system-ui, -apple-system, Segoe UI, sans-serif";
+  ctx.fillText(
+    "Paket Pro Tryout App Anda telah resmi diaktifkan",
+    centerX,
+    cardY + 266,
+  );
+  ctx.textAlign = "left";
 
+  // Garis Putus-Putus Biru #0c4f82 Pertama di Antara Sobekan Kiri-Kanan
+  const leftPad = cardX + 56;
+  const rightPad = cardX + cardW - 56;
+  const innerW = rightPad - leftPad;
+
+  ctx.save();
+  ctx.setLineDash([12, 10]);
+  ctx.strokeStyle = "rgba(12, 79, 130, 0.42)";
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(cardX + notchR + 24, notchY);
+  ctx.lineTo(cardX + cardW - notchR - 24, notchY);
+  ctx.stroke();
+  ctx.restore();
+
+  // ==================== 2. GRID 2 KOLOM RINCIAN TRANSAKSI ====================
+  let y = notchY + 72;
+
+  // Baris 1: NO. INVOICE (Kiri) & TOTAL NOMINAL (Kanan)
+  ctx.fillStyle = "#94a3b8";
+  ctx.font = "800 18px system-ui, -apple-system, Segoe UI, sans-serif";
+  ctx.fillText("NO. INVOICE", leftPad, y);
+  ctx.textAlign = "right";
+  ctx.fillText("TOTAL NOMINAL", rightPad, y);
+  ctx.textAlign = "left";
+
+  y += 38;
   ctx.fillStyle = "#0f172a";
+  ctx.font = "800 25px ui-monospace, SFMono-Regular, Consolas, monospace";
+  ctx.fillText(`#${order.invoiceNo}`, leftPad, y);
+
+  // Badge kecil LUNAS + Nominal
+  const amountText = formatRupiah(order.totalAmount);
+  ctx.font = "900 28px system-ui, -apple-system, Segoe UI, sans-serif";
+  const amountW = ctx.measureText(amountText).width;
+
+  drawRoundedRect(ctx, rightPad - amountW - 118, y - 27, 98, 34, 17);
+  ctx.fillStyle = "#dcfce7";
+  ctx.fill();
+  ctx.fillStyle = "#166534";
+  ctx.font = "900 16px system-ui, -apple-system, Segoe UI, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("LUNAS", rightPad - amountW - 69, y - 4);
+
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#0f172a";
+  ctx.font = "900 28px system-ui, -apple-system, Segoe UI, sans-serif";
+  ctx.fillText(amountText, rightPad, y);
+  ctx.textAlign = "left";
+
+  // Baris 2: TANGGAL & WAKTU (Kiri) & METODE BAYAR (Kanan)
+  y += 70;
+  ctx.fillStyle = "#94a3b8";
+  ctx.font = "800 18px system-ui, -apple-system, Segoe UI, sans-serif";
+  ctx.fillText("TANGGAL & WAKTU", leftPad, y);
+  ctx.textAlign = "right";
+  ctx.fillText("METODE BAYAR", rightPad, y);
+  ctx.textAlign = "left";
+
+  y += 36;
+  ctx.fillStyle = "#1e293b";
   ctx.font = "700 23px system-ui, -apple-system, Segoe UI, sans-serif";
   ctx.fillText(
-    `Metode: ${order.paymentMethodName || "Aktivasi Langsung Admin"}`,
-    rightBoxX + 28,
-    y + 88,
+    formatBillingDateTime(order.verifiedAtIso || order.createdAtIso),
+    leftPad,
+    y,
   );
-  ctx.fillStyle = "#475569";
-  ctx.font = "600 22px system-ui, -apple-system, Segoe UI, sans-serif";
-  ctx.fillText(
-    `Diverifikasi oleh: ${trimCanvasText(ctx, order.verifiedByName || "Administrator", colW - 210)}`,
-    rightBoxX + 28,
-    y + 128,
-  );
-  ctx.fillText(
-    `Mulai Aktif: ${formatBillingDateOnly(order.subscriptionStartsAtIso || order.verifiedAtIso)}`,
-    rightBoxX + 28,
-    y + 166,
-  );
-  ctx.fillStyle = "#0c4f82";
-  ctx.font = "800 22px system-ui, -apple-system, Segoe UI, sans-serif";
-  ctx.fillText(
-    `Berlaku s/d: ${formatBillingDateOnly(order.subscriptionEndsAtIso)}`,
-    rightBoxX + 28,
-    y + 200,
-  );
-
-  // Tabel Rincian Item Paket
-  y += boxH + 52;
-  drawRoundedRect(ctx, contentX, y, innerW, 66, 16);
-  ctx.fillStyle = "#072c4d";
-  ctx.fill();
-
-  ctx.fillStyle = "#ffffff";
-  ctx.font = "800 21px system-ui, -apple-system, Segoe UI, sans-serif";
-  ctx.fillText("DESKRIPSI PAKET LANGGANAN", contentX + 28, y + 41);
-  ctx.fillText("DURASI", contentX + innerW - 390, y + 41);
   ctx.textAlign = "right";
-  ctx.fillText("NOMINAL", contentRightX - 28, y + 41);
+  ctx.fillText(
+    trimCanvasText(ctx, order.paymentMethodName || "Aktivasi Admin", 300),
+    rightPad,
+    y,
+  );
   ctx.textAlign = "left";
 
-  // Baris Item
-  const itemRowY = y + 66;
-  drawRoundedRect(ctx, contentX, itemRowY, innerW, 130, 16);
-  ctx.fillStyle = "#ffffff";
-  ctx.fill();
-  ctx.strokeStyle = "#e2e8f0";
-  ctx.lineWidth = 2;
-  ctx.stroke();
+  // Baris 3: PAKET LANGGANAN (Kiri) & MASA AKTIF (Kanan)
+  y += 70;
+  ctx.fillStyle = "#94a3b8";
+  ctx.font = "800 18px system-ui, -apple-system, Segoe UI, sans-serif";
+  ctx.fillText("PAKET LANGGANAN", leftPad, y);
+  ctx.textAlign = "right";
+  ctx.fillText("MASA AKTIF", rightPad, y);
+  ctx.textAlign = "left";
 
+  y += 36;
   ctx.fillStyle = "#0f172a";
-  ctx.font = "800 27px system-ui, -apple-system, Segoe UI, sans-serif";
-  ctx.fillText(
-    trimCanvasText(ctx, order.planName, innerW - 460),
-    contentX + 28,
-    itemRowY + 54,
-  );
-  ctx.fillStyle = "#64748b";
-  ctx.font = "500 21px system-ui, -apple-system, Segoe UI, sans-serif";
+  ctx.font = "800 23px system-ui, -apple-system, Segoe UI, sans-serif";
   ctx.fillText(
     trimCanvasText(
       ctx,
-      order.userNote
-        ? `Catatan: ${order.userNote}`
-        : "Akses penuh seluruh bab modul PDF, simulasi CAT, & ID Card Member Pro",
-      innerW - 460,
+      `${order.planName} (${order.planDurationDays} Hari)`,
+      330,
     ),
-    contentX + 28,
-    itemRowY + 92,
+    leftPad,
+    y,
   );
 
-  ctx.fillStyle = "#0f172a";
-  ctx.font = "700 24px system-ui, -apple-system, Segoe UI, sans-serif";
-  ctx.fillText(
-    `${order.planDurationDays} Hari`,
-    contentX + innerW - 390,
-    itemRowY + 68,
+  const startLabel = formatBillingDateOnly(
+    order.subscriptionStartsAtIso || order.verifiedAtIso || order.createdAtIso,
   );
-
+  const endLabel = formatBillingDateOnly(order.subscriptionEndsAtIso);
   ctx.textAlign = "right";
-  ctx.fillStyle = "#072c4d";
-  ctx.font = "900 28px system-ui, -apple-system, Segoe UI, sans-serif";
+  ctx.fillStyle = "#1e293b";
+  ctx.font = "700 22px system-ui, -apple-system, Segoe UI, sans-serif";
   ctx.fillText(
-    formatRupiah(order.totalAmount),
-    contentRightX - 28,
-    itemRowY + 68,
+    order.subscriptionEndsAtIso ? `${startLabel} – ${endLabel}` : startLabel,
+    rightPad,
+    y,
   );
   ctx.textAlign = "left";
 
-  // Kotak Total Pembayaran
-  const totalBoxY = itemRowY + 158;
-  const totalBoxW = 470;
-  const totalBoxX = contentRightX - totalBoxW;
-  drawRoundedRect(ctx, totalBoxX, totalBoxY, totalBoxW, 96, 20);
-  ctx.fillStyle = "#f0f9ff";
+  // ==================== 3. KOTAK PILL IDENTITAS PESERTA ====================
+  y += 48;
+  const pillH = 148;
+  drawRoundedRect(ctx, leftPad, y, innerW, pillH, 28);
+  ctx.fillStyle = "#f8fafc";
   ctx.fill();
-  ctx.strokeStyle = "#bae6fd";
+  ctx.strokeStyle = "rgba(12, 79, 130, 0.32)";
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  ctx.fillStyle = "#072c4d";
-  ctx.font = "800 23px system-ui, -apple-system, Segoe UI, sans-serif";
-  ctx.fillText("TOTAL PEMBAYARAN", totalBoxX + 28, totalBoxY + 56);
-  ctx.textAlign = "right";
-  ctx.fillStyle = "#f04e18";
-  ctx.font = "900 32px system-ui, -apple-system, Segoe UI, sans-serif";
-  ctx.fillText(
-    formatRupiah(order.totalAmount),
-    contentRightX - 28,
-    totalBoxY + 58,
-  );
-  ctx.textAlign = "left";
-
-  // Footer Bawah: QR Code Website + Catatan Sah Elektronik
-  const footerY = M + sheetH - 250;
-  ctx.strokeStyle = "#e2e8f0";
-  ctx.lineWidth = 2;
+  // Lingkaran TA di kiri pill
+  const avatarCx = leftPad + 58;
+  const avatarCy = y + pillH / 2;
   ctx.beginPath();
-  ctx.moveTo(contentX, footerY - 28);
-  ctx.lineTo(contentRightX, footerY - 28);
-  ctx.stroke();
+  ctx.arc(avatarCx, avatarCy, 34, 0, Math.PI * 2);
+  ctx.fillStyle = "#072c4d";
+  ctx.fill();
 
-  const websiteUrl = getWebsiteBaseUrl();
-  drawQrBox(ctx, websiteUrl, contentX, footerY, 176);
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "900 22px system-ui, -apple-system, Segoe UI, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("TA", avatarCx, avatarCy + 1);
+  ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
+
+  const infoX = leftPad + 114;
+  const maxInfoW = innerW - 140;
 
   ctx.fillStyle = "#0f172a";
-  ctx.font = "800 23px system-ui, -apple-system, Segoe UI, sans-serif";
-  ctx.fillText("Dokumen Bukti Lunas Elektronik Sah", contentX + 206, footerY + 52);
+  ctx.font = "800 25px system-ui, -apple-system, Segoe UI, sans-serif";
+  ctx.fillText(trimCanvasText(ctx, order.userName, maxInfoW), infoX, y + 52);
 
   ctx.fillStyle = "#64748b";
-  ctx.font = "500 21px system-ui, -apple-system, Segoe UI, sans-serif";
-  ctx.fillText(
-    "Invoice ini diterbitkan otomatis oleh sistem Tryout App setelah pembayaran",
-    contentX + 206,
-    footerY + 92,
-  );
-  ctx.fillText(
-    "diverifikasi oleh Administrator dan berlaku tanpa tanda tangan basah.",
-    contentX + 206,
-    footerY + 124,
-  );
-  ctx.fillStyle = "#0c4f82";
-  ctx.font = "700 20px system-ui, -apple-system, Segoe UI, sans-serif";
-  ctx.fillText(websiteUrl, contentX + 206, footerY + 160);
+  ctx.font = "600 21px system-ui, -apple-system, Segoe UI, sans-serif";
+  const contactText = order.userWhatsapp
+    ? `${order.userEmail} • +${order.userWhatsapp}`
+    : order.userEmail;
+  ctx.fillText(trimCanvasText(ctx, contactText, maxInfoW), infoX, y + 88);
 
-  // Konversi ke PDF 1.4 Halaman A4-Portrait Proporsional
-  const pdfPageW = 420;
-  const pdfPageH = 549;
+  ctx.fillStyle = "#94a3b8";
+  ctx.font = "600 19px system-ui, -apple-system, Segoe UI, sans-serif";
+  ctx.fillText(
+    `Verifikasi: ${trimCanvasText(ctx, order.verifiedByName || "Administrator", maxInfoW - 120)}`,
+    infoX,
+    y + 120,
+  );
+
+  y += pillH;
+
+  if (hasNote && order.userNote) {
+    y += 24;
+    drawRoundedRect(ctx, leftPad, y, innerW, 60, 16);
+    ctx.fillStyle = "#f8fafc";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(12, 79, 130, 0.24)";
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+
+    ctx.fillStyle = "#475569";
+    ctx.font = "600 20px system-ui, -apple-system, Segoe UI, sans-serif";
+    ctx.fillText(
+      trimCanvasText(ctx, `Catatan: ${order.userNote}`, innerW - 44),
+      leftPad + 22,
+      y + 38,
+    );
+    y += 60;
+  }
+
+  // ==================== 4. GARIS PUTUS-PUTUS KEDUA & QR CODE ====================
+  const secondDividerY = y + 48;
+  ctx.save();
+  ctx.setLineDash([12, 10]);
+  ctx.strokeStyle = "rgba(12, 79, 130, 0.42)";
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(leftPad, secondDividerY);
+  ctx.lineTo(rightPad, secondDividerY);
+  ctx.stroke();
+  ctx.restore();
+
+  const websiteUrl = getWebsiteBaseUrl();
+  const qrSize = 210;
+  const qrX = centerX - qrSize / 2;
+  const qrY = secondDividerY + 42;
+  drawReceiptQrBox(ctx, websiteUrl, qrX, qrY, qrSize);
+
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#0f172a";
+  ctx.font = "800 21px system-ui, -apple-system, Segoe UI, sans-serif";
+  ctx.fillText(
+    "Dokumen Elektronik Sah • TRYOUT APP",
+    centerX,
+    qrY + qrSize + 44,
+  );
+  ctx.fillStyle = "#94a3b8";
+  ctx.font = "600 18px system-ui, -apple-system, Segoe UI, sans-serif";
+  ctx.fillText(websiteUrl, centerX, qrY + qrSize + 76);
+  ctx.textAlign = "left";
+
+  // Konversi ke PDF 1.4 Proporsi Struk Vertikal Ramping
+  const pdfPageW = 360;
+  const pdfPageH = Math.round((H / W) * pdfPageW);
   const jpegDataUrl = canvas.toDataURL("image/jpeg", 0.95);
   const jpegBytes = base64ToUint8Array(jpegDataUrl.split(",")[1] ?? "");
 
@@ -436,7 +471,7 @@ export function downloadOfficialInvoicePdf(order: AdminOrderItem) {
 
   const xrefStart = currentOffset;
   pushAscii("xref\n0 6\n0000000000 65535 f \n");
-  for (let i = 1; i <= 5; i++) {
+  for (let i = 1; i <= 5; i += 1) {
     pushAscii(`${String(offsets[i]).padStart(10, "0")} 00000 n \n`);
   }
   pushAscii(

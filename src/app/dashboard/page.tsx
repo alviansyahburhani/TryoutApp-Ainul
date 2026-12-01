@@ -1,11 +1,13 @@
 import { requireAuthUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/prisma";
+import { loadAdminDashboardFullData } from "@/lib/admin-dashboard-data";
 import { getModuleAuthorMap } from "@/app/actions/module-actions";
 import { getTryoutExtraMetaMap } from "@/app/actions/tryout-actions";
 import {
   DashboardHeroBanner,
   type BannerSlideItem,
 } from "@/components/dashboard/hero-banner";
+import { AdminDashboardOverview } from "@/components/dashboard/admin/admin-dashboard-overview";
 import {
   ModuleCardsSection,
   type ModuleCardItem,
@@ -43,13 +45,18 @@ const PREVIEW_BANNERS: BannerSlideItem[] = [
 
 export default async function DashboardOverviewPage() {
   const user = await requireAuthUser();
-  const isAdmin = user.role === "ADMIN";
 
+  // ==================== 1. DASHBOARD KHUSUS ADMIN (PUSAT KENDALI PLATFORM) ====================
+  if (user.role === "ADMIN") {
+    const adminData = await loadAdminDashboardFullData(PREVIEW_BANNERS);
+    return <AdminDashboardOverview data={adminData} />;
+  }
+
+  // ==================== 2. DASHBOARD PESERTA ( TETAP UTUH SEPERTI SEBELUMNYA ) ====================
   const [
     modules,
     tryouts,
     userAttempts,
-    pendingOrderCount,
     dbBanners,
     totalModuleCount,
     totalTryoutCount,
@@ -58,7 +65,7 @@ export default async function DashboardOverviewPage() {
     tryoutExtraMetaMap,
   ] = await Promise.all([
     prisma.module.findMany({
-      where: isAdmin ? {} : { isPublished: true },
+      where: { isPublished: true },
       orderBy: { sortOrder: "asc" },
       take: 3,
       include: {
@@ -66,7 +73,7 @@ export default async function DashboardOverviewPage() {
       },
     }),
     prisma.tryout.findMany({
-      where: isAdmin ? {} : { isPublished: true },
+      where: { isPublished: true },
       orderBy: { sortOrder: "asc" },
       take: 2,
       include: {
@@ -84,9 +91,6 @@ export default async function DashboardOverviewPage() {
         startedAt: true,
       },
     }),
-    isAdmin
-      ? prisma.order.count({ where: { status: "WAITING_VERIFICATION" } })
-      : Promise.resolve(0),
     (prisma as unknown as {
       dashboardBanner?: {
         findMany: (args: unknown) => Promise<BannerSlideItem[]>;
@@ -99,10 +103,10 @@ export default async function DashboardOverviewPage() {
       .catch(() => [] as BannerSlideItem[]) ??
       Promise.resolve([] as BannerSlideItem[]),
     prisma.module.count({
-      where: isAdmin ? {} : { isPublished: true },
+      where: { isPublished: true },
     }),
     prisma.tryout.count({
-      where: isAdmin ? {} : { isPublished: true },
+      where: { isPublished: true },
     }),
     prisma.auditLog.findMany({
       where: {
@@ -145,24 +149,21 @@ export default async function DashboardOverviewPage() {
     themeIdx: idx % 3,
   }));
 
-  const displayTryouts: TryoutCardItem[] = tryouts.map((t, idx) => {
-    const extra = tryoutExtraMetaMap.get(t.id);
-    return {
-      id: t.id,
-      slug: t.slug,
-      title: t.title,
-      category: t.category ?? "SKD CAT",
-      authorName: extra?.authorName ?? "Tim Mentor Alumni",
-      description:
-        t.description ??
-        "Simulasi CAT dengan sistem timer waktu nyata, bobot penilaian resmi, dan pembahasan lengkap.",
-      coverUrl: extra?.coverUrl ?? null,
-      questionCount: t._count.questions,
-      durationMinutes: t.durationMinutes,
-      freeQuestionLimit: t.freeQuestionLimit ?? 5,
-      themeIdx: idx % 3,
-    };
-  });
+  const displayTryouts: TryoutCardItem[] = tryouts.map((t, idx) => ({
+    id: t.id,
+    slug: t.slug,
+    title: t.title,
+    category: t.category ?? "SKD CAT",
+    authorName: extraAuthor(tryoutExtraMetaMap.get(t.id)?.authorName),
+    description:
+      t.description ??
+      "Simulasi CAT dengan sistem timer waktu nyata, bobot penilaian resmi, dan pembahasan lengkap.",
+    coverUrl: tryoutExtraMetaMap.get(t.id)?.coverUrl ?? null,
+    questionCount: t._count.questions,
+    durationMinutes: t.durationMinutes,
+    freeQuestionLimit: t.freeQuestionLimit ?? 5,
+    themeIdx: idx % 3,
+  }));
 
   const statsProps = {
     completedTryouts: completedAttempts.length,
@@ -170,11 +171,7 @@ export default async function DashboardOverviewPage() {
     studiedModules: Math.min(studiedModulesCount, totalModuleCount),
     totalModules: totalModuleCount,
     bestScore,
-    accessStatusLabel: user.isPremium
-      ? user.activeSubscription
-        ? "Pro"
-        : "Admin"
-      : "Free",
+    accessStatusLabel: user.isPremium ? "Pro" : "Free",
     isPremium: user.isPremium,
   };
 
@@ -195,12 +192,10 @@ export default async function DashboardOverviewPage() {
     : null;
 
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-      {/* Kolom Kiri (8/12 di zoom 100% laptop): Hero Banner + (CircularStats saat layar diperkecil) + Modul + Tryout */}
-      <div className="space-y-6 lg:col-span-8">
-        <DashboardHeroBanner slides={bannerSlides} isAdmin={isAdmin} />
+    <div className="min-w-0 grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <div className="min-w-0 space-y-6 lg:col-span-8">
+        <DashboardHeroBanner slides={bannerSlides} isAdmin={false} />
 
-        {/* Saat layar diperkecil (< lg), 4 kartu statistik ini muncul tepat di bawah Hero Banner */}
         <div className="lg:hidden">
           <CircularStatsGrid {...statsProps} />
         </div>
@@ -213,13 +208,11 @@ export default async function DashboardOverviewPage() {
         <TryoutCardsSection
           tryouts={displayTryouts}
           isPremium={user.isPremium}
-          isAdmin={isAdmin}
+          isAdmin={false}
         />
       </div>
 
-      {/* Kolom Kanan (4/12 di zoom 100% laptop): 4 Ring Stats + Grafik Your Statistics + Card Upgrade to Pro */}
-      <div className="space-y-5 lg:col-span-4">
-        {/* Saat ukuran normal 100% (lg ke atas), 4 kartu statistik berada di kanan atas sesuai referensi */}
+      <div className="min-w-0 space-y-5 lg:col-span-4">
         <div className="hidden lg:block">
           <CircularStatsGrid {...statsProps} />
         </div>
@@ -227,12 +220,16 @@ export default async function DashboardOverviewPage() {
         <StatisticsChartCard />
 
         <UpgradeProCard
-          isAdmin={isAdmin}
+          isAdmin={false}
           isPremium={user.isPremium}
-          pendingOrderCount={pendingOrderCount}
+          pendingOrderCount={0}
           activeSubscription={activeSubscriptionInfo}
         />
       </div>
     </div>
   );
+}
+
+function extraAuthor(name?: string): string {
+  return name ?? "Tim Mentor Alumni";
 }

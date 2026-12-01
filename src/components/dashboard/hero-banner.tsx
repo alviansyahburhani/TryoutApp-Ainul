@@ -2,9 +2,10 @@
 
 import { useActionState, useEffect, useState, type ChangeEvent } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
-  createBannerAction,
   deleteBannerAction,
+  saveBannerAction,
   type BannerActionState,
 } from "@/app/actions/banner-actions";
 
@@ -26,20 +27,33 @@ export function DashboardHeroBanner({
   slides: BannerSlideItem[];
   isAdmin: boolean;
 }) {
+  const router = useRouter();
   const [activeIndex, setActiveIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const [manageOpen, setManageOpen] = useState(false);
+
+  // State form Tambah / Edit Slide
+  const [editingSlideId, setEditingSlideId] = useState<string>("");
+  const [headingInput, setHeadingInput] = useState("");
+  const [descInput, setDescInput] = useState("");
+  const [btnTextInput, setBtnTextInput] = useState("Continue Learning");
+  const [btnLinkInput, setBtnLinkInput] = useState("/dashboard/modules");
   const [imagePreview, setImagePreview] = useState("");
+  const [uploadingImg, setUploadingImg] = useState(false);
+  const [uploadError, setUploadError] = useState("");
+
   const [state, formAction, isPending] = useActionState(
-    createBannerAction,
+    saveBannerAction,
     initialActionState,
   );
 
   const safeSlides = slides.length > 0 ? slides : [];
   const currentIndex = activeIndex >= safeSlides.length ? 0 : activeIndex;
   const current = safeSlides[currentIndex];
+  const isUsingDefaultPreview = safeSlides.every((s) =>
+    s.id.startsWith("default-"),
+  );
 
-  // Otomatis berganti slide setiap 5 detik jika ada 2 atau lebih banner yang di-up Admin
   useEffect(() => {
     if (safeSlides.length <= 1 || isPaused || manageOpen) return;
 
@@ -50,18 +64,60 @@ export function DashboardHeroBanner({
     return () => window.clearInterval(timer);
   }, [safeSlides.length, isPaused, manageOpen]);
 
-  // Konversi gambar yang dipilih Admin menjadi Data URL terkompresi agar langsung tersimpan tanpa setup bucket eksternal
-  function handleFileUpload(e: ChangeEvent<HTMLInputElement>) {
+  useEffect(() => {
+    if (state.success) {
+      resetBannerForm();
+      router.refresh();
+    }
+  }, [state.success, router]);
+
+  function resetBannerForm() {
+    setEditingSlideId("");
+    setHeadingInput("");
+    setDescInput("");
+    setBtnTextInput("Continue Learning");
+    setBtnLinkInput("/dashboard/modules");
+    setImagePreview("");
+    setUploadError("");
+  }
+
+  function startEditSlide(s: BannerSlideItem) {
+    setEditingSlideId(s.id.startsWith("default-") ? "" : s.id);
+    setHeadingInput(s.heading);
+    setDescInput(s.description);
+    setBtnTextInput(s.buttonText || "Continue Learning");
+    setBtnLinkInput(s.buttonLink || "/dashboard/modules");
+    setImagePreview(s.imageUrl);
+    setUploadError("");
+  }
+
+  async function handleFileUpload(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        setImagePreview(reader.result);
+    setUploadError("");
+    setUploadingImg(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("folder", "banners");
+
+      const res = await fetch("/api/upload", {
+        method: "POST",
+        body: fd,
+      });
+      const data = await res.json();
+      if (res.ok && data?.url) {
+        setImagePreview(String(data.url));
+      } else {
+        setUploadError(data?.error || "Gagal mengunggah gambar banner.");
       }
-    };
-    reader.readAsDataURL(file);
+    } catch {
+      setUploadError("Terjadi kesalahan jaringan saat mengunggah gambar.");
+    } finally {
+      setUploadingImg(false);
+    }
   }
 
   if (!current) return null;
@@ -71,15 +127,14 @@ export function DashboardHeroBanner({
       aria-label="Informasi dan pengumuman utama"
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
-      className="relative min-h-[220px] overflow-hidden rounded-3xl bg-[#072c4d] text-white shadow-lg sm:min-h-[245px]"
+      className="relative min-h-[225px] overflow-hidden rounded-3xl bg-[#072c4d] text-white shadow-lg sm:min-h-[250px]"
     >
-      {/* Cahaya halus di kiri atas agar tetap berdimensi tanpa membuat garis */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute -top-24 -left-24 h-80 w-80 rounded-full bg-[#0c4f82]/60 blur-3xl"
       />
 
-      {/* ================= GAMBAR KANAN (Menyatu 100% Mulus dengan CSS Alpha Mask) ================= */}
+      {/* Gambar Kanan Menyatu Mulus dengan Alpha Mask */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-y-0 right-0 w-full sm:w-[68%]"
@@ -98,36 +153,76 @@ export function DashboardHeroBanner({
         />
       </div>
 
-      {/* ================= KONTEN TEKS KIRI (Heading + Teks Normal + Tombol Kapsul Putih) ================= */}
+      {/* Konten Utama Hero Banner */}
       <div className="relative z-10 flex h-full flex-col justify-between p-6 sm:p-8">
-        {/* Tombol Kelola Banner (Hanya muncul untuk ADMIN) */}
+        {/* Bar Kontrol Kelola Banner yang Jelas & Kontras Khusus Admin */}
         {isAdmin && (
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <span className="rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold text-sky-100 backdrop-blur-xs">
-              Slide {currentIndex + 1} dari {safeSlides.length}
-            </span>
-            <button
-              type="button"
-              onClick={() => setManageOpen(true)}
-              className="cursor-pointer rounded-full bg-white/15 px-3.5 py-1.5 text-xs font-bold text-white backdrop-blur-xs transition hover:bg-white hover:text-[#072c4d]"
-            >
-              + Kelola Banner ({safeSlides.length})
-            </button>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5">
+            <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-[#04182b]/80 px-3.5 py-1.5 text-[11px] font-bold text-sky-100 shadow-sm backdrop-blur-md">
+              <span
+                aria-hidden="true"
+                className={`h-2 w-2 rounded-full ${
+                  isUsingDefaultPreview ? "bg-amber-400" : "bg-emerald-400"
+                }`}
+              />
+              <span>
+                {isUsingDefaultPreview
+                  ? `Banner Contoh (${currentIndex + 1}/${safeSlides.length})`
+                  : `Banner Aktif Peserta (${currentIndex + 1}/${safeSlides.length})`}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {!current.id.startsWith("default-") && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    startEditSlide(current);
+                    setManageOpen(true);
+                  }}
+                  className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-white/30 bg-[#04182b]/75 px-3.5 text-xs font-extrabold text-white shadow-sm backdrop-blur-md transition hover:bg-white hover:text-[#072c4d]"
+                >
+                  Edit Slide Ini
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  resetBannerForm();
+                  setManageOpen(true);
+                }}
+                className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-full bg-[#f04e18] px-4 text-xs font-extrabold text-white shadow-[0_6px_18px_rgba(240,78,24,0.45)] ring-2 ring-white/25 transition hover:bg-[#d94110]"
+              >
+                <svg
+                  className="h-3.5 w-3.5 shrink-0"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.3"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <rect x="3" y="3" width="18" height="18" rx="2" />
+                  <circle cx="8.5" cy="8.5" r="1.5" />
+                  <polyline points="21 15 16 10 5 21" />
+                </svg>
+                <span>Kelola Banner ({safeSlides.length})</span>
+              </button>
+            </div>
           </div>
         )}
 
         <div className="max-w-md space-y-2">
-          {/* Heading (Dapat diatur Admin) */}
           <h1 className="text-2xl leading-tight font-extrabold tracking-tight text-white drop-shadow-xs sm:text-3xl">
             {current.heading}
           </h1>
 
-          {/* Teks Normal (Dapat diatur Admin) */}
           <p className="text-xs leading-relaxed font-medium text-sky-100/95 sm:text-sm">
             {current.description}
           </p>
 
-          {/* Tombol Kapsul Putih (Persis "Continue Learning" di Gambar Referensi) */}
           <div className="pt-3">
             <Link
               href={current.buttonLink || "/dashboard/modules"}
@@ -138,7 +233,6 @@ export function DashboardHeroBanner({
           </div>
         </div>
 
-        {/* Indikator Slide (Muncul otomatis jika ada 2 atau lebih banner) */}
         {safeSlides.length > 1 && (
           <div
             role="tablist"
@@ -167,83 +261,134 @@ export function DashboardHeroBanner({
         )}
       </div>
 
-      {/* ================= MODAL ADMIN: TAMBAH & HAPUS SLIDE BANNER ================= */}
+      {/* Modal Admin: Kelola Slide Banner (Tambah, Edit, & Hapus) */}
       {isAdmin && manageOpen && (
         <div
           role="dialog"
           aria-modal="true"
           aria-label="Kelola Banner Dashboard"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-[75] flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-xs"
         >
-          <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-3xl bg-white p-6 text-slate-900 shadow-2xl sm:p-7">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-4">
+          <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-3xl bg-white p-6 text-slate-900 shadow-2xl sm:p-7">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-200 pb-4">
               <div>
                 <h2 className="text-lg font-extrabold text-slate-900">
-                  Kelola Slide Banner Dashboard
+                  Kelola Slide Banner Peserta
                 </h2>
-                <p className="text-xs text-slate-600">
-                  Jika ada 2 atau lebih banner, gambar &amp; teks akan otomatis berganti setiap 5 detik.
+                <p className="mt-0.5 text-xs text-slate-600">
+                  Banner ini tampil paling atas di Dashboard seluruh peserta. Jika ada 2 slide atau lebih, otomatis berganti tiap 5 detik.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setManageOpen(false)}
-                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-slate-100 text-sm font-bold text-slate-700 hover:bg-slate-200"
+                className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-slate-100 text-sm font-bold text-slate-700 hover:bg-slate-200"
               >
                 ✕
               </button>
             </div>
 
             {/* Daftar Slide Aktif Saat Ini */}
-            <div className="mt-4 space-y-2.5">
-              <p className="text-xs font-bold text-slate-700">
-                Daftar Slide Saat Ini ({safeSlides.length})
-              </p>
-              {safeSlides.map((s, idx) => (
-                <div
-                  key={s.id}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-2.5"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <img
-                      src={s.imageUrl}
-                      alt=""
-                      className="h-11 w-16 shrink-0 rounded-lg object-cover"
-                    />
-                    <div className="min-w-0">
-                      <p className="truncate text-xs font-bold text-slate-900">
-                        {idx + 1}. {s.heading}
-                      </p>
-                      <p className="truncate text-[11px] text-slate-600">
-                        {s.description}
-                      </p>
+            <div className="mt-4 space-y-2">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-extrabold text-slate-700">
+                  Daftar Slide Saat Ini ({safeSlides.length})
+                </p>
+                {isUsingDefaultPreview && (
+                  <span className="rounded-md bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                    Masih menampilkan slide contoh bawaan
+                  </span>
+                )}
+              </div>
+
+              {safeSlides.map((s, idx) => {
+                const isDefault = s.id.startsWith("default-");
+                const isBeingEdited = editingSlideId === s.id;
+
+                return (
+                  <div
+                    key={s.id}
+                    className={`flex items-center justify-between gap-3 rounded-2xl border p-2.5 ${
+                      isBeingEdited
+                        ? "border-[#072c4d] bg-sky-50/60"
+                        : "border-slate-200 bg-slate-50"
+                    }`}
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <img
+                        src={s.imageUrl}
+                        alt=""
+                        className="h-12 w-18 shrink-0 rounded-xl border border-slate-200 object-cover"
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-extrabold text-slate-900">
+                          {idx + 1}. {s.heading}
+                        </p>
+                        <p className="truncate text-[11px] text-slate-500">
+                          Tombol: {s.buttonText} ({s.buttonLink})
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => startEditSlide(s)}
+                        className="cursor-pointer rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-extrabold text-[#072c4d] hover:bg-sky-50"
+                      >
+                        {isDefault ? "Jadikan Template" : "Edit"}
+                      </button>
+
+                      {!isDefault && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await deleteBannerAction(s.id);
+                            if (editingSlideId === s.id) resetBannerForm();
+                            router.refresh();
+                          }}
+                          className="cursor-pointer rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-[11px] font-extrabold text-red-700 hover:bg-red-100"
+                        >
+                          Hapus
+                        </button>
+                      )}
                     </div>
                   </div>
-                  {!s.id.startsWith("default-") && (
-                    <button
-                      type="button"
-                      onClick={() => deleteBannerAction(s.id)}
-                      className="shrink-0 cursor-pointer rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-bold text-red-700 hover:bg-red-100"
-                    >
-                      Hapus
-                    </button>
-                  )}
-                </div>
-              ))}
+                );
+              })}
             </div>
 
-            {/* Form Tambah Slide Baru */}
-            <form action={formAction} noValidate className="mt-6 space-y-3.5 border-t border-slate-200 pt-5">
-              <p className="text-xs font-extrabold text-[#072c4d] uppercase">
-                + Tambah Slide Banner Baru
-              </p>
+            {/* Form Tambah / Edit Slide */}
+            <form
+              action={formAction}
+              noValidate
+              className="mt-6 space-y-3.5 border-t border-slate-200 pt-5"
+            >
+              <input type="hidden" name="id" value={editingSlideId} />
 
-              {state.error && (
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-extrabold text-[#072c4d] uppercase">
+                  {editingSlideId
+                    ? "Edit Slide Banner Terpilih"
+                    : "+ Tambah Slide Banner Baru"}
+                </p>
+                {editingSlideId && (
+                  <button
+                    type="button"
+                    onClick={resetBannerForm}
+                    className="cursor-pointer text-xs font-bold text-[#f04e18] underline"
+                  >
+                    Batal Edit (Buat Baru)
+                  </button>
+                )}
+              </div>
+
+              {(state.error || uploadError) && (
                 <div
                   role="alert"
                   className="rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-xs font-semibold text-red-800"
                 >
-                  {state.error}
+                  {uploadError || state.error}
                 </div>
               )}
 
@@ -256,21 +401,22 @@ export function DashboardHeroBanner({
                 </div>
               )}
 
-              {/* Heading */}
               <div>
                 <label
                   htmlFor="banner-heading"
                   className="mb-1 block text-xs font-bold text-slate-800"
                 >
-                  Teks Heading (Judul Besar) <span className="text-red-600">*</span>
+                  Judul Utama Banner <span className="text-red-600">*</span>
                 </label>
                 <input
                   id="banner-heading"
                   type="text"
                   name="heading"
                   required
+                  value={headingInput}
+                  onChange={(e) => setHeadingInput(e.target.value)}
                   placeholder="Contoh: Batch Baru Bimbingan SKD Kedinasan Dibuka!"
-                  className="h-11 w-full rounded-xl border border-slate-200 bg-slate-100 px-3.5 text-xs text-slate-900 focus:border-[#072c4d] focus:bg-white focus:outline-none"
+                  className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-xs text-slate-900 focus:border-[#072c4d] focus:bg-white focus:outline-none"
                 />
                 {state.fieldErrors?.heading && (
                   <p className="mt-1 text-xs font-semibold text-red-700">
@@ -279,22 +425,22 @@ export function DashboardHeroBanner({
                 )}
               </div>
 
-              {/* Teks Normal */}
               <div>
                 <label
                   htmlFor="banner-description"
                   className="mb-1 block text-xs font-bold text-slate-800"
                 >
-                  Teks Normal (Keterangan di Bawah Heading){" "}
-                  <span className="text-red-600">*</span>
+                  Deskripsi Singkat <span className="text-red-600">*</span>
                 </label>
                 <textarea
                   id="banner-description"
                   name="description"
                   rows={2}
                   required
-                  placeholder="Contoh: Ikuti simulasi CAT terstruktur dan sesi mentoring eksklusif bersama alumni kedinasan."
-                  className="w-full rounded-xl border border-slate-200 bg-slate-100 p-3 text-xs text-slate-900 focus:border-[#072c4d] focus:bg-white focus:outline-none"
+                  value={descInput}
+                  onChange={(e) => setDescInput(e.target.value)}
+                  placeholder="Contoh: Ikuti simulasi CAT terstruktur dan sesi konsultasi bersama mentor alumni."
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-900 focus:border-[#072c4d] focus:bg-white focus:outline-none"
                 />
                 {state.fieldErrors?.description && (
                   <p className="mt-1 text-xs font-semibold text-red-700">
@@ -303,21 +449,21 @@ export function DashboardHeroBanner({
                 )}
               </div>
 
-              {/* Teks Tombol & Link */}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label
                     htmlFor="banner-btn-text"
                     className="mb-1 block text-xs font-bold text-slate-800"
                   >
-                    Teks Tombol
+                    Teks Tombol Aksi
                   </label>
                   <input
                     id="banner-btn-text"
                     type="text"
                     name="buttonText"
-                    defaultValue="Continue Learning"
-                    className="h-11 w-full rounded-xl border border-slate-200 bg-slate-100 px-3.5 text-xs text-slate-900 focus:border-[#072c4d] focus:bg-white focus:outline-none"
+                    value={btnTextInput}
+                    onChange={(e) => setBtnTextInput(e.target.value)}
+                    className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-xs text-slate-900 focus:border-[#072c4d] focus:bg-white focus:outline-none"
                   />
                 </div>
                 <div>
@@ -325,31 +471,32 @@ export function DashboardHeroBanner({
                     htmlFor="banner-btn-link"
                     className="mb-1 block text-xs font-bold text-slate-800"
                   >
-                    Tujuan Link Tombol
+                    Tujuan Link Saat Diklik
                   </label>
                   <input
                     id="banner-btn-link"
                     type="text"
                     name="buttonLink"
-                    defaultValue="/dashboard/modules"
-                    className="h-11 w-full rounded-xl border border-slate-200 bg-slate-100 px-3.5 text-xs text-slate-900 focus:border-[#072c4d] focus:bg-white focus:outline-none"
+                    value={btnLinkInput}
+                    onChange={(e) => setBtnLinkInput(e.target.value)}
+                    className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-xs text-slate-900 focus:border-[#072c4d] focus:bg-white focus:outline-none"
                   />
                 </div>
               </div>
 
-              {/* Upload Gambar / URL Gambar */}
               <div>
                 <label
                   htmlFor="banner-image-file"
                   className="mb-1 block text-xs font-bold text-slate-800"
                 >
-                  Upload Gambar Sisi Kanan Banner{" "}
+                  Gambar Sisi Kanan Banner{" "}
                   <span className="text-red-600">*</span>
                 </label>
                 <input
                   id="banner-image-file"
                   type="file"
                   accept="image/*"
+                  disabled={uploadingImg}
                   onChange={handleFileUpload}
                   className="block w-full cursor-pointer rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-[#072c4d] file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-white"
                 />
@@ -358,9 +505,20 @@ export function DashboardHeroBanner({
                   name="imageUrl"
                   value={imagePreview}
                   onChange={(e) => setImagePreview(e.target.value)}
-                  placeholder="Atau tempel URL gambar (https://...)"
-                  className="mt-2 h-10 w-full rounded-xl border border-slate-200 bg-slate-100 px-3.5 text-xs text-slate-900 focus:border-[#072c4d] focus:bg-white focus:outline-none"
+                  placeholder={
+                    uploadingImg
+                      ? "Mengunggah gambar..."
+                      : "Atau tempel URL gambar (https://...)"
+                  }
+                  className="mt-2 h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-xs text-slate-900 focus:border-[#072c4d] focus:bg-white focus:outline-none"
                 />
+                {imagePreview && (
+                  <img
+                    src={imagePreview}
+                    alt="Pratinjau gambar banner"
+                    className="mt-2 h-24 w-full rounded-xl border border-slate-200 object-cover"
+                  />
+                )}
                 {state.fieldErrors?.imageUrl && (
                   <p className="mt-1 text-xs font-semibold text-red-700">
                     {state.fieldErrors.imageUrl}
@@ -378,10 +536,14 @@ export function DashboardHeroBanner({
                 </button>
                 <button
                   type="submit"
-                  disabled={isPending}
-                  className="h-10 cursor-pointer rounded-xl bg-[#072c4d] px-5 text-xs font-bold text-white shadow-sm hover:bg-[#04182b] disabled:opacity-60"
+                  disabled={isPending || uploadingImg}
+                  className="h-10 cursor-pointer rounded-xl bg-[#072c4d] px-5 text-xs font-extrabold text-white shadow-sm hover:bg-[#04182b] disabled:opacity-60"
                 >
-                  {isPending ? "Menyimpan..." : "Simpan Slide Banner"}
+                  {isPending
+                    ? "Menyimpan..."
+                    : editingSlideId
+                      ? "Simpan Perubahan Slide"
+                      : "Tambahkan Slide Banner"}
                 </button>
               </div>
             </form>
