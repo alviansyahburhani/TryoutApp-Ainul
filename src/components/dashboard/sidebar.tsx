@@ -291,31 +291,44 @@ export function DashboardSidebar({
       >
         {/* ================= 1. HEADER BRAND LOGO + TOGGLE HIDE ================= */}
         <div
-          className={`flex shrink-0 items-center border-b border-white/10 px-3.5 ${
+          className={`flex shrink-0 items-center border-b border-white/10 px-3 ${
             isCollapsed
-              ? "h-16 justify-between lg:h-24 lg:flex-col lg:justify-center lg:gap-2 lg:px-0"
-              : "h-16 justify-between"
+              ? "h-[84px] justify-between gap-2 lg:h-28 lg:flex-col lg:justify-center lg:gap-2.5 lg:px-0"
+              : "h-[84px] justify-between gap-2"
           }`}
         >
           <Link
             href="/dashboard"
             onClick={onCloseMobile}
-            title="Tryout App"
-            className="flex min-w-0 items-center gap-2.5"
+            title="ABDI Institute"
+            aria-label="ABDI Institute — Ke Halaman Utama Dashboard"
+            className={`flex min-w-0 items-center ${
+              isCollapsed ? "flex-1 lg:flex-none" : "flex-1"
+            }`}
           >
+            {/* Logo penuh (ikon + tulisan ABDI Institute) diperbesar penuh mengisi lebar ruang header */}
             <span
-              aria-hidden="true"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-xs font-black tracking-tight text-[#072c4d] shadow-xs"
-            >
-              TA
-            </span>
-            <span
-              className={`truncate text-sm font-extrabold tracking-wide text-white uppercase ${
+              className={`flex w-full items-center justify-center overflow-hidden rounded-2xl bg-white px-2 py-1 shadow-sm transition hover:brightness-98 ${
                 isCollapsed ? "lg:hidden" : ""
               }`}
             >
-              Tryout App
+              <img
+                src="/logo-sidebar.png"
+                alt="ABDI Institute"
+                className="h-[58px] w-full scale-[1.12] object-contain select-none"
+              />
             </span>
+
+            {/* Ikon logo bulat saat sidebar dilipat sempit di layar desktop */}
+            {isCollapsed && (
+              <span className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white p-0.5 shadow-sm lg:flex">
+                <img
+                  src="/logo.png"
+                  alt="ABDI Institute"
+                  className="h-full w-full rounded-full object-contain select-none"
+                />
+              </span>
+            )}
           </Link>
 
           {/* Tombol Lipat / Perluas Sidebar (Desktop lg) */}

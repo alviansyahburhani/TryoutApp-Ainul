@@ -37,11 +37,28 @@ const bannerSchema = z.object({
   buttonLink: z
     .string()
     .trim()
-    .min(1, "Link tujuan tombol wajib diisi"),
+    .min(1, "Link tujuan tombol wajib diisi")
+    .refine(
+      (val) =>
+        (val.startsWith("/") &&
+          !val.startsWith("//") &&
+          !val.startsWith("/\\")) ||
+        val.startsWith("https://"),
+      "Link tombol harus berupa path internal (mis. /dashboard/modules) atau URL https://",
+    ),
   imageUrl: z
     .string()
     .trim()
-    .min(5, "Silakan pilih gambar dari perangkat atau masukkan URL gambar"),
+    .min(5, "Silakan pilih gambar dari perangkat atau masukkan URL gambar")
+    .refine(
+      (val) =>
+        (val.startsWith("/uploads/") && !val.includes("..")) ||
+        val.startsWith("https://") ||
+        /^data:image\/(jpeg|jpg|png|webp|gif);base64,[a-zA-Z0-9+/=]+$/.test(
+          val,
+        ),
+      "URL gambar harus berasal dari upload aplikasi atau URL https:// yang aman",
+    ),
 });
 
 export async function saveBannerAction(

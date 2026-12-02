@@ -1,4 +1,5 @@
 import type { DefaultSession } from "next-auth";
+import "next-auth/jwt";
 
 type AppRole = "ADMIN" | "PARTICIPANT";
 

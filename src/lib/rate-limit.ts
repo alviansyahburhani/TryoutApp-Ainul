@@ -67,6 +67,9 @@ export async function rateLimit(
     const success = count <= limit;
 
     if (!success) {
+      if (blockedCache.size > 5000) {
+        blockedCache.clear();
+      }
       blockedCache.set(key, resetMs);
     }
 
@@ -95,9 +98,23 @@ export async function rateLimit(
 }
 
 export function getClientIp(headers: Headers): string {
-  return (
-    headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    headers.get("x-real-ip") ||
-    "127.0.0.1"
-  );
+  // Prioritaskan header yang disetel langsung oleh CDN/Reverse Proxy tepercaya (Cloudflare / Nginx / Vercel)
+  // sebelum membaca x-forwarded-for dari hop paling kanan agar tidak mudah di-spoof client.
+  const cfIp = headers.get("cf-connecting-ip")?.trim();
+  if (cfIp) return cfIp.slice(0, 64);
+
+  const realIp = headers.get("x-real-ip")?.trim();
+  if (realIp) return realIp.slice(0, 64);
+
+  const xff = headers.get("x-forwarded-for");
+  if (xff) {
+    const hops = xff
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const trustedHop = hops[hops.length - 1];
+    if (trustedHop) return trustedHop.slice(0, 64);
+  }
+
+  return "127.0.0.1";
 }

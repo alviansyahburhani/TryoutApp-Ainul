@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { requireAuthUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/prisma";
+import { rateLimit } from "@/lib/rate-limit";
+import { isTrustedStorageUrl } from "@/lib/storage";
 import {
   mapDbOrderToAdminOrderItem,
   markConversationMessagesRead,
@@ -26,8 +28,24 @@ export async function sendChatMessageAction(input: {
 }): Promise<SendChatMessageResult> {
   try {
     const sender = await requireAuthUser();
+
+    const rl = await rateLimit(`chat-send:${sender.id}`, 20, 60);
+    if (!rl.success) {
+      return {
+        ok: false,
+        error: "Pengiriman pesan terlalu cepat. Silakan tunggu sebentar.",
+      };
+    }
+
     const cleanBody = (input.body ?? "").trim().slice(0, 4000);
     const cleanAttachment = (input.attachmentUrl ?? "").trim() || null;
+
+    if (cleanAttachment && !isTrustedStorageUrl(cleanAttachment)) {
+      return {
+        ok: false,
+        error: "URL lampiran gambar tidak valid.",
+      };
+    }
 
     if (!cleanBody && !cleanAttachment) {
       return {

@@ -21,9 +21,9 @@ export default {
   },
   callbacks: {
     session({ session, token }) {
-      if (session.user && token.id) {
+      if (session.user && typeof token.id === "string") {
         session.user.id = token.id;
-        session.user.role = token.role ?? "PARTICIPANT";
+        session.user.role = token.role === "ADMIN" ? "ADMIN" : "PARTICIPANT";
       }
       return session;
     },

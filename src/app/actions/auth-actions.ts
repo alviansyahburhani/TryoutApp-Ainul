@@ -61,6 +61,18 @@ const loginSchema = z.object({
   callbackUrl: z.string().optional(),
 });
 
+function sanitizeCallbackPath(raw: unknown): string {
+  if (
+    typeof raw === "string" &&
+    raw.startsWith("/") &&
+    !raw.startsWith("//") &&
+    !raw.startsWith("/\\")
+  ) {
+    return raw;
+  }
+  return "/dashboard";
+}
+
 function extractFieldErrors(issues: z.ZodIssue[]): FieldErrors {
   const fieldErrors: FieldErrors = {};
   for (const issue of issues) {
@@ -110,7 +122,18 @@ export async function loginWithCredentialsAction(
   }
 
   const { email, password, callbackUrl } = parsed.data;
-  const redirectTo = callbackUrl?.startsWith("/") ? callbackUrl : "/dashboard";
+  const redirectTo = sanitizeCallbackPath(callbackUrl);
+
+  // Rate limit tambahan per email untuk mencegah brute-force terdistribusi via rotasi IP
+  const rlEmail = await rateLimit(`login-cred-email:${email}`, 10, 60);
+  if (!rlEmail.success) {
+    return {
+      values,
+      fieldErrors: {
+        password: "Terlalu banyak percobaan login pada akun ini. Silakan tunggu 1 menit.",
+      },
+    };
+  }
 
   const existingUser = await prisma.user.findUnique({
     where: { email },
@@ -184,10 +207,7 @@ export async function loginWithGoogleAction(formData: FormData) {
     redirect("/login?error=RateLimited");
   }
   const rawCallback = formData.get("callbackUrl");
-  const redirectTo =
-    typeof rawCallback === "string" && rawCallback.startsWith("/")
-      ? rawCallback
-      : "/dashboard";
+  const redirectTo = sanitizeCallbackPath(rawCallback);
   await signIn("google", { redirectTo });
 }
 
@@ -231,10 +251,11 @@ export async function registerUserAction(
 
   const existing = await prisma.user.findUnique({
     where: { email },
-    select: { id: true, passwordHash: true },
+    select: { id: true },
   });
 
-  if (existing?.passwordHash) {
+  // Cegah pengambilalihan akun Google / akun yang sudah terdaftar (wajib login dulu jika ingin tambah password di Profil)
+  if (existing) {
     return {
       values,
       fieldErrors: {
@@ -244,28 +265,18 @@ export async function registerUserAction(
   }
 
   const passwordHash = hashPassword(password);
-  const isInitialAdmin = ADMIN_EMAILS.includes(email);
+  const isLocalDevAdmin =
+    process.env.NODE_ENV !== "production" && ADMIN_EMAILS.includes(email);
 
-  if (existing && !existing.passwordHash) {
-    await prisma.user.update({
-      where: { id: existing.id },
-      data: {
-        name,
-        passwordHash,
-        emailVerified: new Date(),
-      },
-    });
-  } else {
-    await prisma.user.create({
-      data: {
-        name,
-        email,
-        passwordHash,
-        emailVerified: new Date(),
-        role: isInitialAdmin ? "ADMIN" : "PARTICIPANT",
-      },
-    });
-  }
+  await prisma.user.create({
+    data: {
+      name,
+      email,
+      passwordHash,
+      emailVerified: null,
+      role: isLocalDevAdmin ? "ADMIN" : "PARTICIPANT",
+    },
+  });
 
   await signIn("credentials", {
     email,
@@ -358,6 +369,14 @@ export async function resetPasswordAction(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  const ip = getClientIp(await headers());
+  const rl = await rateLimit(`reset-pw:${ip}`, 5, 300);
+  if (!rl.success) {
+    return {
+      error: "Terlalu banyak percobaan reset password. Silakan tunggu 5 menit.",
+    };
+  }
+
   const email = String(formData.get("email") ?? "")
     .trim()
     .toLowerCase();

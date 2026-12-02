@@ -226,7 +226,11 @@ export function downloadUsersCsv(
   ];
 
   const escapeCsv = (val: string | number | null | undefined) => {
-    const s = String(val ?? "").replace(/"/g, '""');
+    let s = String(val ?? "").replace(/"/g, '""');
+    // Mitigasi CSV Formula Injection saat dibuka di Excel / WPS / LibreOffice
+    if (/^[=+\-@\t\r]/.test(s)) {
+      s = `'${s}`;
+    }
     return `"${s}"`;
   };
 

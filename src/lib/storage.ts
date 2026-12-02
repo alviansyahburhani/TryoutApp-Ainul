@@ -1,8 +1,16 @@
+import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 const DEFAULT_SUPABASE_URL = "https://ogmnxetftuzfbzfhbbhf.supabase.co";
 const BUCKET_NAME = "tryout-files";
+
+export class StorageValidationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "StorageValidationError";
+  }
+}
 
 export interface UploadResult {
   url: string;
@@ -10,12 +18,111 @@ export interface UploadResult {
   fileName: string;
 }
 
-function sanitizeFileName(name: string): string {
-  return name
+type DetectedSignature = {
+  mime: string;
+  ext: string;
+  kind: "image" | "pdf";
+};
+
+/**
+ * Verifikasi magic bytes (header biner asli) untuk mencegah MIME/extension spoofing
+ * seperti file .html / .svg / .js yang disamarkan sebagai image/png.
+ */
+export function detectVerifiedFileSignature(
+  buffer: Buffer,
+): DetectedSignature | null {
+  // JPEG: FF D8 FF
+  if (
+    buffer.length >= 3 &&
+    buffer[0] === 0xff &&
+    buffer[1] === 0xd8 &&
+    buffer[2] === 0xff
+  ) {
+    return { mime: "image/jpeg", ext: ".jpg", kind: "image" };
+  }
+
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (
+    buffer.length >= 8 &&
+    buffer[0] === 0x89 &&
+    buffer[1] === 0x50 &&
+    buffer[2] === 0x4e &&
+    buffer[3] === 0x47 &&
+    buffer[4] === 0x0d &&
+    buffer[5] === 0x0a &&
+    buffer[6] === 0x1a &&
+    buffer[7] === 0x0a
+  ) {
+    return { mime: "image/png", ext: ".png", kind: "image" };
+  }
+
+  // GIF87a / GIF89a: 47 49 46 38 (37|39) 61
+  if (
+    buffer.length >= 6 &&
+    buffer[0] === 0x47 &&
+    buffer[1] === 0x49 &&
+    buffer[2] === 0x46 &&
+    buffer[3] === 0x38 &&
+    (buffer[4] === 0x37 || buffer[4] === 0x39) &&
+    buffer[5] === 0x61
+  ) {
+    return { mime: "image/gif", ext: ".gif", kind: "image" };
+  }
+
+  // WEBP: "RIFF" .... "WEBP"
+  if (
+    buffer.length >= 12 &&
+    buffer.subarray(0, 4).toString("ascii") === "RIFF" &&
+    buffer.subarray(8, 12).toString("ascii") === "WEBP"
+  ) {
+    return { mime: "image/webp", ext: ".webp", kind: "image" };
+  }
+
+  // PDF: "%PDF-"
+  if (
+    buffer.length >= 5 &&
+    buffer.subarray(0, 5).toString("ascii") === "%PDF-"
+  ) {
+    return { mime: "application/pdf", ext: ".pdf", kind: "pdf" };
+  }
+
+  return null;
+}
+
+function sanitizeFileStem(name: string): string {
+  const withoutExt = name.replace(/\.[^./\\]+$/, "");
+  const cleaned = withoutExt
     .toLowerCase()
-    .replace(/[^a-z0-9._-]+/g, "-")
+    .replace(/[^a-z0-9_-]+/g, "-")
     .replace(/-+/g, "-")
-    .replace(/^-|-$/g, "");
+    .replace(/^-|-$/g, "")
+    .slice(0, 40);
+  return cleaned || "file";
+}
+
+/**
+ * Validasi bahwa URL lampiran benar-benar berasal dari storage aplikasi sendiri
+ * (lokal `/uploads/...` atau bucket Supabase `tryout-files`), mencegah SSRF / IP-logger / XSS URL.
+ */
+export function isTrustedStorageUrl(rawUrl: string): boolean {
+  const url = rawUrl.trim();
+  if (!url) return false;
+
+  if (url.startsWith("/uploads/")) {
+    return (
+      !url.startsWith("//") &&
+      !url.includes("..") &&
+      !url.includes("\\") &&
+      /^\/uploads\/(modules|banners|proofs)\/[a-zA-Z0-9._-]+$/.test(url)
+    );
+  }
+
+  const configuredSupabase = (
+    process.env.NEXT_PUBLIC_SUPABASE_URL || DEFAULT_SUPABASE_URL
+  ).replace(/\/$/, "");
+  const expectedPrefix = `${configuredSupabase}/storage/v1/object/public/${BUCKET_NAME}/`;
+
+  return url.startsWith(expectedPrefix) && !url.includes("..");
 }
 
 /**
@@ -53,8 +160,24 @@ export async function uploadFileToStorage(
   const arrayBuffer = await file.arrayBuffer();
   const buffer = Buffer.from(arrayBuffer);
 
-  const safeName = sanitizeFileName(file.name || "document.pdf");
-  const uniqueFileName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${safeName}`;
+  const detected = detectVerifiedFileSignature(buffer);
+  if (!detected) {
+    throw new StorageValidationError(
+      "Format file tidak didukung atau isi file tidak valid (hanya menerima PDF, JPG, PNG, WEBP, atau GIF asli)."
+    );
+  }
+
+  if (
+    (folder === "proofs" || folder === "banners") &&
+    detected.kind !== "image"
+  ) {
+    throw new StorageValidationError(
+      "File harus berupa gambar asli berformat JPG, PNG, WEBP, atau GIF."
+    );
+  }
+
+  const safeStem = sanitizeFileStem(file.name || "file");
+  const uniqueFileName = `${randomUUID()}-${safeStem}${detected.ext}`;
   const objectPath = `${folder}/${uniqueFileName}`;
 
   const supabaseUrl = (
@@ -76,7 +199,7 @@ export async function uploadFileToStorage(
         headers: {
           Authorization: `Bearer ${serviceKey}`,
           apikey: serviceKey,
-          "Content-Type": file.type || "application/pdf",
+          "Content-Type": detected.mime,
           "x-upsert": "true",
         },
         body: buffer,

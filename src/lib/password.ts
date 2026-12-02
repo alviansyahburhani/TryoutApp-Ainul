@@ -16,6 +16,7 @@ export function hashPassword(password: string): string {
  * Verifikasi password dengan timingSafeEqual (anti timing-attack).
  */
 export function verifyPassword(password: string, storedHash: string): boolean {
+  if (!password || password.length > 128) return false;
   const [salt, keyHex] = storedHash.split(":");
   if (!salt || !keyHex) return false;
 

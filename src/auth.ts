@@ -115,12 +115,40 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     async signIn({ user, account }) {
       // Catat waktu login terbaru untuk Google OAuth maupun metode lainnya agar muncul paling atas di Data Pengguna
       if (user?.id && account?.provider !== "credentials") {
+        const existing = await prisma.user.findUnique({
+          where: { id: user.id },
+          select: { emailVerified: true, passwordHash: true },
+        });
+
+        // Mitigasi Pre-Account Takeover: jika akun sebelumnya didaftarkan lewat /register tanpa verifikasi email
+        // lalu pemilik sah email masuk via Google OAuth, cabut password yang belum terverifikasi & sesi lamanya.
+        const wasUnverifiedPreRegistered =
+          account?.provider === "google" &&
+          existing &&
+          !existing.emailVerified &&
+          Boolean(existing.passwordHash);
+
+        const shouldPromoteVerifiedAdmin =
+          account?.provider === "google" &&
+          Boolean(user.email) &&
+          ADMIN_EMAILS.includes(user.email!.toLowerCase());
+
         await prisma.user.update({
           where: { id: user.id },
           data: {
             lastLoginAt: new Date(),
             failedLoginAttempts: 0,
             lockedUntil: null,
+            ...(shouldPromoteVerifiedAdmin ? { role: "ADMIN" } : {}),
+            ...(account?.provider === "google" && !existing?.emailVerified
+              ? { emailVerified: new Date() }
+              : {}),
+            ...(wasUnverifiedPreRegistered
+              ? {
+                  passwordHash: null,
+                  tokenVersion: { increment: 1 },
+                }
+              : {}),
           },
         });
       }
@@ -128,8 +156,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   },
   callbacks: {
     ...authConfig.callbacks,
-    async signIn({ user }) {
+    async signIn({ user, account, profile }) {
       if (!user.email) return false;
+      if (account?.provider === "google" && profile?.email_verified !== true) {
+        return false;
+      }
       const existing = await prisma.user.findUnique({
         where: { email: user.email.toLowerCase() },
         select: { isBanned: true, lockedUntil: true },
@@ -143,17 +174,21 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.id = user.id;
       }
 
-      const stale = !token.refreshedAt || Date.now() - token.refreshedAt > REFRESH_MS;
-      if (token.id && (user || stale)) {
+      const refreshedAt =
+        typeof token.refreshedAt === "number" ? token.refreshedAt : 0;
+      const stale = !refreshedAt || Date.now() - refreshedAt > REFRESH_MS;
+      const tokenId = typeof token.id === "string" ? token.id : "";
+
+      if (tokenId && (user || stale)) {
         const dbUser = await prisma.user.findUnique({
-          where: { id: token.id },
+          where: { id: tokenId },
           select: { role: true, isBanned: true, tokenVersion: true },
         });
 
         // Paksa logout jika user dihapus, di-ban, atau tokenVersion sudah naik (ganti password/revoke)
         if (!dbUser || dbUser.isBanned) return null;
         if (
-          token.tokenVersion !== undefined &&
+          typeof token.tokenVersion === "number" &&
           token.tokenVersion !== dbUser.tokenVersion
         ) {
           return null;

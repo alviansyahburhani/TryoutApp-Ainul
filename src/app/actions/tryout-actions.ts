@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireAdminUser, requireAuthUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/prisma";
+import { rateLimit } from "@/lib/rate-limit";
 
 export type TryoutActionState = {
   error?: string;
@@ -674,6 +675,14 @@ export async function submitTryoutAttemptAction(params: {
 }): Promise<SubmitTryoutResult> {
   const user = await requireAuthUser();
 
+  const rl = await rateLimit(`tryout-submit:${user.id}`, 10, 60);
+  if (!rl.success) {
+    return {
+      ok: false,
+      error: "Terlalu banyak pengiriman hasil ujian. Silakan tunggu sebentar.",
+    };
+  }
+
   const tryout = await prisma.tryout.findUnique({
     where: { id: params.tryoutId },
     include: {
@@ -688,7 +697,7 @@ export async function submitTryoutAttemptAction(params: {
     },
   });
 
-  if (!tryout) {
+  if (!tryout || (!tryout.isPublished && user.role !== "ADMIN")) {
     return { ok: false, error: "Paket tryout tidak ditemukan." };
   }
 
@@ -806,10 +815,14 @@ export async function submitTryoutAttemptAction(params: {
     where: { userId: user.id, tryoutId: tryout.id },
   });
 
-  const startedAtDate = params.startedAtIso
-    ? new Date(params.startedAtIso)
-    : new Date();
   const now = new Date();
+  const parsedStart = params.startedAtIso
+    ? new Date(params.startedAtIso)
+    : now;
+  const startedAtDate =
+    Number.isNaN(parsedStart.getTime()) || parsedStart > now
+      ? now
+      : parsedStart;
   const deadlineAt = new Date(
     startedAtDate.getTime() + tryout.durationMinutes * 60 * 1000,
   );

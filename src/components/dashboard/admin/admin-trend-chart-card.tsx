@@ -160,7 +160,9 @@ export function AdminTrendChartCard({
 
   // Label X-Axis merata maks 6 label agar tidak tumpang tindih
   const xLabels = useMemo(() => {
-    if (series.length <= 1) return series.map((s) => s.labelShort);
+    if (series.length <= 1) {
+      return series.map((s, idx) => ({ idx, label: s.labelShort }));
+    }
     const desired = Math.min(6, series.length);
     const result: { idx: number; label: string }[] = [];
     for (let i = 0; i < desired; i += 1) {

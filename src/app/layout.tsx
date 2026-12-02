@@ -16,6 +16,11 @@ export const metadata: Metadata = {
   title: "Tryout App — Platform Modul & Simulasi Tryout",
   description:
     "Platform belajar modul dan simulasi tryout ramah aksesibilitas untuk meraih skor terbaik.",
+  icons: {
+    icon: [{ url: "/logo.png?v=2", type: "image/png" }],
+    shortcut: ["/logo.png?v=2"],
+    apple: [{ url: "/logo.png?v=2", type: "image/png" }],
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

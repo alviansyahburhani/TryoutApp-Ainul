@@ -15,7 +15,13 @@ export default async function LoginPage({
   searchParams: Promise<{ error?: string; callbackUrl?: string }>;
 }) {
   const { error, callbackUrl } = await searchParams;
-  const redirectTo = callbackUrl?.startsWith("/") ? callbackUrl : "/dashboard";
+  const redirectTo =
+    callbackUrl &&
+    callbackUrl.startsWith("/") &&
+    !callbackUrl.startsWith("//") &&
+    !callbackUrl.startsWith("/\\")
+      ? callbackUrl
+      : "/dashboard";
   const urlError = error
     ? (ERROR_MESSAGES[error] ?? ERROR_MESSAGES.default)
     : undefined;

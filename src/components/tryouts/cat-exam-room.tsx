@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { BrandLoadingOverlay } from "@/components/brand-loading-overlay";
 import {
   addQuestionsToTryoutAction,
   deleteQuestionAction,
@@ -566,22 +567,7 @@ export function CatExamRoom({
   return (
     <div className="space-y-4">
       {/* ==================== 1 LOADER SAJA: OVERLAY BLUR SERASI DENGAN GLOBAL LOADING.TSX ==================== */}
-      {(submitting || addingQuestions) && (
-        <div
-          role="status"
-          aria-live="polite"
-          aria-busy="true"
-          className="fixed inset-0 z-[80] flex min-h-screen flex-col items-center justify-center bg-white/70 px-4 backdrop-blur-md transition-all"
-        >
-          <div
-            aria-hidden="true"
-            className="h-12 w-12 animate-spin rounded-full border-4 border-slate-200 border-t-[#072c4d]"
-          />
-          <p className="mt-4 text-sm font-semibold text-[#072c4d]">
-            Memuat halaman...
-          </p>
-        </div>
-      )}
+      {(submitting || addingQuestions) && <BrandLoadingOverlay />}
 
       {/* Header Atas Tryout (Serasi dengan Header Modul: Badge Orange, Judul, Deskripsi + Gambar Menyatu) */}
       <div className="relative overflow-hidden rounded-[28px] border border-[#0c4f82]/40 bg-[#072c4d] p-6 text-white shadow-xl sm:px-9 sm:py-8">
