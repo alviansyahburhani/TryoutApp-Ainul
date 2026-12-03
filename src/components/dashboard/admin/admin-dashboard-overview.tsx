@@ -6,6 +6,7 @@ import { AdminTrendChartCard } from "@/components/dashboard/admin/admin-trend-ch
 import { AdminExpiringSubsCard } from "@/components/dashboard/admin/admin-expiring-subs-card";
 import { AdminContentPerformance } from "@/components/dashboard/admin/admin-content-performance";
 import { AdminRecentActivity } from "@/components/dashboard/admin/admin-recent-activity";
+import { AdminLandingManageCard } from "@/components/dashboard/admin/admin-landing-manage-card";
 
 export function AdminDashboardOverview({
   data,
@@ -41,6 +42,9 @@ export function AdminDashboardOverview({
         </div>
 
         <div className="min-w-0 space-y-6 lg:col-span-4">
+          {/* Kelola Hero & Notifikasi Landing Page */}
+          <AdminLandingManageCard config={data.landingConfig} />
+
           {/* 4. Langganan yang Habis dalam 7 Hari */}
           <AdminExpiringSubsCard items={data.expiringSubscriptions} />
 

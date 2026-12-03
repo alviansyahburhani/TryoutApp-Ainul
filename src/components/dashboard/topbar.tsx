@@ -186,6 +186,17 @@ export function DashboardTopbar({
       };
     }
 
+    // 7. Halaman Kelola Landing Page (Admin)
+    if (pathname.startsWith("/dashboard/landing")) {
+      return {
+        backHref: "/dashboard",
+        segments: [
+          { label: "Dashboard", href: "/dashboard" },
+          { label: "Kelola Landing Page" },
+        ],
+      };
+    }
+
     // 7. Halaman Pengaturan Profil
     if (pathname.startsWith("/dashboard/profile")) {
       return {

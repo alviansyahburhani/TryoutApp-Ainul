@@ -249,6 +249,26 @@ export function DashboardSidebar({
       ),
     },
     {
+      href: "/dashboard/landing",
+      label: "Kelola Landing",
+      adminOnly: true,
+      icon: (
+        <svg
+          className="h-[18px] w-[18px] shrink-0"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.9"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <rect x="3" y="4" width="18" height="16" rx="2" />
+          <line x1="3" y1="9" x2="21" y2="9" />
+          <line x1="9" y1="20" x2="9" y2="9" />
+        </svg>
+      ),
+    },
+    {
       href: "/dashboard/profile",
       label: "Pengaturan",
       icon: (

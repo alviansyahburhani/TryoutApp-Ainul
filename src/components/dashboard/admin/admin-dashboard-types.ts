@@ -1,4 +1,5 @@
 import type { BannerSlideItem } from "@/components/dashboard/hero-banner";
+import type { LandingHeroConfigData } from "@/app/actions/landing-actions";
 
 export type AdminActionQueueData = {
   waitingVerificationCount: number;
@@ -93,6 +94,7 @@ export type AdminActivityFeedItem = {
 
 export type AdminDashboardFullData = {
   bannerSlides: BannerSlideItem[];
+  landingConfig: LandingHeroConfigData;
   actionQueue: AdminActionQueueData;
   kpi: AdminKpiMetrics;
   dailyTrends: AdminDailyTrendPoint[]; // Rekaman harian mentah untuk agregasi Stockbit 7H..ALL

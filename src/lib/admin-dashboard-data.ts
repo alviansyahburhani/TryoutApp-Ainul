@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { syncExpiredBillingRecords } from "@/lib/billing-domain";
+import { getLandingHeroConfig } from "@/app/actions/landing-actions";
 import type { BannerSlideItem } from "@/components/dashboard/hero-banner";
 import {
   formatExactRupiah,
@@ -58,15 +59,17 @@ export async function loadAdminDashboardFullData(
   const startOfThisMonth = new Date(now.getFullYear(), now.getMonth(), 1);
   const startOfLastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
 
-  // Batch 1: Banner & 4 Indikator Tugas Menunggu
+  // Batch 1: Banner, Konfigurasi Landing, & 4 Indikator Tugas Menunggu
   const [
     dbBanners,
+    landingConfig,
     waitingVerificationCount,
     unreadParticipantChatsCount,
     expiringSoonOrdersCount,
     lockedOrBannedUsersCount,
   ] = await Promise.all([
     safeFetchActiveBanners(),
+    getLandingHeroConfig(),
     prisma.order.count({
       where: { status: "WAITING_VERIFICATION" },
     }),
@@ -553,6 +556,7 @@ export async function loadAdminDashboardFullData(
 
   return {
     bannerSlides: dbBanners.length > 0 ? dbBanners : fallbackBanners,
+    landingConfig,
     actionQueue: {
       waitingVerificationCount,
       unreadParticipantChatsCount,

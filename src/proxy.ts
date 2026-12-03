@@ -4,8 +4,6 @@ import authConfig from "./auth.config";
 
 const { auth } = NextAuth(authConfig);
 
-const AUTH_PAGES = ["/login", "/register", "/forgot-password", "/reset-password"];
-
 export default auth((req) => {
   const { pathname } = req.nextUrl;
   const user = req.auth?.user;
@@ -15,7 +13,6 @@ export default auth((req) => {
     isAdminRoute ||
     pathname.startsWith("/dashboard") ||
     pathname.startsWith("/onboarding");
-  const isAuthPage = AUTH_PAGES.includes(pathname);
 
   // Belum login -> ke halaman login
   if (isProtected && !user) {
@@ -29,24 +26,9 @@ export default auth((req) => {
     return NextResponse.redirect(new URL("/dashboard", req.nextUrl));
   }
 
-    // Sudah login tapi buka /login atau /register -> langsung ke dashboard
-    if (isAuthPage && user) {
-      return NextResponse.redirect(
-        new URL(user.role === "ADMIN" ? "/admin" : "/dashboard", req.nextUrl),
-      );
-    }
-
-    return NextResponse.next();
-  });
+  return NextResponse.next();
+});
 
 export const config = {
-  matcher: [
-    "/admin/:path*",
-    "/dashboard/:path*",
-    "/onboarding/:path*",
-    "/login",
-    "/register",
-    "/forgot-password",
-    "/reset-password",
-  ],
+  matcher: ["/admin/:path*", "/dashboard/:path*", "/onboarding/:path*"],
 };

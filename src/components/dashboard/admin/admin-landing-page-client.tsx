@@ -1,0 +1,185 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import type { LandingHeroConfigData } from "@/app/actions/landing-actions";
+import { LandingHeroImage } from "@/components/landing/landing-hero-image";
+import { LandingSettingsForm } from "@/components/landing/landing-hero-editor";
+
+export function AdminLandingPageClient({
+  initialConfig,
+}: {
+  initialConfig: LandingHeroConfigData;
+}) {
+  const [savedConfig, setSavedConfig] = useState(initialConfig);
+  const [draft, setDraft] = useState({
+    imageUrl: initialConfig.imageUrl,
+    announcementText: initialConfig.announcementText,
+  });
+
+  return (
+    <div className="space-y-6">
+      {/* Header Halaman Kelola Landing Page */}
+      <section className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-slate-200/90 bg-white px-5 py-4 shadow-xs sm:px-6 sm:py-5">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-lg font-black tracking-tight text-slate-900 sm:text-xl">
+              Kelola Landing Page
+            </h1>
+            <span className="rounded-full bg-sky-100 px-2.5 py-0.5 text-[11px] font-extrabold text-[#072c4d]">
+              {savedConfig.isCustomImage ? "Gambar Kustom" : "Gambar Bawaan"}
+            </span>
+            <span className="rounded-full bg-orange-100 px-2.5 py-0.5 text-[11px] font-extrabold text-[#c2410c]">
+              {savedConfig.isCustomAnnouncement
+                ? "Notifikasi Kustom"
+                : "Notifikasi Bawaan"}
+            </span>
+          </div>
+          <p className="mt-1 text-xs text-slate-600 sm:text-sm">
+            Atur gambar Hero sisi kanan dan teks bilah notifikasi atas halaman
+            depan publik (<code className="font-bold text-[#072c4d]">/</code>).
+          </p>
+        </div>
+
+        <Link
+          href="/"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex h-10 shrink-0 items-center gap-2 rounded-2xl bg-[#072c4d] px-4 text-xs font-extrabold text-white shadow-2xs transition hover:bg-[#04182b]"
+        >
+          <span>Lihat Halaman Depan (/)</span>
+        </Link>
+      </section>
+
+      {/* Grid Utama: Pratinjau Langsung (7 Kolom) + Form Pengaturan (5 Kolom) */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        {/* Pratinjau Langsung Hero & Bilah Notifikasi */}
+        <section
+          aria-label="Pratinjau tampilan Landing Page"
+          className="min-w-0 rounded-3xl border border-slate-200/90 bg-white p-5 shadow-xs sm:p-6 lg:col-span-7"
+        >
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-extrabold text-slate-900 sm:text-base">
+                Pratinjau Langsung (/)
+              </h2>
+              <p className="text-xs text-slate-500">
+                Menampilkan pratinjau bilah notifikasi atas, navbar transparan,
+                dan Hero Section
+              </p>
+            </div>
+            <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-[10px] font-extrabold text-emerald-800">
+              Live Preview
+            </span>
+          </div>
+
+          {/* Frame Simulasi Browser */}
+          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-[#04182b] shadow-md">
+            {/* Bilah Notifikasi Puncak */}
+            <div className="flex items-center justify-between gap-2 bg-[#38bdf8] px-4 py-1.5 text-[10px] font-extrabold text-[#04182b] sm:text-[11px]">
+              <span className="truncate">
+                {draft.announcementText || savedConfig.announcementText}
+              </span>
+              <span className="shrink-0 opacity-75">✕</span>
+            </div>
+
+            {/* Area Hero + Overlay Navbar Transparan */}
+            <div className="relative min-h-[340px] overflow-hidden bg-[linear-gradient(125deg,#04182b_0%,#072c4d_52%,#0c4f82_100%)] text-white sm:min-h-[380px]">
+              {/* Foto Kanan */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 right-0 w-full opacity-45 sm:w-[70%] sm:opacity-95"
+              >
+                <LandingHeroImage
+                  primarySrc={draft.imageUrl || savedConfig.imageUrl}
+                />
+              </div>
+
+              {/* Simulasi Navbar Transparan */}
+              <div className="relative z-10 flex items-center justify-between border-b border-white/15 px-5 py-3">
+                <div className="flex items-center gap-2">
+                  <img
+                    src="/logo.png"
+                    alt="ABDI Institute"
+                    className="h-7 w-7 rounded-full object-contain"
+                  />
+                  <span className="text-xs font-black tracking-wider text-white">
+                    ABDI
+                  </span>
+                </div>
+                <div className="hidden items-center gap-4 text-[10px] font-bold text-sky-100/85 sm:flex">
+                  <span className="text-[#38bdf8]">Beranda</span>
+                  <span>Modul &amp; Tryout</span>
+                  <span>Paket Pro</span>
+                </div>
+                <span className="rounded-full bg-[#f04e18] p-[2px]">
+                  <span className="block rounded-full bg-[#072c4d] px-2.5 py-0.5 text-[10px] font-extrabold text-white">
+                    Daftar Gratis
+                  </span>
+                </span>
+              </div>
+
+              {/* Konten Kiri Simulasi Hero */}
+              <div className="relative z-10 max-w-sm space-y-3 px-5 pt-10 pb-8 sm:px-7">
+                <h3 className="text-xl leading-tight font-black uppercase sm:text-2xl">
+                  PERSIAPAN <span className="text-sky-300/70">&mdash;</span>{" "}
+                  <span className="block">
+                    TERBAIK <span className="text-[#38bdf8]">KEDINASAN</span>
+                  </span>
+                  <span className="block">&amp; CPNS IMPIAN</span>
+                </h3>
+                <p className="line-clamp-2 text-[11px] leading-relaxed text-sky-100/85">
+                  Kuasai materi TWK, TIU, dan TKP lewat modul PDF interaktif dan
+                  simulasi CAT berbasis waktu nyata.
+                </p>
+                <div className="inline-flex items-center rounded-full bg-[#f04e18] p-[2.5px]">
+                  <span className="rounded-full bg-[#072c4d] px-3.5 py-1 text-[11px] font-extrabold text-white">
+                    Mulai Belajar Gratis
+                  </span>
+                  <span className="px-2 text-[11px] font-black text-white">
+                    »
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Form Pengaturan Hero & Notifikasi */}
+        <section
+          aria-label="Form pengaturan Hero dan Notifikasi Landing Page"
+          className="min-w-0 rounded-3xl border border-slate-200/90 bg-white p-5 shadow-xs sm:p-6 lg:col-span-5"
+        >
+          <div className="mb-4 border-b border-slate-100 pb-3.5">
+            <h2 className="text-sm font-extrabold text-slate-900 sm:text-base">
+              Pengaturan Hero &amp; Notifikasi
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-500">
+              Unggah foto baru atau sesuaikan teks bilah notifikasi teratas.
+            </p>
+          </div>
+
+          <LandingSettingsForm
+            initialImageUrl={savedConfig.imageUrl}
+            initialAnnouncementText={savedConfig.announcementText}
+            showInlinePreview={false}
+            onDraftChange={(nextDraft) => setDraft(nextDraft)}
+            onSaved={(next) => {
+              setDraft(next);
+              setSavedConfig((prev) => ({
+                ...prev,
+                imageUrl: next.imageUrl,
+                announcementText: next.announcementText,
+                isCustomImage:
+                  next.imageUrl !== "/images/hero-mentor.jpg",
+                isCustomAnnouncement:
+                  next.announcementText !==
+                  "Persiapan SKD Kedinasan & Simulasi CAT Terpadu — Daftar Gratis Sekarang",
+              }));
+            }}
+          />
+        </section>
+      </div>
+    </div>
+  );
+}
