@@ -40,16 +40,20 @@ export function AdminLandingManageCard({
 
         <div className="mt-4 space-y-3">
           {/* Preview Mini Hero Halaman Depan */}
-          <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-[#072c4d]">
-            <img
-              src={current.imageUrl}
-              alt="Gambar Hero Landing Page saat ini"
-              className="h-32 w-full object-cover object-top opacity-85"
-            />
+          <div className="relative h-32 overflow-hidden rounded-2xl border border-slate-200 bg-[linear-gradient(125deg,#04182b_0%,#072c4d_52%,#0c4f82_100%)]">
+            {current.imageUrl.trim() && (
+              <img
+                src={current.imageUrl}
+                alt="Gambar Hero Landing Page saat ini"
+                className="h-full w-full object-cover object-top opacity-85"
+              />
+            )}
             <div className="absolute inset-0 bg-gradient-to-t from-[#04182b]/90 via-[#04182b]/25 to-transparent" />
             <div className="absolute inset-x-3 bottom-2.5 flex items-center justify-between gap-2">
               <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-bold text-white backdrop-blur-xs">
-                {current.isCustomImage ? "Gambar Kustom" : "Gambar Bawaan"}
+                {current.imageUrl.trim()
+                  ? "Gambar Terpasang"
+                  : "Biru Polos"}
               </span>
               <span className="rounded-full bg-[#38bdf8] px-2.5 py-0.5 text-[10px] font-black text-[#04182b]">
                 Hero Aktif
@@ -109,7 +113,7 @@ export function AdminLandingManageCard({
               ...prev,
               imageUrl: next.imageUrl,
               announcementText: next.announcementText,
-              isCustomImage: true,
+              isCustomImage: Boolean(next.imageUrl.trim()),
               isCustomAnnouncement: true,
             }))
           }

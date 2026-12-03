@@ -186,13 +186,21 @@ export function DashboardTopbar({
       };
     }
 
-    // 7. Halaman Kelola Landing Page (Admin)
+    // 7. Halaman Kelola Landing Page & Sub-Bab (Admin)
     if (pathname.startsWith("/dashboard/landing")) {
+      const subSlug =
+        pathname.replace("/dashboard/landing", "").replace(/^\//, "") || "";
+      let subLabel = "Kelola Hero";
+      if (subSlug === "cara-kerja") subLabel = "Cara Kerja";
+      else if (subSlug === "galeri") subLabel = "Galeri";
+      else if (subSlug === "faq") subLabel = "Kelola FAQ";
+
       return {
         backHref: "/dashboard",
         segments: [
           { label: "Dashboard", href: "/dashboard" },
-          { label: "Kelola Landing Page" },
+          { label: "Kelola Landing", href: "/dashboard/landing" },
+          { label: subLabel },
         ],
       };
     }

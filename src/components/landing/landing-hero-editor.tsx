@@ -5,32 +5,54 @@ import { useRouter } from "next/navigation";
 import {
   resetLandingHeroImageAction,
   saveLandingHeroImageAction,
+  type LandingStatsOverride,
 } from "@/app/actions/landing-actions";
 
-const DEFAULT_LANDING_HERO_IMAGE = "/images/hero-mentor.jpg";
 const DEFAULT_ANNOUNCEMENT_TEXT =
   "Persiapan SKD Kedinasan & Simulasi CAT Terpadu — Daftar Gratis Sekarang";
 
 export function LandingSettingsForm({
   initialImageUrl,
   initialAnnouncementText,
+  initialStatsOverride,
   onSaved,
   onCancel,
   onDraftChange,
   showInlinePreview = true,
+  showStatsControls = false,
 }: {
   initialImageUrl: string;
   initialAnnouncementText: string;
-  onSaved?: (next: { imageUrl: string; announcementText: string }) => void;
+  initialStatsOverride?: LandingStatsOverride;
+  onSaved?: (next: {
+    imageUrl: string;
+    announcementText: string;
+    statsOverride?: LandingStatsOverride;
+  }) => void;
   onCancel?: () => void;
   onDraftChange?: (draft: { imageUrl: string; announcementText: string }) => void;
   showInlinePreview?: boolean;
+  showStatsControls?: boolean;
 }) {
   const router = useRouter();
   const [draftUrl, setDraftUrl] = useState(initialImageUrl);
   const [draftAnnouncement, setDraftAnnouncement] = useState(
     initialAnnouncementText || DEFAULT_ANNOUNCEMENT_TEXT,
   );
+  const [statsDraft, setStatsDraft] = useState({
+    modulesCount: initialStatsOverride?.modulesCount
+      ? String(initialStatsOverride.modulesCount)
+      : "",
+    tryoutsCount: initialStatsOverride?.tryoutsCount
+      ? String(initialStatsOverride.tryoutsCount)
+      : "",
+    questionsCount: initialStatsOverride?.questionsCount
+      ? String(initialStatsOverride.questionsCount)
+      : "",
+    participantsCount: initialStatsOverride?.participantsCount
+      ? String(initialStatsOverride.participantsCount)
+      : "",
+  });
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{
@@ -99,11 +121,29 @@ export function LandingSettingsForm({
     setFeedback(null);
     setSaving(true);
     try {
+      const parsedStats: LandingStatsOverride | undefined = showStatsControls
+        ? {
+            modulesCount: statsDraft.modulesCount.trim()
+              ? Number(statsDraft.modulesCount)
+              : null,
+            tryoutsCount: statsDraft.tryoutsCount.trim()
+              ? Number(statsDraft.tryoutsCount)
+              : null,
+            questionsCount: statsDraft.questionsCount.trim()
+              ? Number(statsDraft.questionsCount)
+              : null,
+            participantsCount: statsDraft.participantsCount.trim()
+              ? Number(statsDraft.participantsCount)
+              : null,
+          }
+        : undefined;
+
       const res = await saveLandingHeroImageAction({
         imageUrl: draftUrl,
         announcementText: draftAnnouncement,
+        ...(parsedStats ? { statsOverride: parsedStats } : {}),
       });
-      if (!res.ok || !res.imageUrl) {
+      if (!res.ok) {
         setFeedback({
           type: "error",
           text: res.error || "Gagal menyimpan pengaturan Landing Page.",
@@ -111,8 +151,9 @@ export function LandingSettingsForm({
         return;
       }
       const next = {
-        imageUrl: res.imageUrl,
+        imageUrl: res.imageUrl ?? "",
         announcementText: res.announcementText || draftAnnouncement,
+        statsOverride: res.statsOverride,
       };
       setDraftUrl(next.imageUrl);
       setDraftAnnouncement(next.announcementText);
@@ -133,14 +174,21 @@ export function LandingSettingsForm({
     setSaving(true);
     try {
       const res = await resetLandingHeroImageAction();
-      if (res.ok && res.imageUrl) {
+      if (res.ok) {
         const next = {
-          imageUrl: res.imageUrl,
+          imageUrl: res.imageUrl ?? "",
           announcementText:
             res.announcementText || DEFAULT_ANNOUNCEMENT_TEXT,
+          statsOverride: {},
         };
         setDraftUrl(next.imageUrl);
         setDraftAnnouncement(next.announcementText);
+        setStatsDraft({
+          modulesCount: "",
+          tryoutsCount: "",
+          questionsCount: "",
+          participantsCount: "",
+        });
         onDraftChange?.(next);
         setFeedback({
           type: "success",
@@ -175,12 +223,18 @@ export function LandingSettingsForm({
       )}
 
       {showInlinePreview && (
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-[#072c4d]">
-          <img
-            src={draftUrl || DEFAULT_LANDING_HERO_IMAGE}
-            alt="Pratinjau gambar hero"
-            className="h-44 w-full object-cover object-top"
-          />
+        <div className="relative h-44 overflow-hidden rounded-2xl border border-slate-200 bg-[linear-gradient(125deg,#04182b_0%,#072c4d_52%,#0c4f82_100%)]">
+          {draftUrl.trim() ? (
+            <img
+              src={draftUrl.trim()}
+              alt="Pratinjau gambar hero"
+              className="h-full w-full object-cover object-top"
+            />
+          ) : (
+            <div className="flex h-full items-center justify-center px-4 text-center text-xs font-bold text-sky-100/80">
+              Latar Biru Polos (Belum ada gambar Hero diunggah)
+            </div>
+          )}
         </div>
       )}
 
@@ -207,18 +261,29 @@ export function LandingSettingsForm({
       </div>
 
       <div>
-        <label
-          htmlFor="landing-hero-url"
-          className="mb-1.5 block text-xs font-extrabold text-slate-800"
-        >
-          Atau Tempel URL Gambar Hero
-        </label>
+        <div className="mb-1.5 flex items-center justify-between gap-2">
+          <label
+            htmlFor="landing-hero-url"
+            className="block text-xs font-extrabold text-slate-800"
+          >
+            Atau URL Gambar Hero (Kosongkan untuk Biru Polos)
+          </label>
+          {draftUrl.trim() && (
+            <button
+              type="button"
+              onClick={() => updateDraftUrl("")}
+              className="cursor-pointer text-[11px] font-bold text-red-600 hover:underline"
+            >
+              Kosongkan Gambar
+            </button>
+          )}
+        </div>
         <input
           id="landing-hero-url"
           type="text"
           value={draftUrl}
           onChange={(e) => updateDraftUrl(e.target.value)}
-          placeholder="https://... atau /images/hero-mentor.jpg"
+          placeholder="Kosongkan untuk warna biru polos, atau isi https://..."
           className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-xs font-medium text-slate-900 focus:border-[#072c4d] focus:bg-white focus:outline-none"
         />
       </div>
@@ -244,6 +309,107 @@ export function LandingSettingsForm({
         </p>
       </div>
 
+      {showStatsControls && (
+        <div className="rounded-2xl border border-slate-200/90 bg-slate-50/70 p-3.5">
+          <div className="mb-2.5">
+            <p className="text-xs font-extrabold text-slate-800">
+              Angka Statistik Platform (Opsional)
+            </p>
+            <p className="text-[11px] text-slate-500">
+              Kosongkan kolom agar otomatis memakai jumlah asli real-time dari database.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <div>
+              <label
+                htmlFor="stat-override-modules"
+                className="mb-1 block text-[11px] font-bold text-slate-700"
+              >
+                Modul Materi
+              </label>
+              <input
+                id="stat-override-modules"
+                type="number"
+                min={0}
+                value={statsDraft.modulesCount}
+                onChange={(e) =>
+                  setStatsDraft((s) => ({ ...s, modulesCount: e.target.value }))
+                }
+                placeholder="Otomatis DB"
+                className="h-9 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-900 focus:border-[#072c4d] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="stat-override-tryouts"
+                className="mb-1 block text-[11px] font-bold text-slate-700"
+              >
+                Paket Tryout CAT
+              </label>
+              <input
+                id="stat-override-tryouts"
+                type="number"
+                min={0}
+                value={statsDraft.tryoutsCount}
+                onChange={(e) =>
+                  setStatsDraft((s) => ({ ...s, tryoutsCount: e.target.value }))
+                }
+                placeholder="Otomatis DB"
+                className="h-9 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-900 focus:border-[#072c4d] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="stat-override-questions"
+                className="mb-1 block text-[11px] font-bold text-slate-700"
+              >
+                Bank Soal
+              </label>
+              <input
+                id="stat-override-questions"
+                type="number"
+                min={0}
+                value={statsDraft.questionsCount}
+                onChange={(e) =>
+                  setStatsDraft((s) => ({
+                    ...s,
+                    questionsCount: e.target.value,
+                  }))
+                }
+                placeholder="Otomatis DB"
+                className="h-9 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-900 focus:border-[#072c4d] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="stat-override-participants"
+                className="mb-1 block text-[11px] font-bold text-slate-700"
+              >
+                Peserta Terdaftar
+              </label>
+              <input
+                id="stat-override-participants"
+                type="number"
+                min={0}
+                value={statsDraft.participantsCount}
+                onChange={(e) =>
+                  setStatsDraft((s) => ({
+                    ...s,
+                    participantsCount: e.target.value,
+                  }))
+                }
+                placeholder="Otomatis DB"
+                className="h-9 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-900 focus:border-[#072c4d] focus:outline-none"
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-4">
         <button
           type="button"
@@ -266,7 +432,7 @@ export function LandingSettingsForm({
           )}
           <button
             type="button"
-            disabled={saving || uploading || !draftUrl.trim()}
+            disabled={saving || uploading}
             onClick={handleSave}
             className="h-10 cursor-pointer rounded-xl bg-[#f04e18] px-5 text-xs font-extrabold text-white shadow-sm hover:bg-[#d94110] disabled:opacity-50"
           >

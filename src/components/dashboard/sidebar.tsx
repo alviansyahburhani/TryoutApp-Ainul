@@ -64,14 +64,24 @@ export function DashboardSidebar({
 }) {
   const pathname = usePathname();
   const isBillingRoute = Boolean(pathname?.startsWith("/dashboard/billing"));
-  const [billingExpanded, setBillingExpanded] = useState(isBillingRoute);
+  const isLandingRoute = Boolean(pathname?.startsWith("/dashboard/landing"));
+  const [expandedMenus, setExpandedMenus] = useState<Record<string, boolean>>({
+    "/dashboard/billing": isBillingRoute,
+    "/dashboard/landing": isLandingRoute,
+  });
   const [liveUnreadCount, setLiveUnreadCount] = useState<number | null>(null);
 
   useEffect(() => {
     if (isBillingRoute) {
-      setBillingExpanded(true);
+      setExpandedMenus((prev) => ({ ...prev, "/dashboard/billing": true }));
     }
   }, [isBillingRoute]);
+
+  useEffect(() => {
+    if (isLandingRoute) {
+      setExpandedMenus((prev) => ({ ...prev, "/dashboard/landing": true }));
+    }
+  }, [isLandingRoute]);
 
   useEffect(() => {
     setLiveUnreadCount(null);
@@ -267,6 +277,25 @@ export function DashboardSidebar({
           <line x1="9" y1="20" x2="9" y2="9" />
         </svg>
       ),
+      children: [
+        {
+          href: "/dashboard/landing",
+          label: "Kelola Hero",
+          exact: true,
+        },
+        {
+          href: "/dashboard/landing/cara-kerja",
+          label: "Cara Kerja",
+        },
+        {
+          href: "/dashboard/landing/galeri",
+          label: "Galeri",
+        },
+        {
+          href: "/dashboard/landing/faq",
+          label: "Kelola FAQ",
+        },
+      ],
     },
     {
       href: "/dashboard/profile",
@@ -407,8 +436,10 @@ export function DashboardSidebar({
               ? pathname === item.href
               : Boolean(pathname?.startsWith(item.href));
 
-            // Render Menu dengan Sub-Bab (Verifikasi Billing / Billing & Paket)
+            // Render Menu dengan Sub-Bab (Billing / Kelola Landing)
             if (item.children && item.children.length > 0) {
+              const isMenuExpanded = Boolean(expandedMenus[item.href]);
+
               return (
                 <div key={item.href}>
                   {/* Saat Sidebar Terlipat (Desktop lg): menjadi Link langsung berikon bulat jika aktif */}
@@ -458,8 +489,13 @@ export function DashboardSidebar({
                     <>
                       <button
                         type="button"
-                        onClick={() => setBillingExpanded((v) => !v)}
-                        aria-expanded={billingExpanded}
+                        onClick={() =>
+                          setExpandedMenus((prev) => ({
+                            ...prev,
+                            [item.href]: !prev[item.href],
+                          }))
+                        }
+                        aria-expanded={isMenuExpanded}
                         className={`group relative flex cursor-pointer items-center justify-between text-left transition-all duration-200 ${
                           isActive
                             ? "ml-2.5 w-[calc(100%-0.625rem)] rounded-l-full bg-white py-1.5 pr-3 pl-1.5 text-[#072c4d] lg:bg-[#f8fafc]"
@@ -499,7 +535,7 @@ export function DashboardSidebar({
                           <svg
                             aria-hidden="true"
                             className={`h-3.5 w-3.5 transition-transform duration-200 ${
-                              billingExpanded ? "rotate-180" : ""
+                              isMenuExpanded ? "rotate-180" : ""
                             } ${
                               isActive ? "text-[#072c4d]" : "text-sky-200/80"
                             }`}
@@ -518,7 +554,7 @@ export function DashboardSidebar({
                       </button>
 
                       {/* Daftar Sub-Bab di Atas Dasar Biru */}
-                      {billingExpanded && (
+                      {isMenuExpanded && (
                         <div
                           className={`mr-2.5 ml-7 space-y-0.5 border-l border-sky-300/25 pl-3 ${
                             isActive ? "mt-3.5 mb-2" : "mt-1.5 mb-1"

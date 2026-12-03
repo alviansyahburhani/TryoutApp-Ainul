@@ -2,29 +2,27 @@
 
 import { useEffect, useState } from "react";
 
-const FALLBACK_HERO_URL =
-  "https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=1200&q=80";
-
 export function LandingHeroImage({
-  primarySrc = "/images/hero-mentor.jpg",
+  primarySrc = "",
 }: {
   primarySrc?: string;
 }) {
-  const [src, setSrc] = useState(primarySrc);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
 
   useEffect(() => {
-    setSrc(primarySrc);
+    setFailedSrc(null);
   }, [primarySrc]);
+
+  const cleanSrc = primarySrc.trim();
+  if (!cleanSrc || failedSrc === cleanSrc) {
+    return null;
+  }
 
   return (
     <img
-      src={src}
-      alt="Mentor dan peserta ABDI Institute"
-      onError={() => {
-        if (src !== FALLBACK_HERO_URL) {
-          setSrc(FALLBACK_HERO_URL);
-        }
-      }}
+      src={cleanSrc}
+      alt="Visual utama ABDI Institute"
+      onError={() => setFailedSrc(cleanSrc)}
       style={{
         WebkitMaskImage:
           "linear-gradient(to right, transparent 0%, rgba(0,0,0,0.18) 22%, rgba(0,0,0,0.82) 52%, black 82%)",

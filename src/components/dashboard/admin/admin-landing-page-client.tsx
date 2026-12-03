@@ -27,7 +27,9 @@ export function AdminLandingPageClient({
               Kelola Landing Page
             </h1>
             <span className="rounded-full bg-sky-100 px-2.5 py-0.5 text-[11px] font-extrabold text-[#072c4d]">
-              {savedConfig.isCustomImage ? "Gambar Kustom" : "Gambar Bawaan"}
+              {savedConfig.isCustomImage
+                ? "Gambar Terpasang"
+                : "Biru Polos (Tanpa Gambar)"}
             </span>
             <span className="rounded-full bg-orange-100 px-2.5 py-0.5 text-[11px] font-extrabold text-[#c2410c]">
               {savedConfig.isCustomAnnouncement
@@ -85,15 +87,15 @@ export function AdminLandingPageClient({
 
             {/* Area Hero + Overlay Navbar Transparan */}
             <div className="relative min-h-[340px] overflow-hidden bg-[linear-gradient(125deg,#04182b_0%,#072c4d_52%,#0c4f82_100%)] text-white sm:min-h-[380px]">
-              {/* Foto Kanan */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-y-0 right-0 w-full opacity-45 sm:w-[70%] sm:opacity-95"
-              >
-                <LandingHeroImage
-                  primarySrc={draft.imageUrl || savedConfig.imageUrl}
-                />
-              </div>
+              {/* Foto Kanan (Kosong = Biru Polos) */}
+              {draft.imageUrl.trim() && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 right-0 w-full opacity-45 sm:w-[70%] sm:opacity-95"
+                >
+                  <LandingHeroImage primarySrc={draft.imageUrl} />
+                </div>
+              )}
 
               {/* Simulasi Navbar Transparan */}
               <div className="relative z-10 flex items-center justify-between border-b border-white/15 px-5 py-3">
@@ -162,7 +164,9 @@ export function AdminLandingPageClient({
           <LandingSettingsForm
             initialImageUrl={savedConfig.imageUrl}
             initialAnnouncementText={savedConfig.announcementText}
+            initialStatsOverride={savedConfig.statsOverride}
             showInlinePreview={false}
+            showStatsControls={true}
             onDraftChange={(nextDraft) => setDraft(nextDraft)}
             onSaved={(next) => {
               setDraft(next);
@@ -170,8 +174,8 @@ export function AdminLandingPageClient({
                 ...prev,
                 imageUrl: next.imageUrl,
                 announcementText: next.announcementText,
-                isCustomImage:
-                  next.imageUrl !== "/images/hero-mentor.jpg",
+                statsOverride: next.statsOverride ?? prev.statsOverride,
+                isCustomImage: Boolean(next.imageUrl.trim()),
                 isCustomAnnouncement:
                   next.announcementText !==
                   "Persiapan SKD Kedinasan & Simulasi CAT Terpadu — Daftar Gratis Sekarang",
