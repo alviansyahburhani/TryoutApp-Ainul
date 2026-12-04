@@ -336,4 +336,5 @@ Agar bebas biaya transaksi dan tidak memerlukan registrasi dokumen badan usaha d
 Dibuat dan dikembangkan oleh [**Alviansyah**](https://alviansyah.vercel.app/)
 
 </div>
+MANTAP
 
