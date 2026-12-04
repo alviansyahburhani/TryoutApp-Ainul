@@ -2,6 +2,7 @@
 
 import { requireAdminUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/prisma";
+import { deleteFileFromStorage } from "@/lib/storage";
 import {
   formatBriefDateId,
   formatIdrCurrency,
@@ -232,18 +233,31 @@ export async function savePaymentMethodAction(input: {
     }
 
     if (input.id) {
+      const existingMethod = await prisma.paymentMethod.findUnique({
+        where: { id: input.id },
+        select: { qrisImageUrl: true },
+      });
+
+      const nextQrisUrl = qrisImageUrl || null;
       await prisma.paymentMethod.update({
         where: { id: input.id },
         data: {
           name,
           accountName: accountName || null,
           accountNumber: accountNumber || null,
-          qrisImageUrl: qrisImageUrl || null,
+          qrisImageUrl: nextQrisUrl,
           instructions: instructions || null,
           sortOrder,
           isActive: input.isActive,
         },
       });
+
+      if (
+        existingMethod?.qrisImageUrl &&
+        existingMethod.qrisImageUrl !== nextQrisUrl
+      ) {
+        await deleteFileFromStorage(existingMethod.qrisImageUrl);
+      }
     } else {
       await prisma.paymentMethod.create({
         data: {
@@ -369,6 +383,11 @@ export async function deletePaymentMethodAction(input: {
         },
       }),
     ]);
+
+    if (method.qrisImageUrl) {
+      await deleteFileFromStorage(method.qrisImageUrl);
+    }
+
     revalidateBillingEcosystemPaths();
     return { ok: true, message: `Metode "${method.name}" berhasil dihapus.` };
   } catch {

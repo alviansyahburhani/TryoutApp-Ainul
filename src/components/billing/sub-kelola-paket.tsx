@@ -134,7 +134,7 @@ export function SubKelolaPaket({
             <button
               type="button"
               onClick={openCreateModal}
-              className="mt-4 h-10 cursor-pointer rounded-full bg-[#f04e18] px-5 text-xs font-extrabold text-white"
+              className="mt-4 h-10 cursor-pointer rounded-full bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] px-5 text-xs font-extrabold text-[#04182b]"
             >
               + Buat Paket Pertama
             </button>

@@ -23,7 +23,15 @@ export function FaqInteractiveBlock({
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
 
-  if (items.length === 0) return null;
+  if (items.length === 0) {
+    return (
+      <div className="rounded-3xl border border-dashed border-slate-200 bg-slate-50/70 px-6 py-12 text-center">
+        <p className="text-sm font-extrabold text-[#072c4d]">
+          Belum ada daftar pertanyaan umum saat ini
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div

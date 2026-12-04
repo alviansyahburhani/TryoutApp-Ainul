@@ -81,7 +81,7 @@ export function UserSubPaketAktif({
                 </button>
                 <Link
                   href="/dashboard/billing"
-                  className="inline-flex h-10 items-center rounded-xl bg-[#f04e18] px-4 text-xs font-extrabold text-white shadow-sm transition hover:bg-[#d94110]"
+                  className="inline-flex h-10 items-center rounded-xl bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] px-4 text-xs font-extrabold text-[#04182b] shadow-sm transition hover:brightness-105"
                 >
                   + Perpanjang Masa Aktif
                 </Link>
@@ -170,7 +170,7 @@ export function UserSubPaketAktif({
                 href="/dashboard/chat"
                 className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 transition hover:border-[#072c4d] hover:bg-sky-50/50"
               >
-                <span className="inline-block rounded-lg bg-[#f04e18] px-2.5 py-1 text-[10px] font-extrabold text-white uppercase">
+                <span className="inline-block rounded-lg bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_58%,#B88928_100%)] px-2.5 py-1 text-[10px] font-extrabold text-[#04182b] uppercase">
                   Eksklusif Pro
                 </span>
                 <p className="mt-2.5 text-sm font-extrabold text-slate-900">
@@ -199,7 +199,7 @@ export function UserSubPaketAktif({
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
             <Link
               href="/dashboard/billing"
-              className="inline-flex h-11 items-center rounded-xl bg-[#f04e18] px-6 text-xs font-extrabold text-white shadow-sm transition hover:bg-[#d94110]"
+              className="inline-flex h-11 items-center rounded-xl bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] px-6 text-xs font-extrabold text-[#04182b] shadow-sm transition hover:brightness-105"
             >
               Lihat Pilihan Paket Pro
             </Link>

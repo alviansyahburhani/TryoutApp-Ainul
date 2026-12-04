@@ -37,9 +37,7 @@ function formatLocalDayKey(d: Date): string {
   return `${yyyy}-${mm}-${dd}`;
 }
 
-export async function loadAdminDashboardFullData(
-  fallbackBanners: BannerSlideItem[],
-): Promise<AdminDashboardFullData> {
+export async function loadAdminDashboardFullData(): Promise<AdminDashboardFullData> {
   const now = new Date();
   await syncExpiredBillingRecords(undefined, now);
 
@@ -555,7 +553,7 @@ export async function loadAdminDashboardFullData(
     .slice(0, 8);
 
   return {
-    bannerSlides: dbBanners.length > 0 ? dbBanners : fallbackBanners,
+    bannerSlides: dbBanners,
     landingConfig,
     actionQueue: {
       waitingVerificationCount,

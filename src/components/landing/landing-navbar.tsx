@@ -10,6 +10,7 @@ const NAV_LINKS = [
   { href: "#program", label: "Modul & Tryout" },
   { href: "#keunggulan", label: "Keunggulan" },
   { href: "#paket", label: "Paket Pro" },
+  { href: "#galeri", label: "Galeri" },
   { href: "#bantuan", label: "Bantuan" },
 ];
 
@@ -206,7 +207,11 @@ export function LandingNavbar({
 
   const primaryCtaHref = "/register";
   const primaryCtaLabel = "Daftar Gratis";
-  const showAnnouncement = noticeVisible && !noticeDismissed && !scrolled;
+  const showAnnouncement =
+    Boolean(announcementText?.trim()) &&
+    noticeVisible &&
+    !noticeDismissed &&
+    !scrolled;
   const isGlassActive = scrolled || mobileMenuOpen;
   const useDarkText = isGlassActive && onLightSurface;
 

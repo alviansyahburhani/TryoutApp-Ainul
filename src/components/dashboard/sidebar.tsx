@@ -462,7 +462,7 @@ export function DashboardSidebar({
                         aria-hidden="true"
                         className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition ${
                           isActive
-                            ? "bg-[#f04e18] text-white shadow-[0_3px_10px_rgba(240,78,24,0.38)]"
+                            ? "bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] text-[#04182b] shadow-[0_4px_12px_rgba(215,174,70,0.42)]"
                             : "text-sky-200/85 group-hover:text-white"
                         }`}
                       >
@@ -480,7 +480,7 @@ export function DashboardSidebar({
                       </span>
 
                       {item.badge !== undefined && item.badge > 0 && (
-                        <span className="ml-auto rounded-full bg-[#f04e18] px-1.5 py-0.5 text-[10px] font-black text-white lg:absolute lg:top-1 lg:right-1.5 lg:ml-0 lg:px-1 lg:py-0 lg:text-[9px]">
+                        <span className="ml-auto rounded-full bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_58%,#B88928_100%)] px-1.5 py-0.5 text-[10px] font-black text-[#04182b] lg:absolute lg:top-1 lg:right-1.5 lg:ml-0 lg:px-1 lg:py-0 lg:text-[9px]">
                           {item.badge}
                         </span>
                       )}
@@ -509,7 +509,7 @@ export function DashboardSidebar({
                             aria-hidden="true"
                             className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition ${
                               isActive
-                                ? "bg-[#f04e18] text-white shadow-[0_3px_10px_rgba(240,78,24,0.38)]"
+                                ? "bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] text-[#04182b] shadow-[0_4px_12px_rgba(215,174,70,0.42)]"
                                 : "text-sky-200/85 group-hover:text-white"
                             }`}
                           >
@@ -528,7 +528,7 @@ export function DashboardSidebar({
 
                         <span className="flex shrink-0 items-center gap-1">
                           {item.badge !== undefined && item.badge > 0 && (
-                            <span className="rounded-full bg-[#f04e18] px-1.5 py-0.5 text-[10px] font-black text-white">
+                            <span className="rounded-full bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_58%,#B88928_100%)] px-1.5 py-0.5 text-[10px] font-black text-[#04182b]">
                               {item.badge}
                             </span>
                           )}
@@ -584,7 +584,7 @@ export function DashboardSidebar({
                                     aria-hidden="true"
                                     className={`h-1.5 w-1.5 shrink-0 rounded-full ${
                                       subActive
-                                        ? "bg-[#f04e18]"
+                                        ? "bg-[#F3D77D] shadow-[0_0_6px_rgba(243,215,125,0.65)]"
                                         : "bg-sky-300/40"
                                     }`}
                                   />
@@ -592,7 +592,7 @@ export function DashboardSidebar({
                                 </span>
 
                                 {sub.badge !== undefined && sub.badge > 0 && (
-                                  <span className="ml-1 shrink-0 rounded-full bg-[#f04e18] px-1.5 py-0.5 text-[9px] font-black text-white">
+                                  <span className="ml-1 shrink-0 rounded-full bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_58%,#B88928_100%)] px-1.5 py-0.5 text-[9px] font-black text-[#04182b]">
                                     {sub.badge}
                                   </span>
                                 )}
@@ -633,7 +633,7 @@ export function DashboardSidebar({
                     aria-hidden="true"
                     className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition ${
                       isActive
-                        ? "bg-[#f04e18] text-white shadow-[0_3px_10px_rgba(240,78,24,0.38)]"
+                        ? "bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] text-[#04182b] shadow-[0_4px_12px_rgba(215,174,70,0.42)]"
                         : "text-sky-200/85 group-hover:text-white"
                     }`}
                   >
@@ -655,7 +655,7 @@ export function DashboardSidebar({
 
                 {item.badge !== undefined && item.badge > 0 && (
                   <span
-                    className={`shrink-0 rounded-full bg-[#f04e18] px-1.5 py-0.5 text-[10px] font-black text-white ${
+                    className={`shrink-0 rounded-full bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_58%,#B88928_100%)] px-1.5 py-0.5 text-[10px] font-black text-[#04182b] ${
                       isCollapsed
                         ? "lg:absolute lg:top-1 lg:right-1.5 lg:px-1 lg:py-0 lg:text-[9px]"
                         : ""

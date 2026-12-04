@@ -278,7 +278,7 @@ export function UserDetailModal({
                     <button
                       type="button"
                       onClick={() => onOpenGrantPro(selectedUser)}
-                      className="h-9 cursor-pointer rounded-xl bg-[#f04e18] px-4 text-xs font-extrabold text-white hover:bg-[#d94110]"
+                      className="h-9 cursor-pointer rounded-xl bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] px-4 text-xs font-extrabold text-[#04182b] transition hover:brightness-105"
                     >
                       {selectedUser.isPremium
                         ? "+ Perpanjang Masa Aktif Pro"
@@ -383,7 +383,7 @@ export function UserDetailModal({
                       return (
                         <tr key={a.id}>
                           <td className="px-4 py-3 font-bold text-slate-900">
-                            <span className="mr-1.5 rounded bg-[#f04e18]/12 px-1.5 py-0.5 text-[10px] font-extrabold text-[#f04e18]">
+                            <span className="mr-1.5 rounded bg-[#F3D77D]/30 px-1.5 py-0.5 text-[10px] font-extrabold text-[#8A6418]">
                               {a.tryoutCategory}
                             </span>
                             {a.tryoutTitle}

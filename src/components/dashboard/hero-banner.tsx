@@ -36,7 +36,7 @@ export function DashboardHeroBanner({
   const [editingSlideId, setEditingSlideId] = useState<string>("");
   const [headingInput, setHeadingInput] = useState("");
   const [descInput, setDescInput] = useState("");
-  const [btnTextInput, setBtnTextInput] = useState("Continue Learning");
+  const [btnTextInput, setBtnTextInput] = useState("Mulai Belajar");
   const [btnLinkInput, setBtnLinkInput] = useState("/dashboard/modules");
   const [imagePreview, setImagePreview] = useState("");
   const [uploadingImg, setUploadingImg] = useState(false);
@@ -49,10 +49,7 @@ export function DashboardHeroBanner({
 
   const safeSlides = slides.length > 0 ? slides : [];
   const currentIndex = activeIndex >= safeSlides.length ? 0 : activeIndex;
-  const current = safeSlides[currentIndex];
-  const isUsingDefaultPreview = safeSlides.every((s) =>
-    s.id.startsWith("default-"),
-  );
+  const current = safeSlides[currentIndex] ?? null;
 
   useEffect(() => {
     if (safeSlides.length <= 1 || isPaused || manageOpen) return;
@@ -75,17 +72,17 @@ export function DashboardHeroBanner({
     setEditingSlideId("");
     setHeadingInput("");
     setDescInput("");
-    setBtnTextInput("Continue Learning");
+    setBtnTextInput("Mulai Belajar");
     setBtnLinkInput("/dashboard/modules");
     setImagePreview("");
     setUploadError("");
   }
 
   function startEditSlide(s: BannerSlideItem) {
-    setEditingSlideId(s.id.startsWith("default-") ? "" : s.id);
+    setEditingSlideId(s.id);
     setHeadingInput(s.heading);
     setDescInput(s.description);
-    setBtnTextInput(s.buttonText || "Continue Learning");
+    setBtnTextInput(s.buttonText || "Mulai Belajar");
     setBtnLinkInput(s.buttonLink || "/dashboard/modules");
     setImagePreview(s.imageUrl);
     setUploadError("");
@@ -120,146 +117,202 @@ export function DashboardHeroBanner({
     }
   }
 
-  if (!current) return null;
-
   return (
-    <section
-      aria-label="Informasi dan pengumuman utama"
-      onMouseEnter={() => setIsPaused(true)}
-      onMouseLeave={() => setIsPaused(false)}
-      className="relative min-h-[225px] overflow-hidden rounded-3xl bg-[#072c4d] text-white shadow-lg sm:min-h-[250px]"
-    >
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -top-24 -left-24 h-80 w-80 rounded-full bg-[#0c4f82]/60 blur-3xl"
-      />
-
-      {/* Gambar Kanan Menyatu Mulus dengan Alpha Mask */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-y-0 right-0 w-full sm:w-[68%]"
-      >
-        <img
-          key={current.id}
-          src={current.imageUrl}
-          alt=""
-          style={{
-            WebkitMaskImage:
-              "linear-gradient(to right, transparent 0%, rgba(0,0,0,0.15) 22%, rgba(0,0,0,0.75) 55%, black 85%)",
-            maskImage:
-              "linear-gradient(to right, transparent 0%, rgba(0,0,0,0.15) 22%, rgba(0,0,0,0.75) 55%, black 85%)",
-          }}
-          className="h-full w-full object-cover object-center opacity-50 transition-opacity duration-500 sm:opacity-85"
-        />
-      </div>
-
-      {/* Konten Utama Hero Banner */}
-      <div className="relative z-10 flex h-full flex-col justify-between p-6 sm:p-8">
-        {/* Bar Kontrol Kelola Banner yang Jelas & Kontras Khusus Admin */}
-        {isAdmin && (
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5">
-            <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-[#04182b]/80 px-3.5 py-1.5 text-[11px] font-bold text-sky-100 shadow-sm backdrop-blur-md">
-              <span
-                aria-hidden="true"
-                className={`h-2 w-2 rounded-full ${
-                  isUsingDefaultPreview ? "bg-amber-400" : "bg-emerald-400"
-                }`}
-              />
-              <span>
-                {isUsingDefaultPreview
-                  ? `Banner Contoh (${currentIndex + 1}/${safeSlides.length})`
-                  : `Banner Aktif Peserta (${currentIndex + 1}/${safeSlides.length})`}
-              </span>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {!current.id.startsWith("default-") && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    startEditSlide(current);
-                    setManageOpen(true);
-                  }}
-                  className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-white/30 bg-[#04182b]/75 px-3.5 text-xs font-extrabold text-white shadow-sm backdrop-blur-md transition hover:bg-white hover:text-[#072c4d]"
-                >
-                  Edit Slide Ini
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={() => {
-                  resetBannerForm();
-                  setManageOpen(true);
-                }}
-                className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-full bg-[#f04e18] px-4 text-xs font-extrabold text-white shadow-[0_6px_18px_rgba(240,78,24,0.45)] ring-2 ring-white/25 transition hover:bg-[#d94110]"
-              >
-                <svg
-                  className="h-3.5 w-3.5 shrink-0"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.3"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <rect x="3" y="3" width="18" height="18" rx="2" />
-                  <circle cx="8.5" cy="8.5" r="1.5" />
-                  <polyline points="21 15 16 10 5 21" />
-                </svg>
-                <span>Kelola Banner ({safeSlides.length})</span>
-              </button>
-            </div>
-          </div>
-        )}
-
-        <div className="max-w-md space-y-2">
-          <h1 className="text-2xl leading-tight font-extrabold tracking-tight text-white drop-shadow-xs sm:text-3xl">
-            {current.heading}
-          </h1>
-
-          <p className="text-xs leading-relaxed font-medium text-sky-100/95 sm:text-sm">
-            {current.description}
-          </p>
-
-          <div className="pt-3">
-            <Link
-              href={current.buttonLink || "/dashboard/modules"}
-              className="inline-flex h-11 items-center justify-center rounded-full bg-white px-6 text-xs font-extrabold text-[#072c4d] shadow-md transition hover:bg-sky-50"
-            >
-              {current.buttonText || "Continue Learning"}
-            </Link>
-          </div>
-        </div>
-
-        {safeSlides.length > 1 && (
+    <>
+      {current ? (
+        <section
+          aria-label="Informasi dan pengumuman utama"
+          onMouseEnter={() => setIsPaused(true)}
+          onMouseLeave={() => setIsPaused(false)}
+          className="relative min-h-[225px] overflow-hidden rounded-3xl bg-[#072c4d] text-white shadow-lg sm:min-h-[250px]"
+        >
           <div
-            role="tablist"
-            aria-label="Pilih slide banner"
-            className="mt-5 flex items-center gap-2"
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-24 -left-24 h-80 w-80 rounded-full bg-[#0c4f82]/60 blur-3xl"
+          />
+
+          {/* Gambar Kanan Menyatu Mulus dengan Alpha Mask */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 right-0 w-full sm:w-[68%]"
           >
-            {safeSlides.map((slide, idx) => {
-              const active = idx === currentIndex;
-              return (
-                <button
-                  key={slide.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  aria-label={`Tampilkan banner ${idx + 1}: ${slide.heading}`}
-                  onClick={() => setActiveIndex(idx)}
-                  className={`h-2 cursor-pointer rounded-full transition-all ${
-                    active
-                      ? "w-7 bg-white"
-                      : "w-2 bg-white/40 hover:bg-white/70"
-                  }`}
-                />
-              );
-            })}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              key={current.id}
+              src={current.imageUrl}
+              alt=""
+              style={{
+                WebkitMaskImage:
+                  "linear-gradient(to right, transparent 0%, rgba(0,0,0,0.15) 22%, rgba(0,0,0,0.75) 55%, black 85%)",
+                maskImage:
+                  "linear-gradient(to right, transparent 0%, rgba(0,0,0,0.15) 22%, rgba(0,0,0,0.75) 55%, black 85%)",
+              }}
+              className="h-full w-full object-cover object-center opacity-50 transition-opacity duration-500 sm:opacity-85"
+            />
           </div>
-        )}
-      </div>
+
+          {/* Konten Utama Hero Banner */}
+          <div className="relative z-10 flex h-full flex-col justify-between p-6 sm:p-8">
+            {isAdmin && (
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5">
+                <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-[#04182b]/80 px-3.5 py-1.5 text-[11px] font-bold text-sky-100 shadow-sm backdrop-blur-md">
+                  <span
+                    aria-hidden="true"
+                    className="h-2 w-2 rounded-full bg-emerald-400"
+                  />
+                  <span>
+                    Banner Aktif Peserta ({currentIndex + 1}/{safeSlides.length})
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      startEditSlide(current);
+                      setManageOpen(true);
+                    }}
+                    className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-white/30 bg-[#04182b]/75 px-3.5 text-xs font-extrabold text-white shadow-sm backdrop-blur-md transition hover:bg-white hover:text-[#072c4d]"
+                  >
+                    Edit Slide Ini
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      resetBannerForm();
+                      setManageOpen(true);
+                    }}
+                    className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-full bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] px-4 text-xs font-extrabold text-[#04182b] shadow-[0_6px_18px_rgba(215,174,70,0.42)] ring-2 ring-white/25 transition hover:brightness-105"
+                  >
+                    <svg
+                      className="h-3.5 w-3.5 shrink-0"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.3"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <rect x="3" y="3" width="18" height="18" rx="2" />
+                      <circle cx="8.5" cy="8.5" r="1.5" />
+                      <polyline points="21 15 16 10 5 21" />
+                    </svg>
+                    <span>Kelola Banner ({safeSlides.length})</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="max-w-md space-y-2">
+              <h1 className="text-2xl leading-tight font-extrabold tracking-tight text-white drop-shadow-xs sm:text-3xl">
+                {current.heading}
+              </h1>
+
+              <p className="text-xs leading-relaxed font-medium text-sky-100/95 sm:text-sm">
+                {current.description}
+              </p>
+
+              <div className="pt-3">
+                <Link
+                  href={current.buttonLink || "/dashboard/modules"}
+                  className="inline-flex h-11 items-center justify-center rounded-full bg-white px-6 text-xs font-extrabold text-[#072c4d] shadow-md transition hover:bg-sky-50"
+                >
+                  {current.buttonText || "Mulai Belajar"}
+                </Link>
+              </div>
+            </div>
+
+            {safeSlides.length > 1 && (
+              <div
+                role="tablist"
+                aria-label="Pilih slide banner"
+                className="mt-5 flex items-center gap-2"
+              >
+                {safeSlides.map((slide, idx) => {
+                  const active = idx === currentIndex;
+                  return (
+                    <button
+                      key={slide.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      aria-label={`Tampilkan banner ${idx + 1}: ${slide.heading}`}
+                      onClick={() => setActiveIndex(idx)}
+                      className={`h-2 cursor-pointer rounded-full transition-all ${
+                        active
+                          ? "w-7 bg-[#F3D77D]"
+                          : "w-2 bg-white/40 hover:bg-white/70"
+                      }`}
+                    />
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </section>
+      ) : isAdmin ? (
+        /* Fallback Kosong Khusus Admin (Tanpa Dummy, Dilengkapi Tombol Tambah Banner) */
+        <section
+          aria-label="Belum ada banner pengumuman"
+          className="relative overflow-hidden rounded-3xl border border-dashed border-[#0c4f82]/35 bg-[linear-gradient(135deg,#04182b_0%,#072c4d_60%,#0c4f82_100%)] p-6 text-white shadow-sm sm:p-8"
+        >
+          <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+            <div>
+              <span className="inline-block rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[10px] font-extrabold tracking-wider text-sky-200 uppercase">
+                Status Database Kosong
+              </span>
+              <h1 className="mt-2 text-lg font-extrabold text-white sm:text-xl">
+                Belum Ada Data Banner Pengumuman
+              </h1>
+              <p className="mt-1 max-w-xl text-xs leading-relaxed text-sky-100/80 sm:text-sm">
+                Saat ini belum ada slide banner yang disimpan di database. Klik tombol di kanan untuk menambahkan banner resmi pertama bagi peserta.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                resetBannerForm();
+                setManageOpen(true);
+              }}
+              className="inline-flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-full bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] px-5 text-xs font-extrabold text-[#04182b] shadow-[0_6px_18px_rgba(215,174,70,0.38)] transition hover:brightness-105"
+            >
+              <span>+ Tambah Banner Pertama</span>
+            </button>
+          </div>
+        </section>
+      ) : (
+        /* Fallback Kosong Khusus Peserta (Tanpa Gambar Dummy) */
+        <section
+          aria-label="Belum ada banner pengumuman"
+          className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-slate-300 bg-white px-6 py-10 text-center shadow-2xs"
+        >
+          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#072c4d]/[0.07] text-[#072c4d]/75">
+            <svg
+              className="h-5 w-5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <rect x="3" y="4" width="18" height="16" rx="2.5" />
+              <circle cx="8.5" cy="9.5" r="1.5" />
+              <path d="m21 15-5-5L5 20" />
+            </svg>
+          </div>
+          <p className="mt-3 text-sm font-extrabold text-[#072c4d]">
+            Belum ada banner pengumuman saat ini
+          </p>
+          <p className="mt-1 max-w-md text-xs text-slate-500">
+            Informasi kegiatan dan pengumuman resmi terbaru dari ABDI Institute akan muncul di sini.
+          </p>
+        </section>
+      )}
 
       {/* Modal Admin: Kelola Slide Banner (Tambah, Edit, & Hapus) */}
       {isAdmin && manageOpen && (
@@ -290,56 +343,53 @@ export function DashboardHeroBanner({
 
             {/* Daftar Slide Aktif Saat Ini */}
             <div className="mt-4 space-y-2">
-              <div className="flex items-center justify-between">
-                <p className="text-xs font-extrabold text-slate-700">
-                  Daftar Slide Saat Ini ({safeSlides.length})
-                </p>
-                {isUsingDefaultPreview && (
-                  <span className="rounded-md bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">
-                    Masih menampilkan slide contoh bawaan
-                  </span>
-                )}
-              </div>
+              <p className="text-xs font-extrabold text-slate-700">
+                Daftar Slide Tersimpan ({safeSlides.length})
+              </p>
 
-              {safeSlides.map((s, idx) => {
-                const isDefault = s.id.startsWith("default-");
-                const isBeingEdited = editingSlideId === s.id;
+              {safeSlides.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 px-4 py-6 text-center text-xs text-slate-500">
+                  Belum ada slide banner yang tersimpan di database.
+                </div>
+              ) : (
+                safeSlides.map((s, idx) => {
+                  const isBeingEdited = editingSlideId === s.id;
 
-                return (
-                  <div
-                    key={s.id}
-                    className={`flex items-center justify-between gap-3 rounded-2xl border p-2.5 ${
-                      isBeingEdited
-                        ? "border-[#072c4d] bg-sky-50/60"
-                        : "border-slate-200 bg-slate-50"
-                    }`}
-                  >
-                    <div className="flex min-w-0 items-center gap-3">
-                      <img
-                        src={s.imageUrl}
-                        alt=""
-                        className="h-12 w-18 shrink-0 rounded-xl border border-slate-200 object-cover"
-                      />
-                      <div className="min-w-0">
-                        <p className="truncate text-xs font-extrabold text-slate-900">
-                          {idx + 1}. {s.heading}
-                        </p>
-                        <p className="truncate text-[11px] text-slate-500">
-                          Tombol: {s.buttonText} ({s.buttonLink})
-                        </p>
+                  return (
+                    <div
+                      key={s.id}
+                      className={`flex items-center justify-between gap-3 rounded-2xl border p-2.5 ${
+                        isBeingEdited
+                          ? "border-[#072c4d] bg-sky-50/60"
+                          : "border-slate-200 bg-slate-50"
+                      }`}
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={s.imageUrl}
+                          alt=""
+                          className="h-12 w-18 shrink-0 rounded-xl border border-slate-200 object-cover"
+                        />
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-extrabold text-slate-900">
+                            {idx + 1}. {s.heading}
+                          </p>
+                          <p className="truncate text-[11px] text-slate-500">
+                            Tombol: {s.buttonText} ({s.buttonLink})
+                          </p>
+                        </div>
                       </div>
-                    </div>
 
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => startEditSlide(s)}
-                        className="cursor-pointer rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-extrabold text-[#072c4d] hover:bg-sky-50"
-                      >
-                        {isDefault ? "Jadikan Template" : "Edit"}
-                      </button>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => startEditSlide(s)}
+                          className="cursor-pointer rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-extrabold text-[#072c4d] hover:bg-sky-50"
+                        >
+                          Edit
+                        </button>
 
-                      {!isDefault && (
                         <button
                           type="button"
                           onClick={async () => {
@@ -351,11 +401,11 @@ export function DashboardHeroBanner({
                         >
                           Hapus
                         </button>
-                      )}
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })
+              )}
             </div>
 
             {/* Form Tambah / Edit Slide */}
@@ -376,7 +426,7 @@ export function DashboardHeroBanner({
                   <button
                     type="button"
                     onClick={resetBannerForm}
-                    className="cursor-pointer text-xs font-bold text-[#f04e18] underline"
+                    className="cursor-pointer text-xs font-bold text-[#9A701C] underline"
                   >
                     Batal Edit (Buat Baru)
                   </button>
@@ -513,6 +563,7 @@ export function DashboardHeroBanner({
                   className="mt-2 h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-xs text-slate-900 focus:border-[#072c4d] focus:bg-white focus:outline-none"
                 />
                 {imagePreview && (
+                  // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={imagePreview}
                     alt="Pratinjau gambar banner"
@@ -537,7 +588,7 @@ export function DashboardHeroBanner({
                 <button
                   type="submit"
                   disabled={isPending || uploadingImg}
-                  className="h-10 cursor-pointer rounded-xl bg-[#072c4d] px-5 text-xs font-extrabold text-white shadow-sm hover:bg-[#04182b] disabled:opacity-60"
+                  className="h-10 cursor-pointer rounded-xl bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] px-5 text-xs font-extrabold text-[#04182b] shadow-sm transition hover:brightness-105 disabled:opacity-60"
                 >
                   {isPending
                     ? "Menyimpan..."
@@ -550,6 +601,6 @@ export function DashboardHeroBanner({
           </div>
         </div>
       )}
-    </section>
+    </>
   );
 }

@@ -189,7 +189,7 @@ function CoverImageField({
               className="h-full w-full object-cover object-center opacity-85"
             />
           </div>
-          <span className="relative z-10 w-fit rounded-md bg-[#f04e18] px-2 py-0.5 text-[10px] font-extrabold uppercase">
+          <span className="relative z-10 w-fit rounded-md bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_58%,#B88928_100%)] px-2 py-0.5 text-[10px] font-extrabold text-[#04182b] uppercase">
             {previewBadge}
           </span>
           <p className="relative z-10 line-clamp-1 max-w-[75%] text-xs font-extrabold text-white">
@@ -456,12 +456,12 @@ export function TryoutsCatalog({
                 {/* Header Gradasi Biru Kartu + Pita Lipat 3D di Kiri Atas */}
                 <div className="relative h-36">
                   <div className="absolute top-3.5 -left-2 z-20 select-none">
-                    <div className="flex items-center rounded-r-full bg-[#f04e18] px-3.5 py-1 text-[11px] font-extrabold tracking-wide text-white shadow-[0_4px_10px_rgba(240,78,24,0.38)]">
+                    <div className="flex items-center rounded-r-full bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_58%,#B88928_100%)] px-3.5 py-1 text-[11px] font-extrabold tracking-wide text-[#04182b] shadow-[0_4px_10px_rgba(215,174,70,0.4)]">
                       <span>{to.category}</span>
                     </div>
                     <span
                       aria-hidden="true"
-                      className="block h-0 w-0 border-t-[7px] border-t-[#9e2f0a] border-l-[8px] border-l-transparent"
+                      className="block h-0 w-0 border-t-[7px] border-t-[#7A5915] border-l-[8px] border-l-transparent"
                     />
                   </div>
 
@@ -950,7 +950,7 @@ export function TryoutsCatalog({
                           <span className="rounded-md bg-[#072c4d] px-2 py-0.5 text-[10px] font-extrabold text-white">
                             #{q.sortOrder}
                           </span>
-                          <span className="rounded-md bg-orange-100 px-1.5 py-0.5 text-[10px] font-extrabold text-[#f04e18]">
+                          <span className="rounded-md bg-[#F3D77D]/30 px-1.5 py-0.5 text-[10px] font-extrabold text-[#8A6418]">
                             {q.section}
                           </span>
                           <span className="truncate text-xs font-semibold text-slate-800">

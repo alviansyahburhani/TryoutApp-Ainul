@@ -196,7 +196,7 @@ export function UserSubRiwayatInvoice({
                 }}
                 className={`relative flex shrink-0 cursor-pointer items-center gap-2 px-4 py-3.5 text-xs font-extrabold whitespace-nowrap transition ${
                   selected
-                    ? "text-[#f04e18]"
+                    ? "text-[#8A6418]"
                     : "text-slate-600 hover:text-[#072c4d]"
                 }`}
               >
@@ -205,7 +205,7 @@ export function UserSubRiwayatInvoice({
                   <span
                     className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
                       selected
-                        ? "bg-[#f04e18] text-white"
+                        ? "bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_58%,#B88928_100%)] text-[#04182b]"
                         : "bg-slate-200/90 text-slate-700"
                     }`}
                   >
@@ -215,7 +215,7 @@ export function UserSubRiwayatInvoice({
                 {selected && (
                   <span
                     aria-hidden="true"
-                    className="absolute right-2 bottom-0 left-2 h-0.5 rounded-t-full bg-[#f04e18]"
+                    className="absolute right-2 bottom-0 left-2 h-0.5 rounded-t-full bg-[#D7AE46]"
                   />
                 )}
               </button>
@@ -303,7 +303,7 @@ export function UserSubRiwayatInvoice({
                       <p className="text-[11px] font-semibold text-slate-500">
                         Total Pesanan
                       </p>
-                      <p className="text-xl font-black text-[#f04e18]">
+                      <p className="text-xl font-black text-[#9A701C]">
                         {formatRupiah(o.totalAmount)}
                       </p>
                     </div>
@@ -317,7 +317,7 @@ export function UserSubRiwayatInvoice({
                           Batas Waktu Pembayaran (sebelum{" "}
                           {formatBillingDateTime(o.expiresAtIso)})
                         </span>
-                        <span className="rounded-lg bg-[#f04e18] px-3 py-1 font-mono text-xs font-black text-white shadow-2xs">
+                        <span className="rounded-lg bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_58%,#B88928_100%)] px-3 py-1 font-mono text-xs font-black text-[#04182b] shadow-2xs">
                           {remainingMs > 0
                             ? formatRemainingHms(remainingMs)
                             : "00:00:00"}
@@ -416,7 +416,7 @@ export function UserSubRiwayatInvoice({
                         </button>
                         <Link
                           href="/dashboard/chat"
-                          className="inline-flex h-9 items-center rounded-xl bg-[#f04e18] px-4 text-xs font-extrabold text-white shadow-2xs hover:bg-[#d94110]"
+                          className="inline-flex h-9 items-center rounded-xl bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] px-4 text-xs font-extrabold text-[#04182b] shadow-2xs transition hover:brightness-105"
                         >
                           Kirim Bukti via Chat
                         </Link>
@@ -519,7 +519,7 @@ export function UserSubRiwayatInvoice({
           className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-xs"
         >
           <div className="w-full max-w-sm rounded-3xl bg-white p-5 text-center shadow-2xl">
-            <p className="text-xs font-extrabold text-[#f04e18]">
+            <p className="text-xs font-extrabold text-[#9A701C]">
               Tagihan #{previewQrisOrder.invoiceNo} •{" "}
               {formatRupiah(previewQrisOrder.totalAmount)}
             </p>

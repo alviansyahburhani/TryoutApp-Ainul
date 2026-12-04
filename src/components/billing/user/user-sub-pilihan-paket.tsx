@@ -90,7 +90,7 @@ export function UserSubPilihanPaket({
           </div>
           <Link
             href="/dashboard/billing/invoice"
-            className="inline-flex h-9 shrink-0 items-center rounded-xl bg-[#f04e18] px-4 text-xs font-extrabold text-white shadow-2xs hover:bg-[#d94110]"
+            className="inline-flex h-9 shrink-0 items-center rounded-xl bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] px-4 text-xs font-extrabold text-[#04182b] shadow-2xs transition hover:brightness-105"
           >
             Buka Pesanan &amp; Invoice
           </Link>
@@ -146,7 +146,7 @@ export function UserSubPilihanPaket({
                         Masa Aktif {p.durationDays} Hari
                       </span>
                       {isFeatured && (
-                        <span className="rounded-full bg-[#f04e18]/15 px-2.5 py-0.5 text-[10px] font-extrabold text-[#f04e18] uppercase">
+                        <span className="rounded-full bg-[#F3D77D]/30 px-2.5 py-0.5 text-[10px] font-extrabold text-[#8A6418] uppercase">
                           Populer
                         </span>
                       )}
@@ -196,7 +196,7 @@ export function UserSubPilihanPaket({
                     type="button"
                     disabled={Boolean(activeOngoingOrder)}
                     onClick={() => openCheckoutModal(p)}
-                    className="mt-6 h-11 w-full cursor-pointer rounded-xl bg-[#f04e18] px-5 text-xs font-extrabold text-white shadow-sm transition hover:bg-[#d94110] disabled:cursor-not-allowed disabled:opacity-50"
+                    className="mt-6 h-11 w-full cursor-pointer rounded-xl bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] px-5 text-xs font-extrabold text-[#04182b] shadow-sm transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {activeOngoingOrder
                       ? "Selesaikan Pesanan Aktif Dulu"
@@ -254,7 +254,7 @@ export function UserSubPilihanPaket({
 
               <div className="flex items-center justify-between rounded-2xl border border-sky-200 bg-sky-50/70 px-4 py-3.5">
                 <span className="font-bold text-slate-700">Total Tagihan</span>
-                <span className="text-xl font-black text-[#f04e18]">
+                <span className="text-xl font-black text-[#9A701C]">
                   {formatRupiah(selectedPlan.price)}
                 </span>
               </div>
@@ -324,7 +324,7 @@ export function UserSubPilihanPaket({
                 <button
                   type="submit"
                   disabled={methods.length === 0}
-                  className="h-10 cursor-pointer rounded-xl bg-[#f04e18] px-5 font-extrabold text-white shadow-sm hover:bg-[#d94110] disabled:opacity-50"
+                  className="h-10 cursor-pointer rounded-xl bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] px-5 font-extrabold text-[#04182b] shadow-sm transition hover:brightness-105 disabled:opacity-50"
                 >
                   Buat Pesanan (Checkout)
                 </button>

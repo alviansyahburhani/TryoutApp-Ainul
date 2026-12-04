@@ -113,7 +113,7 @@ export function SubVerifikasiOrders({
             <button
               type="button"
               onClick={onSwitchToGrantTab}
-              className="h-10 cursor-pointer rounded-xl bg-[#f04e18] px-4 text-xs font-extrabold whitespace-nowrap text-white shadow-2xs transition hover:bg-[#d94110]"
+              className="h-10 cursor-pointer rounded-xl bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] px-4 text-xs font-extrabold whitespace-nowrap text-[#04182b] shadow-2xs transition hover:brightness-105"
             >
               + Berikan Paket Langsung
             </button>
@@ -271,7 +271,7 @@ export function SubVerifikasiOrders({
                         <p className="text-[11px] text-slate-500">
                           Durasi: {o.planDurationDays} Hari
                         </p>
-                        <p className="mt-0.5 text-sm font-black text-[#f04e18]">
+                        <p className="mt-0.5 text-sm font-black text-[#9A701C]">
                           {formatRupiah(o.totalAmount)}
                         </p>
                       </div>
@@ -437,7 +437,7 @@ export function SubVerifikasiOrders({
                           <p className="text-[11px] text-slate-500">
                             Durasi: {o.planDurationDays} Hari
                           </p>
-                          <p className="mt-1 text-sm font-black whitespace-nowrap text-[#f04e18]">
+                          <p className="mt-1 text-sm font-black whitespace-nowrap text-[#9A701C]">
                             {formatRupiah(o.totalAmount)}
                           </p>
                         </td>

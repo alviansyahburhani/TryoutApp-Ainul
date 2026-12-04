@@ -9,6 +9,10 @@ function createPrismaClient() {
   return new PrismaClient({ adapter });
 }
 
-export const prisma = globalForPrisma.prisma ?? createPrismaClient();
+const cachedClient = globalForPrisma.prisma;
+const hasLatestModels =
+  cachedClient && "landingConfig" in (cachedClient as Record<string, unknown>);
+
+export const prisma = hasLatestModels ? cachedClient : createPrismaClient();
 
 if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;

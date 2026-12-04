@@ -210,7 +210,7 @@ export function AdminTrendChartCard({
                   <span
                     aria-hidden="true"
                     className="h-2 w-2 rounded-full"
-                    style={{ backgroundColor: item.colorHex === "#072c4d" && active ? "#f04e18" : item.colorHex }}
+                    style={{ backgroundColor: item.colorHex === "#072c4d" && active ? "#F3D77D" : item.colorHex }}
                   />
                   <span>{item.label}</span>
                 </button>
@@ -359,7 +359,7 @@ export function AdminTrendChartCard({
                 }}
                 className={`cursor-pointer rounded-xl px-3 py-1.5 text-xs font-black transition ${
                   active
-                    ? "bg-[#f04e18] text-white shadow-2xs"
+                    ? "bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] text-[#04182b] shadow-2xs"
                     : "text-slate-600 hover:bg-white hover:text-[#072c4d]"
                 }`}
               >
@@ -484,7 +484,7 @@ export function AdminTrendChartCard({
                       rx={3}
                       fill={
                         isFocused
-                          ? "#f04e18"
+                          ? "#D7AE46"
                           : c.pt.value > 0
                             ? meta.colorHex
                             : "#cbd5e1"
@@ -535,11 +535,11 @@ export function AdminTrendChartCard({
                     style={{
                       left: `${(c.x / SVG_W) * 100}%`,
                       top: `${(c.y / SVG_H) * 100}%`,
-                      backgroundColor: isFocused ? "#f04e18" : meta.colorHex,
+                      backgroundColor: isFocused ? "#D7AE46" : meta.colorHex,
                     }}
                     className={`pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white transition-transform ${
                       isFocused
-                        ? "z-20 h-3.5 w-3.5 scale-110 shadow-sm ring-2 ring-[#f04e18]/30"
+                        ? "z-20 h-3.5 w-3.5 scale-110 shadow-sm ring-2 ring-[#D7AE46]/35"
                         : "z-10 h-2.5 w-2.5"
                     }`}
                   />
@@ -589,7 +589,7 @@ export function AdminTrendChartCard({
           <p className="text-[10px] font-extrabold tracking-wider text-slate-400 uppercase">
             Puncak Tertinggi
           </p>
-          <p className="mt-0.5 truncate text-sm font-black text-[#f04e18]">
+          <p className="mt-0.5 truncate text-sm font-black text-[#9A701C]">
             {stats.peakBucket
               ? `${meta.formatValue(stats.peakBucket.value)} (${stats.peakBucket.labelShort})`
               : "-"}

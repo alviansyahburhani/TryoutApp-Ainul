@@ -404,7 +404,7 @@ export function QuestionListBuilder({
             Download Template CSV
           </button>
 
-          <label className="flex h-8 cursor-pointer items-center gap-1.5 rounded-xl bg-[#f04e18] px-3 text-[11px] font-bold text-white shadow-2xs transition hover:bg-[#d94110]">
+          <label className="flex h-8 cursor-pointer items-center gap-1.5 rounded-xl bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] px-3 text-[11px] font-extrabold text-[#04182b] shadow-2xs transition hover:brightness-105">
             <span>Import Excel / CSV</span>
             <input
               type="file"

@@ -434,7 +434,7 @@ export function LandingSettingsForm({
             type="button"
             disabled={saving || uploading}
             onClick={handleSave}
-            className="h-10 cursor-pointer rounded-xl bg-[#f04e18] px-5 text-xs font-extrabold text-white shadow-sm hover:bg-[#d94110] disabled:opacity-50"
+            className="h-10 cursor-pointer rounded-xl bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] px-5 text-xs font-extrabold text-[#04182b] shadow-sm transition hover:brightness-105 disabled:opacity-50"
           >
             {saving ? "Menyimpan..." : "Simpan Pengaturan"}
           </button>
@@ -514,7 +514,7 @@ export function LandingHeroEditor({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-full border border-white/25 bg-[#04182b]/85 px-4 text-xs font-extrabold text-white shadow-lg backdrop-blur-md transition hover:border-[#f04e18] hover:bg-[#f04e18]"
+        className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-full border border-white/25 bg-[#04182b]/85 px-4 text-xs font-extrabold text-white shadow-lg backdrop-blur-md transition hover:border-[#D7AE46] hover:bg-[#D7AE46] hover:text-[#04182b]"
       >
         <svg
           className="h-3.5 w-3.5 shrink-0"

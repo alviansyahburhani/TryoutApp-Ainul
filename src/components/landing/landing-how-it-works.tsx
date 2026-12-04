@@ -123,7 +123,15 @@ export function HowItWorksInteractiveCard({
     setActiveIdx(idx);
   }
 
-  if (total === 0) return null;
+  if (total === 0) {
+    return (
+      <div className="rounded-3xl border border-dashed border-white/20 bg-[#072c4d] px-6 py-14 text-center text-white">
+        <p className="text-sm font-extrabold">
+          Belum ada data panduan cara kerja saat ini
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -201,7 +209,27 @@ export function HowItWorksInteractiveCard({
                       className="h-full w-full object-cover"
                     />
                   ) : (
-                    <div className="h-full w-full bg-[linear-gradient(145deg,#072c4d_0%,#0c4f82_55%,#1265a3_100%)]" />
+                    <div className="flex h-full w-full flex-col items-center justify-center bg-[linear-gradient(145deg,#072c4d_0%,#0c4f82_55%,#1265a3_100%)] px-6 text-center">
+                      <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/10 text-sky-200/80">
+                        <svg
+                          className="h-5 w-5"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.8"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <rect x="3" y="3" width="18" height="18" rx="3" />
+                          <circle cx="8.5" cy="8.5" r="1.5" />
+                          <path d="m21 15-5-5L5 21" />
+                        </svg>
+                      </div>
+                      <p className="mt-3 text-xs font-bold text-sky-100/80 sm:text-sm">
+                        Belum ada gambar pada langkah ini
+                      </p>
+                    </div>
                   )}
                 </div>
               );

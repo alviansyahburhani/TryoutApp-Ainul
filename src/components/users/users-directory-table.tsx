@@ -80,7 +80,7 @@ export function UsersDirectoryTableSection({
             <span
               className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold ${
                 activeRoleTab === "PARTICIPANT"
-                  ? "bg-[#f04e18] text-white"
+                  ? "bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_58%,#B88928_100%)] text-[#04182b]"
                   : "bg-slate-200 text-slate-700"
               }`}
             >
@@ -103,7 +103,7 @@ export function UsersDirectoryTableSection({
             <span
               className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold ${
                 activeRoleTab === "ADMIN"
-                  ? "bg-[#f04e18] text-white"
+                  ? "bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_58%,#B88928_100%)] text-[#04182b]"
                   : "bg-slate-200 text-slate-700"
               }`}
             >
@@ -171,7 +171,7 @@ export function UsersDirectoryTableSection({
       {/* Info Urutan Otomatis Real-Time */}
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-sky-50/80 px-3.5 py-2.5 text-xs text-[#072c4d]">
         <div className="flex items-center gap-2 font-semibold">
-          <span className="inline-block h-2 w-2 rounded-full bg-[#f04e18]" />
+          <span className="inline-block h-2 w-2 rounded-full bg-[#D7AE46]" />
           <span>
             Diurutkan otomatis berdasarkan <strong>Aktivitas Terbaru</strong>{" "}
             (Pengguna Baru, Login Baru, Update Data Diri, &amp; Upgrade Pro
@@ -321,7 +321,7 @@ export function UsersDirectoryTableSection({
                       <button
                         type="button"
                         onClick={() => onOpenGrantPro(u)}
-                        className="h-8 cursor-pointer rounded-lg bg-[#f04e18] px-3 text-[11px] font-extrabold text-white transition hover:bg-[#d94110]"
+                        className="h-8 cursor-pointer rounded-lg bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] px-3 text-[11px] font-extrabold text-[#04182b] transition hover:brightness-105"
                       >
                         {u.isPremium ? "+ Perpanjang Pro" : "Beri Pro"}
                       </button>
@@ -500,7 +500,7 @@ export function UsersDirectoryTableSection({
                           <td className="px-3.5 py-4 align-top">
                             {u.isPremium ? (
                               <div className="space-y-1">
-                                <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#f04e18] to-amber-500 px-2.5 py-0.5 text-[10px] font-extrabold whitespace-nowrap text-white shadow-2xs">
+                                <span className="inline-flex items-center gap-1 rounded-full bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_58%,#B88928_100%)] px-2.5 py-0.5 text-[10px] font-extrabold whitespace-nowrap text-[#04182b] shadow-2xs">
                                   PRO / PREMIUM
                                 </span>
                                 <p className="font-bold text-slate-800">
@@ -600,7 +600,7 @@ export function UsersDirectoryTableSection({
                             <button
                               type="button"
                               onClick={() => onOpenGrantPro(u)}
-                              className="h-8 cursor-pointer rounded-lg bg-[#f04e18] px-2.5 text-[11px] font-extrabold text-white transition hover:bg-[#d94110]"
+                              className="h-8 cursor-pointer rounded-lg bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] px-2.5 text-[11px] font-extrabold text-[#04182b] transition hover:brightness-105"
                             >
                               {u.isPremium ? "+ Perpanjang Pro" : "Beri Pro"}
                             </button>

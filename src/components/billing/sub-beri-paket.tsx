@@ -260,7 +260,7 @@ export function SubBeriPaket({
                           {plan.durationDays} Hari
                         </span>
                       </div>
-                      <p className="mt-1 text-sm font-black text-[#f04e18]">
+                      <p className="mt-1 text-sm font-black text-[#9A701C]">
                         {formatRupiah(plan.price)}
                       </p>
                     </button>
@@ -365,7 +365,7 @@ export function SubBeriPaket({
                         type="checkbox"
                         checked={confirmExtension}
                         onChange={(e) => setConfirmExtension(e.target.checked)}
-                        className="mt-0.5 h-4 w-4 accent-[#f04e18]"
+                        className="mt-0.5 h-4 w-4 accent-[#B88928]"
                       />
                       <span className="text-[11px] leading-snug font-bold text-slate-800">
                         Ya, ini benar tambahan/perpanjangan paket resmi (bukan input ganda).
@@ -401,7 +401,7 @@ export function SubBeriPaket({
               <button
                 type="submit"
                 disabled={isSubmitBlocked}
-                className="mt-6 h-11 w-full cursor-pointer rounded-xl bg-[#f04e18] px-5 text-xs font-extrabold text-white shadow-md transition hover:bg-[#d94110] disabled:cursor-not-allowed disabled:opacity-50"
+                className="mt-6 h-11 w-full cursor-pointer rounded-xl bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] px-5 text-xs font-extrabold text-[#04182b] shadow-md transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {submittingLocal
                   ? "Memproses..."

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireAdminUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/prisma";
+import { deleteFileFromStorage } from "@/lib/storage";
 
 export type BannerActionState = {
   error?: string;
@@ -72,7 +73,7 @@ export async function saveBannerAction(
     id: rawId || undefined,
     heading: formData.get("heading"),
     description: formData.get("description"),
-    buttonText: formData.get("buttonText") || "Continue Learning",
+    buttonText: formData.get("buttonText") || "Mulai Belajar",
     buttonLink: formData.get("buttonLink") || "/dashboard/modules",
     imageUrl: formData.get("imageUrl"),
   });
@@ -92,10 +93,19 @@ export async function saveBannerAction(
     const { id, ...data } = parsed.data;
 
     if (id && !id.startsWith("default-")) {
+      const existing = await prisma.dashboardBanner.findUnique({
+        where: { id },
+        select: { imageUrl: true },
+      });
+
       const updated = await prisma.dashboardBanner.update({
         where: { id },
         data,
       });
+
+      if (existing?.imageUrl && existing.imageUrl !== data.imageUrl) {
+        await deleteFileFromStorage(existing.imageUrl);
+      }
 
       await prisma.auditLog.create({
         data: {
@@ -144,9 +154,18 @@ export const createBannerAction = saveBannerAction;
 export async function deleteBannerAction(bannerId: string) {
   const admin = await requireAdminUser();
   try {
+    const existing = await prisma.dashboardBanner.findUnique({
+      where: { id: bannerId },
+      select: { imageUrl: true },
+    });
+
     await prisma.dashboardBanner.delete({
       where: { id: bannerId },
     });
+
+    if (existing?.imageUrl) {
+      await deleteFileFromStorage(existing.imageUrl);
+    }
     await prisma.auditLog.create({
       data: {
         actorId: admin.id,

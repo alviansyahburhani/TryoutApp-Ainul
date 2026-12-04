@@ -61,7 +61,7 @@ export function AdminKpiCards({ kpi }: { kpi: AdminKpiMetrics }) {
           <p className="text-[11px] font-extrabold tracking-wide text-slate-500 uppercase">
             Member Pro Aktif
           </p>
-          <span className="rounded-full bg-orange-50 px-2 py-0.5 text-[10px] font-black text-[#f04e18]">
+          <span className="rounded-full bg-[#F3D77D]/25 px-2 py-0.5 text-[10px] font-black text-[#8A6418]">
             PRO AKTIF
           </span>
         </div>
@@ -121,7 +121,7 @@ export function AdminKpiCards({ kpi }: { kpi: AdminKpiMetrics }) {
 
         <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
           <div
-            className="h-full rounded-full bg-gradient-to-r from-[#072c4d] to-[#f04e18]"
+            className="h-full rounded-full bg-gradient-to-r from-[#072c4d] to-[#D7AE46]"
             style={{
               width: `${Math.min(100, Math.max(kpi.conversionRatePct, 3))}%`,
             }}

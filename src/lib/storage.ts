@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 const DEFAULT_SUPABASE_URL = "https://ogmnxetftuzfbzfhbbhf.supabase.co";
@@ -228,4 +228,92 @@ export async function uploadFileToStorage(
     storage: "local",
     fileName: file.name,
   };
+}
+
+/**
+ * Menghapus 1 file lama dari Supabase Storage (`tryout-files`) atau folder lokal (`public/uploads/...`).
+ * Hanya mengeksekusi penghapusan bila URL terverifikasi milik storage aplikasi sendiri (`isTrustedStorageUrl`),
+ * dan dibungkus aman agar kegagalan jaringan tidak pernah menggagalkan transaksi database utama.
+ */
+export async function deleteFileFromStorage(
+  rawUrl: string | null | undefined,
+): Promise<boolean> {
+  const url = (rawUrl ?? "").trim();
+  if (!url || !isTrustedStorageUrl(url)) {
+    return false;
+  }
+
+  // 1. Penghapusan File Lokal (`/uploads/<folder>/<filename>`)
+  if (url.startsWith("/uploads/")) {
+    try {
+      const uploadsRoot = path.resolve(process.cwd(), "public", "uploads");
+      const relativeSubpath = url.replace(/^\/uploads\//, "");
+      const targetPath = path.resolve(uploadsRoot, relativeSubpath);
+
+      if (
+        !targetPath.startsWith(uploadsRoot + path.sep) &&
+        targetPath !== uploadsRoot
+      ) {
+        return false;
+      }
+
+      await unlink(targetPath);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  // 2. Penghapusan Objek di Bucket Supabase Storage (`tryout-files`)
+  const supabaseUrl = (
+    process.env.NEXT_PUBLIC_SUPABASE_URL || DEFAULT_SUPABASE_URL
+  ).replace(/\/$/, "");
+  const publicPrefix = `${supabaseUrl}/storage/v1/object/public/${BUCKET_NAME}/`;
+
+  if (!url.startsWith(publicPrefix)) {
+    return false;
+  }
+
+  const objectPath = url.slice(publicPrefix.length);
+  if (!objectPath || objectPath.includes("..")) {
+    return false;
+  }
+
+  const serviceKey =
+    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() ||
+    "";
+  if (!serviceKey) {
+    return false;
+  }
+
+  try {
+    const res = await fetch(
+      `${supabaseUrl}/storage/v1/object/${BUCKET_NAME}/${objectPath}`,
+      {
+        method: "DELETE",
+        headers: {
+          Authorization: `Bearer ${serviceKey}`,
+          apikey: serviceKey,
+        },
+      },
+    );
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Menghapus sekumpulan URL file lama secara paralel (otomatis melewati duplikat & nilai kosong).
+ */
+export async function deleteFilesFromStorage(
+  urls: Array<string | null | undefined>,
+): Promise<void> {
+  const uniqueUrls = Array.from(
+    new Set(urls.map((u) => (u ?? "").trim()).filter(Boolean)),
+  );
+  if (uniqueUrls.length === 0) return;
+
+  await Promise.allSettled(uniqueUrls.map((u) => deleteFileFromStorage(u)));
 }

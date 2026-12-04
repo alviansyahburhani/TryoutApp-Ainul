@@ -189,7 +189,7 @@ export function ActiveOrderTopStrip({
                 <p className="text-[11px] font-bold text-slate-500 uppercase">
                   Nominal Tagihan
                 </p>
-                <p className="mt-0.5 text-lg font-black text-[#f04e18]">
+                <p className="mt-0.5 text-lg font-black text-[#9A701C]">
                   {formatRupiah(order.totalAmount)}
                 </p>
                 <p className="mt-0.5 text-[11px] text-slate-600">
@@ -422,7 +422,7 @@ export function SystemOrderBubbleCard({
           </p>
           <p>
             Nominal:{" "}
-            <strong className="text-[#f04e18]">
+            <strong className="text-[#9A701C]">
               {formatRupiah(order.totalAmount)}
             </strong>
           </p>

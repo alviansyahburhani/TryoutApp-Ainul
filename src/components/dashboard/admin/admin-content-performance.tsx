@@ -151,7 +151,7 @@ export function AdminContentPerformance({
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
-                      <span className="shrink-0 rounded bg-orange-50 px-1.5 py-0.5 text-[10px] font-extrabold text-[#f04e18]">
+                      <span className="shrink-0 rounded bg-[#F3D77D]/25 px-1.5 py-0.5 text-[10px] font-extrabold text-[#8A6418]">
                         {m.category}
                       </span>
                       {!m.isPublished && (

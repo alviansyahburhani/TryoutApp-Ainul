@@ -31,7 +31,7 @@ export function AdminLandingPageClient({
                 ? "Gambar Terpasang"
                 : "Biru Polos (Tanpa Gambar)"}
             </span>
-            <span className="rounded-full bg-orange-100 px-2.5 py-0.5 text-[11px] font-extrabold text-[#c2410c]">
+            <span className="rounded-full bg-[#F3D77D]/30 px-2.5 py-0.5 text-[11px] font-extrabold text-[#8A6418]">
               {savedConfig.isCustomAnnouncement
                 ? "Notifikasi Kustom"
                 : "Notifikasi Bawaan"}
@@ -114,7 +114,7 @@ export function AdminLandingPageClient({
                   <span>Modul &amp; Tryout</span>
                   <span>Paket Pro</span>
                 </div>
-                <span className="rounded-full bg-[#f04e18] p-[2px]">
+                <span className="rounded-full bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] p-[2px]">
                   <span className="block rounded-full bg-[#072c4d] px-2.5 py-0.5 text-[10px] font-extrabold text-white">
                     Daftar Gratis
                   </span>
@@ -134,11 +134,11 @@ export function AdminLandingPageClient({
                   Kuasai materi TWK, TIU, dan TKP lewat modul PDF interaktif dan
                   simulasi CAT berbasis waktu nyata.
                 </p>
-                <div className="inline-flex items-center rounded-full bg-[#f04e18] p-[2.5px]">
+                <div className="inline-flex items-center rounded-full bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] p-[2.5px]">
                   <span className="rounded-full bg-[#072c4d] px-3.5 py-1 text-[11px] font-extrabold text-white">
                     Mulai Belajar Gratis
                   </span>
-                  <span className="px-2 text-[11px] font-black text-white">
+                  <span className="px-2 text-[11px] font-black text-[#04182b]">
                     »
                   </span>
                 </div>

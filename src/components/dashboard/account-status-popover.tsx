@@ -176,7 +176,7 @@ export function AccountStatusPopover({ user }: { user: DashboardUserSummary }) {
                   <Link
                     href="/dashboard/billing"
                     onClick={() => setAccountOpen(false)}
-                    className="flex h-10 w-full items-center justify-center rounded-xl bg-[#f04e18] px-4 text-xs font-bold text-white shadow-xs transition hover:bg-[#d94110]"
+                    className="flex h-10 w-full items-center justify-center rounded-xl bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] px-4 text-xs font-extrabold text-[#04182b] shadow-xs transition hover:brightness-105"
                   >
                     {user.isPremium
                       ? "Perpanjang Masa Aktif Premium"

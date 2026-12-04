@@ -176,7 +176,7 @@ export function MemberIdCardModal({
                     <polyline points="20 6 9 17 4 12" />
                   </svg>
                 </span>
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white/92 text-[#f04e18] shadow-2xs">
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white/92 text-[#B88928] shadow-2xs">
                   <svg
                     className="h-3.5 w-3.5"
                     viewBox="0 0 24 24"
@@ -221,7 +221,7 @@ export function MemberIdCardModal({
                 <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#072c4d] px-3 py-1.5 text-[10px] font-extrabold tracking-wide text-white shadow-xs">
                   <span
                     aria-hidden="true"
-                    className="h-1.5 w-1.5 rounded-full bg-[#f04e18]"
+                    className="h-1.5 w-1.5 rounded-full bg-[#F3D77D]"
                   />
                   MEMBER PRO
                 </span>
@@ -266,7 +266,7 @@ export function MemberIdCardModal({
                   <span className="font-medium text-slate-500">Mulai Aktif</span>
                 </div>
                 <div className="text-right">
-                  <span className="font-extrabold text-[#f04e18]">
+                  <span className="font-extrabold text-[#9A701C]">
                     {formatCardDateId(user.subscriptionEndsAt)}
                   </span>{" "}
                   <span className="font-medium text-slate-500">Berlaku s/d</span>

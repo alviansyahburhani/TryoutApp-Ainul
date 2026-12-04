@@ -210,7 +210,7 @@ export function ParticipantSupportChat({
                     : "Chat Admin & Konfirmasi Pembayaran"}
                 </h1>
                 {isPremium ? (
-                  <span className="rounded-full bg-gradient-to-r from-[#f04e18] to-amber-500 px-2.5 py-0.5 text-[10px] font-black text-white shadow-2xs">
+                  <span className="rounded-full bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_58%,#B88928_100%)] px-2.5 py-0.5 text-[10px] font-black text-[#04182b] shadow-2xs">
                     MEMBER PRO{activePlanName ? ` • ${activePlanName}` : ""}
                   </span>
                 ) : (
@@ -231,7 +231,7 @@ export function ParticipantSupportChat({
             {!isPremium && (
               <Link
                 href="/dashboard/billing"
-                className="inline-flex h-9 items-center rounded-xl bg-[#f04e18] px-3.5 text-xs font-extrabold whitespace-nowrap text-white shadow-2xs transition hover:bg-[#d94110]"
+                className="inline-flex h-9 items-center rounded-xl bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] px-3.5 text-xs font-extrabold whitespace-nowrap text-[#04182b] shadow-2xs transition hover:brightness-105"
               >
                 Upgrade Pro
               </Link>
@@ -242,7 +242,7 @@ export function ParticipantSupportChat({
               className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-extrabold whitespace-nowrap text-[#072c4d] shadow-2xs transition hover:border-[#072c4d] hover:bg-sky-50"
             >
               <svg
-                className="h-4 w-4 text-[#f04e18]"
+                className="h-4 w-4 text-[#B88928]"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"

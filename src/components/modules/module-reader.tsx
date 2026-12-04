@@ -176,25 +176,25 @@ export function ModuleReader({
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -bottom-24 left-16 h-56 w-56 rounded-full bg-[#f04e18]/20 blur-3xl"
+          className="pointer-events-none absolute -bottom-24 left-16 h-56 w-56 rounded-full bg-[#D7AE46]/20 blur-3xl"
         />
 
-        {/* Pita Aksen Vertikal Orange di Sisi Kiri */}
+        {/* Pita Aksen Vertikal Emas Logo di Sisi Kiri */}
         <div
           aria-hidden="true"
-          className="absolute top-6 bottom-6 left-0 w-1.5 rounded-r-full bg-[#f04e18] shadow-[0_0_14px_#f04e18]"
+          className="absolute top-6 bottom-6 left-0 w-1.5 rounded-r-full bg-[#D7AE46] shadow-[0_0_14px_rgba(215,174,70,0.75)]"
         />
 
         <div className="relative z-10 flex flex-wrap items-center justify-between gap-6">
-          {/* Blok Utama Kiri: Ikon Buku 3D + 3 Elemen Teks (Badge Orange TIU, Judul, Deskripsi) */}
+          {/* Blok Utama Kiri: 3 Elemen Teks (Badge Emas Kategori, Judul, Deskripsi) */}
           <div className="flex items-start gap-4 sm:items-center sm:gap-6">
 
-            {/* Hanya 3 Teks: Badge Kategori Orange + Judul + Deskripsi */}
+            {/* Hanya 3 Teks: Badge Kategori Emas + Judul + Deskripsi */}
             <div className="max-w-2xl">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#f04e18] px-3.5 py-1 text-[11px] font-extrabold tracking-wider text-white uppercase shadow-[0_4px_14px_rgba(240,78,24,0.45)]">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_58%,#B88928_100%)] px-3.5 py-1 text-[11px] font-extrabold tracking-wider text-[#04182b] uppercase shadow-[0_4px_14px_rgba(215,174,70,0.4)]">
                 <span
                   aria-hidden="true"
-                  className="h-1.5 w-1.5 rounded-full bg-white"
+                  className="h-1.5 w-1.5 rounded-full bg-[#04182b]"
                 />
                 {moduleData.category}
               </span>
@@ -237,7 +237,7 @@ export function ModuleReader({
                     type="checkbox"
                     name="isPublished"
                     defaultChecked={moduleData.isPublished}
-                    className="h-3.5 w-3.5 accent-[#f04e18]"
+                    className="h-3.5 w-3.5 accent-[#D7AE46]"
                   />
                   Published
                 </label>
@@ -252,7 +252,7 @@ export function ModuleReader({
               <button
                 type="button"
                 onClick={() => setAddChapterOpen(true)}
-                className="h-9 w-full cursor-pointer rounded-xl bg-[#f04e18] px-3 text-xs font-bold text-white shadow-xs transition hover:bg-[#d94110]"
+                className="h-9 w-full cursor-pointer rounded-xl bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] px-3 text-xs font-extrabold text-[#04182b] shadow-xs transition hover:brightness-105"
               >
                 + Tambah Bab Baru (Upload PDF Bab)
               </button>

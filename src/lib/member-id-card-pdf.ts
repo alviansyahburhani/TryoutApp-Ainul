@@ -271,7 +271,7 @@ function renderIdCardToCanvas(data: MemberIdCardPayload): HTMLCanvasElement {
       ctx.lineTo(icx + 10, miniIconY - 7);
       ctx.stroke();
     } else {
-      ctx.fillStyle = "#f04e18";
+      ctx.fillStyle = "#B88928";
       ctx.beginPath();
       for (let p = 0; p < 10; p++) {
         const rad = p % 2 === 0 ? 12 : 5.5;
@@ -336,7 +336,7 @@ function renderIdCardToCanvas(data: MemberIdCardPayload): HTMLCanvasElement {
 
   ctx.beginPath();
   ctx.arc(pillX + 46, pillY + pillH / 2, 8, 0, Math.PI * 2);
-  ctx.fillStyle = "#f04e18";
+  ctx.fillStyle = "#F3D77D";
   ctx.fill();
 
   ctx.fillStyle = "#ffffff";
@@ -480,7 +480,7 @@ function renderIdCardToCanvas(data: MemberIdCardPayload): HTMLCanvasElement {
 
   // Kolom Kanan: Berlaku s/d
   const rightColX = CARD_X + Math.floor(CARD_W * 0.53);
-  ctx.fillStyle = "#f04e18";
+  ctx.fillStyle = "#9A701C";
   ctx.font = "800 31px system-ui, -apple-system, Segoe UI, sans-serif";
   ctx.fillText(endLabel, rightColX, statBaselineY);
   const endW = ctx.measureText(endLabel).width;

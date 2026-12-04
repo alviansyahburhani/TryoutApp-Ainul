@@ -1,7 +1,6 @@
 import { notFound } from "next/navigation";
 import { requireAuthUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/prisma";
-import { getTryoutExtraMetaMap } from "@/app/actions/tryout-actions";
 import {
   CatExamRoom,
   type ExamQuestionItem,
@@ -16,28 +15,24 @@ export default async function TryoutDetailPage({
   const user = await requireAuthUser();
   const isAdmin = user.role === "ADMIN";
 
-  const [tryout, extraMetaMap] = await Promise.all([
-    prisma.tryout.findUnique({
-      where: { slug },
-      include: {
-        questions: {
-          orderBy: { sortOrder: "asc" },
-          include: {
-            options: {
-              orderBy: { sortOrder: "asc" },
-            },
+  const tryout = await prisma.tryout.findUnique({
+    where: { slug },
+    include: {
+      questions: {
+        orderBy: { sortOrder: "asc" },
+        include: {
+          options: {
+            orderBy: { sortOrder: "asc" },
           },
         },
       },
-    }),
-    getTryoutExtraMetaMap(),
-  ]);
+    },
+  });
 
   if (!tryout || (!tryout.isPublished && !isAdmin)) {
     notFound();
   }
 
-  const extra = extraMetaMap.get(tryout.id);
   const freeQuestionLimit = tryout.freeQuestionLimit ?? 5;
 
   // Logika Pembatasan Berdasarkan Nomor Soal (100% Anti-Inspect Element):
@@ -76,7 +71,7 @@ export default async function TryoutDetailPage({
         title: tryout.title,
         category: tryout.category ?? "SKD CAT",
         description: tryout.description ?? "",
-        coverUrl: extra?.coverUrl ?? null,
+        coverUrl: tryout.coverUrl ?? null,
         durationMinutes: tryout.durationMinutes,
         freeQuestionLimit,
         passingScore: tryout.passingScore ?? 311,

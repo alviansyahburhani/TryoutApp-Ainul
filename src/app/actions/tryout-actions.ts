@@ -5,6 +5,10 @@ import { z } from "zod";
 import { requireAdminUser, requireAuthUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/prisma";
 import { rateLimit } from "@/lib/rate-limit";
+import {
+  deleteFileFromStorage,
+  deleteFilesFromStorage,
+} from "@/lib/storage";
 
 export type TryoutActionState = {
   error?: string;
@@ -94,50 +98,7 @@ const tryoutFormSchema = z.object({
   isPublished: z.boolean(),
 });
 
-let tryoutColumnsEnsured = false;
-
-export async function ensureTryoutExtraColumns() {
-  if (tryoutColumnsEnsured) return;
-  try {
-    await prisma.$executeRawUnsafe(
-      `ALTER TABLE "tryouts" ADD COLUMN IF NOT EXISTS "coverUrl" TEXT;`,
-    );
-    await prisma.$executeRawUnsafe(
-      `ALTER TABLE "tryouts" ADD COLUMN IF NOT EXISTS "authorName" TEXT DEFAULT 'Tim Mentor Alumni';`,
-    );
-    tryoutColumnsEnsured = true;
-  } catch {
-    // Ignore if already exists
-  }
-}
-
-export async function getTryoutExtraMetaMap(): Promise<
-  Map<string, { authorName: string; coverUrl: string | null }>
-> {
-  await ensureTryoutExtraColumns();
-  const rows = await prisma
-    .$queryRaw<
-      Array<{ id: string; authorName: string | null; coverUrl: string | null }>
-    >`SELECT "id", "authorName", "coverUrl" FROM "tryouts"`
-    .catch(
-      () =>
-        [] as Array<{
-          id: string;
-          authorName: string | null;
-          coverUrl: string | null;
-        }>,
-    );
-
-  return new Map(
-    rows.map((r) => [
-      r.id,
-      {
-        authorName: r.authorName?.trim() || "Tim Mentor Alumni",
-        coverUrl: r.coverUrl || null,
-      },
-    ]),
-  );
-}
+const DEFAULT_AUTHOR_NAME = "Tim Mentor Alumni";
 
 function extractFieldErrors<T extends Record<string, string | undefined>>(
   issues: z.ZodIssue[],
@@ -230,12 +191,11 @@ export async function createTryoutAction(
   formData: FormData,
 ): Promise<TryoutActionState> {
   const admin = await requireAdminUser();
-  await ensureTryoutExtraColumns();
 
   const parsed = tryoutFormSchema.safeParse({
     title: formData.get("title"),
     category: formData.get("category"),
-    authorName: formData.get("authorName") || "Tim Mentor Alumni",
+    authorName: formData.get("authorName") || DEFAULT_AUTHOR_NAME,
     description: formData.get("description"),
     coverUrl: formData.get("coverUrl") ?? "",
     durationMinutes: formData.get("durationMinutes") ?? 100,
@@ -271,6 +231,8 @@ export async function createTryoutAction(
       slug: uniqueSlug,
       title: parsed.data.title,
       category: parsed.data.category.toUpperCase(),
+      authorName: parsed.data.authorName,
+      coverUrl: parsed.data.coverUrl || null,
       description: parsed.data.description,
       durationMinutes: parsed.data.durationMinutes,
       freeQuestionLimit: parsed.data.freeQuestionLimit,
@@ -305,14 +267,6 @@ export async function createTryoutAction(
     },
   });
 
-  const coverUrlValue = parsed.data.coverUrl || null;
-  await prisma.$executeRaw`
-    UPDATE "tryouts"
-    SET "authorName" = ${parsed.data.authorName},
-        "coverUrl" = ${coverUrlValue}
-    WHERE "id" = ${created.id}
-  `;
-
   await prisma.auditLog.create({
     data: {
       actorId: admin.id,
@@ -346,7 +300,6 @@ export async function updateTryoutFullAction(
   formData: FormData,
 ): Promise<TryoutActionState> {
   const admin = await requireAdminUser();
-  await ensureTryoutExtraColumns();
 
   const tryoutId = String(formData.get("tryoutId") ?? "");
   if (!tryoutId) {
@@ -356,7 +309,7 @@ export async function updateTryoutFullAction(
   const parsed = tryoutFormSchema.safeParse({
     title: formData.get("title"),
     category: formData.get("category"),
-    authorName: formData.get("authorName") || "Tim Mentor Alumni",
+    authorName: formData.get("authorName") || DEFAULT_AUTHOR_NAME,
     description: formData.get("description"),
     coverUrl: formData.get("coverUrl") ?? "",
     durationMinutes: formData.get("durationMinutes") ?? 100,
@@ -374,15 +327,25 @@ export async function updateTryoutFullAction(
   }
 
   const newQuestions = parseQuestionsJson(formData.get("questionsJson"));
-  const existingQuestionCount = await prisma.question.count({
-    where: { tryoutId },
-  });
+  const [existingTryout, existingQuestionCount] = await Promise.all([
+    prisma.tryout.findUnique({
+      where: { id: tryoutId },
+      select: { coverUrl: true },
+    }),
+    prisma.question.count({
+      where: { tryoutId },
+    }),
+  ]);
+  const previousCoverUrl = existingTryout?.coverUrl ?? null;
+  const coverUrlValue = parsed.data.coverUrl || null;
 
   const updated = await prisma.tryout.update({
     where: { id: tryoutId },
     data: {
       title: parsed.data.title,
       category: parsed.data.category.toUpperCase(),
+      authorName: parsed.data.authorName,
+      coverUrl: coverUrlValue,
       description: parsed.data.description,
       durationMinutes: parsed.data.durationMinutes,
       freeQuestionLimit: parsed.data.freeQuestionLimit,
@@ -416,13 +379,9 @@ export async function updateTryoutFullAction(
     },
   });
 
-  const coverUrlValue = parsed.data.coverUrl || null;
-  await prisma.$executeRaw`
-    UPDATE "tryouts"
-    SET "authorName" = ${parsed.data.authorName},
-        "coverUrl" = ${coverUrlValue}
-    WHERE "id" = ${updated.id}
-  `;
+  if (previousCoverUrl && previousCoverUrl !== coverUrlValue) {
+    await deleteFileFromStorage(previousCoverUrl);
+  }
 
   await prisma.auditLog.create({
     data: {
@@ -518,7 +477,31 @@ export async function toggleTryoutPublishAction(
 
 export async function deleteTryoutAction(tryoutId: string) {
   const admin = await requireAdminUser();
+
+  const existing = await prisma.tryout.findUnique({
+    where: { id: tryoutId },
+    select: {
+      coverUrl: true,
+      questions: {
+        select: {
+          imageUrl: true,
+          options: { select: { imageUrl: true } },
+        },
+      },
+    },
+  });
+
   await prisma.tryout.delete({ where: { id: tryoutId } });
+
+  if (existing) {
+    await deleteFilesFromStorage([
+      existing.coverUrl,
+      ...existing.questions.flatMap((q) => [
+        q.imageUrl,
+        ...q.options.map((o) => o.imageUrl),
+      ]),
+    ]);
+  }
 
   await prisma.auditLog.create({
     data: {
@@ -542,9 +525,24 @@ export async function deleteQuestionAction(
 ) {
   await requireAdminUser();
 
+  const existingQuestion = await prisma.question.findUnique({
+    where: { id: questionId },
+    select: {
+      imageUrl: true,
+      options: { select: { imageUrl: true } },
+    },
+  });
+
   await prisma.question.delete({
     where: { id: questionId },
   });
+
+  if (existingQuestion) {
+    await deleteFilesFromStorage([
+      existingQuestion.imageUrl,
+      ...existingQuestion.options.map((o) => o.imageUrl),
+    ]);
+  }
 
   const remaining = await prisma.question.findMany({
     where: { tryoutId },

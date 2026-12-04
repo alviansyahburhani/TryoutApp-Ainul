@@ -54,13 +54,13 @@ export function ModuleCardsSection({
                 <div className="relative h-34">
                   {/* Pita Lipat 3D (Folded Left Ribbon Badge) yang Menempel & Melipat di Tepi Kiri Card */}
                   <div className="absolute top-3.5 -left-2 z-20 select-none">
-                    <div className="flex items-center rounded-r-full bg-[#f04e18] px-3.5 py-1 text-[11px] font-extrabold tracking-wide text-white shadow-[0_4px_10px_rgba(240,78,24,0.38)]">
+                    <div className="flex items-center rounded-r-full bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_58%,#B88928_100%)] px-3.5 py-1 text-[11px] font-extrabold tracking-wide text-[#04182b] shadow-[0_4px_10px_rgba(215,174,70,0.4)]">
                       <span>{mod.category}</span>
                     </div>
                     {/* Segitiga Lipatan Bawah Pita (3D Fold) */}
                     <span
                       aria-hidden="true"
-                      className="block h-0 w-0 border-t-[7px] border-t-[#9e2f0a] border-l-[8px] border-l-transparent"
+                      className="block h-0 w-0 border-t-[7px] border-t-[#7A5915] border-l-[8px] border-l-transparent"
                     />
                   </div>
 

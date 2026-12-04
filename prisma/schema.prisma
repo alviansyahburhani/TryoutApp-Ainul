@@ -100,6 +100,7 @@ model User {
   conversation    Conversation?
   messages        Message[]
   auditLogs       AuditLog[]
+  landingConfigs  LandingConfig[] @relation("LandingConfigUpdater")
 
   @@map("users")
 }
@@ -496,4 +497,20 @@ model DashboardBanner {
 
   @@index([isActive, sortOrder])
   @@map("dashboard_banners")
+}
+
+// =====================================================================
+//  LANDING PAGE CONFIG (CMS Halaman Depan via Upsert — Hemat Database)
+// =====================================================================
+
+model LandingConfig {
+  key         String   @id // "hero" | "how_it_works" | "gallery" | "faq"
+  data        Json
+  updatedById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  updatedBy User? @relation("LandingConfigUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@map("landing_configs")
 }

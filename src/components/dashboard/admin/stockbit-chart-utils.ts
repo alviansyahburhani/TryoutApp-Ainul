@@ -41,8 +41,8 @@ export const METRIC_META: Record<
   USERS: {
     label: "Pendaftar Baru",
     shortLabel: "Pendaftar",
-    colorHex: "#f04e18",
-    accentHex: "#fb7141",
+    colorHex: "#B88928",
+    accentHex: "#D7AE46",
     subUnit: "peserta baru",
     formatValue: (v) => `${v.toLocaleString("id-ID")} Peserta`,
     formatAxis: (v) => `${v}`,

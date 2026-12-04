@@ -447,8 +447,8 @@ export function AdminSupportChat({
                 onClick={() => setListFilter("PRO")}
                 className={`cursor-pointer rounded-lg px-2.5 py-1 text-[11px] font-extrabold transition ${
                   listFilter === "PRO"
-                    ? "bg-[#f04e18] text-white shadow-2xs"
-                    : "bg-orange-50 text-[#c93b0b] hover:bg-orange-100"
+                    ? "bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] text-[#04182b] shadow-2xs"
+                    : "bg-[#F3D77D]/25 text-[#8A6418] hover:bg-[#F3D77D]/40"
                 }`}
               >
                 PRO ({counts.pro})
@@ -545,7 +545,7 @@ export function AdminSupportChat({
                           </p>
                           {/* Badge Pembeda PRO vs FREE */}
                           {c.isPremium ? (
-                            <span className="shrink-0 rounded-full bg-gradient-to-r from-[#f04e18] to-amber-500 px-2 py-0.5 text-[9px] font-black tracking-wide text-white shadow-2xs">
+                            <span className="shrink-0 rounded-full bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_58%,#B88928_100%)] px-2 py-0.5 text-[9px] font-black tracking-wide text-[#04182b] shadow-2xs">
                               PRO
                             </span>
                           ) : (
@@ -571,7 +571,7 @@ export function AdminSupportChat({
                         </p>
 
                         {c.unreadCount > 0 && (
-                          <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[#f04e18] px-1.5 text-[10px] font-black text-white">
+                          <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_58%,#B88928_100%)] px-1.5 text-[10px] font-black text-[#04182b]">
                             {c.unreadCount}
                           </span>
                         )}
@@ -666,7 +666,7 @@ export function AdminSupportChat({
                         {selectedConversation.userName}
                       </h2>
                       {selectedConversation.isPremium ? (
-                        <span className="rounded-full bg-gradient-to-r from-[#f04e18] to-amber-500 px-2.5 py-0.5 text-[10px] font-black text-white shadow-2xs">
+                        <span className="rounded-full bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_58%,#B88928_100%)] px-2.5 py-0.5 text-[10px] font-black text-[#04182b] shadow-2xs">
                           PRO • {selectedConversation.activePlanName || "Aktif"}
                         </span>
                       ) : (

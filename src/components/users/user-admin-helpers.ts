@@ -181,7 +181,7 @@ export function getActivityBadgeMeta(reason: LatestActivityReason): {
       return {
         label: "Pengguna Baru",
         className:
-          "bg-[#f04e18]/12 text-[#c53a0c] border border-[#f04e18]/30",
+          "bg-[#F3D77D]/30 text-[#8A6418] border border-[#D7AE46]/45",
       };
     default:
       return {

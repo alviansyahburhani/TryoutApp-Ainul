@@ -256,7 +256,7 @@ function InspectProofLockedChapterSheet({
             <div className="mt-5 flex flex-col items-center justify-center gap-2.5">
               <Link
                 href="/dashboard/billing"
-                className="flex h-11 w-full items-center justify-center rounded-xl bg-[#f04e18] px-6 text-xs font-extrabold text-white shadow-md transition hover:bg-[#d94110]"
+                className="flex h-11 w-full items-center justify-center rounded-xl bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] px-6 text-xs font-extrabold text-[#04182b] shadow-md transition hover:brightness-105"
               >
                 Upgrade ke Paket Pro Sekarang
               </Link>

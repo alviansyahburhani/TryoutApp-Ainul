@@ -4,6 +4,10 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireAdminUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/prisma";
+import {
+  deleteFileFromStorage,
+  deleteFilesFromStorage,
+} from "@/lib/storage";
 
 export type ModuleActionState = {
   error?: string;
@@ -88,39 +92,7 @@ const chapterSchema = z.object({
   videoUrl: z.string().trim().optional().or(z.literal("")),
 });
 
-let authorColumnEnsured = false;
-
-/**
- * Memastikan kolom `authorName` tersedia di tabel `modules` (satu sumber fungsi, tanpa duplikasi).
- */
-export async function ensureModuleAuthorColumn() {
-  if (authorColumnEnsured) return;
-  try {
-    await prisma.$executeRawUnsafe(
-      `ALTER TABLE "modules" ADD COLUMN IF NOT EXISTS "authorName" TEXT DEFAULT 'Tim Mentor Alumni';`,
-    );
-    authorColumnEnsured = true;
-  } catch {
-    // Ignore if already exists
-  }
-}
-
-/**
- * Mengambil peta `moduleId -> authorName` dari database secara terpusat
- * untuk digunakan baik di halaman `/dashboard` maupun `/dashboard/modules`.
- */
-export async function getModuleAuthorMap(): Promise<Map<string, string>> {
-  await ensureModuleAuthorColumn();
-  const rows = await prisma
-    .$queryRaw<Array<{ id: string; authorName: string | null }>>`
-      SELECT "id", "authorName" FROM "modules"
-    `
-    .catch(() => [] as Array<{ id: string; authorName: string | null }>);
-
-  return new Map(
-    rows.map((r) => [r.id, r.authorName?.trim() || "Tim Mentor Alumni"]),
-  );
-}
+const DEFAULT_AUTHOR_NAME = "Tim Mentor Alumni";
 
 /**
  * Mengubah error validasi Zod menjadi objek `fieldErrors` per kolom input.
@@ -182,12 +154,11 @@ export async function createModuleAction(
   formData: FormData,
 ): Promise<ModuleActionState> {
   const admin = await requireAdminUser();
-  await ensureModuleAuthorColumn();
 
   const parsed = moduleFormSchema.safeParse({
     title: formData.get("title"),
     category: formData.get("category"),
-    authorName: formData.get("authorName") || "Tim Mentor Alumni",
+    authorName: formData.get("authorName") || DEFAULT_AUTHOR_NAME,
     description: formData.get("description"),
     coverUrl: formData.get("coverUrl") ?? "",
     freeChapterLimit: formData.get("freeChapterLimit") ?? 1,
@@ -212,6 +183,7 @@ export async function createModuleAction(
       slug: uniqueSlug,
       title: parsed.data.title,
       category: parsed.data.category.toUpperCase(),
+      authorName: parsed.data.authorName,
       description: parsed.data.description,
       coverUrl: parsed.data.coverUrl || null,
       freeChapterLimit: parsed.data.freeChapterLimit,
@@ -232,8 +204,6 @@ export async function createModuleAction(
         : {}),
     },
   });
-
-  await prisma.$executeRaw`UPDATE "modules" SET "authorName" = ${parsed.data.authorName} WHERE "id" = ${created.id}`;
 
   await prisma.auditLog.create({
     data: {
@@ -300,7 +270,6 @@ export async function updateModuleFullAction(
   formData: FormData,
 ): Promise<ModuleActionState> {
   const admin = await requireAdminUser();
-  await ensureModuleAuthorColumn();
 
   const moduleId = String(formData.get("moduleId") ?? "");
   if (!moduleId) {
@@ -310,7 +279,7 @@ export async function updateModuleFullAction(
   const parsed = moduleFormSchema.safeParse({
     title: formData.get("title"),
     category: formData.get("category"),
-    authorName: formData.get("authorName") || "Tim Mentor Alumni",
+    authorName: formData.get("authorName") || DEFAULT_AUTHOR_NAME,
     description: formData.get("description"),
     coverUrl: formData.get("coverUrl") ?? "",
     freeChapterLimit: formData.get("freeChapterLimit") ?? 1,
@@ -326,17 +295,25 @@ export async function updateModuleFullAction(
   }
 
   const newChapters = parseChaptersJson(formData.get("chaptersJson"));
-  const existingChapterCount = await prisma.moduleChapter.count({
-    where: { moduleId },
-  });
+  const [existingModule, existingChapterCount] = await Promise.all([
+    prisma.module.findUnique({
+      where: { id: moduleId },
+      select: { coverUrl: true },
+    }),
+    prisma.moduleChapter.count({
+      where: { moduleId },
+    }),
+  ]);
 
+  const nextCoverUrl = parsed.data.coverUrl || null;
   const updated = await prisma.module.update({
     where: { id: moduleId },
     data: {
       title: parsed.data.title,
       category: parsed.data.category.toUpperCase(),
+      authorName: parsed.data.authorName,
       description: parsed.data.description,
-      coverUrl: parsed.data.coverUrl || null,
+      coverUrl: nextCoverUrl,
       freeChapterLimit: parsed.data.freeChapterLimit,
       isPublished: parsed.data.isPublished,
       ...(newChapters.length > 0
@@ -355,7 +332,9 @@ export async function updateModuleFullAction(
     },
   });
 
-  await prisma.$executeRaw`UPDATE "modules" SET "authorName" = ${parsed.data.authorName} WHERE "id" = ${updated.id}`;
+  if (existingModule?.coverUrl && existingModule.coverUrl !== nextCoverUrl) {
+    await deleteFileFromStorage(existingModule.coverUrl);
+  }
 
   await prisma.auditLog.create({
     data: {
@@ -412,7 +391,23 @@ export async function toggleModulePublishAction(
 // =====================================================================
 export async function deleteModuleAction(moduleId: string) {
   const admin = await requireAdminUser();
+
+  const existing = await prisma.module.findUnique({
+    where: { id: moduleId },
+    select: {
+      coverUrl: true,
+      chapters: { select: { pdfUrl: true } },
+    },
+  });
+
   await prisma.module.delete({ where: { id: moduleId } });
+
+  if (existing) {
+    await deleteFilesFromStorage([
+      existing.coverUrl,
+      ...existing.chapters.map((ch) => ch.pdfUrl),
+    ]);
+  }
 
   await prisma.auditLog.create({
     data: {
@@ -494,9 +489,18 @@ export async function deleteChapterAction(
 ) {
   await requireAdminUser();
 
+  const existingChapter = await prisma.moduleChapter.findUnique({
+    where: { id: chapterId },
+    select: { pdfUrl: true },
+  });
+
   await prisma.moduleChapter.delete({
     where: { id: chapterId },
   });
+
+  if (existingChapter?.pdfUrl) {
+    await deleteFileFromStorage(existingChapter.pdfUrl);
+  }
 
   // Rapikan ulang nomor urut bab (1, 2, 3...)
   const remaining = await prisma.moduleChapter.findMany({

@@ -80,7 +80,7 @@ export function UpgradeProCard({
 
           <Link
             href="/dashboard/billing"
-            className="mt-4 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#f04e18] px-4 text-xs font-bold text-white shadow-md transition hover:bg-[#d94110]"
+            className="mt-4 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] px-4 text-xs font-extrabold text-[#04182b] shadow-md transition hover:brightness-105"
           >
             <span>Buka Verifikasi Billing</span>
           </Link>
@@ -282,7 +282,7 @@ export function UpgradeProCard({
 
         <Link
           href="/dashboard/billing"
-          className="mt-4 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#f04e18] px-4 text-xs font-bold text-white shadow-md transition hover:bg-[#d94110]"
+          className="mt-4 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] px-4 text-xs font-extrabold text-[#04182b] shadow-md transition hover:brightness-105"
         >
           <svg
             className="h-4 w-4 shrink-0"

@@ -310,7 +310,7 @@ export function DashboardTopbar({
                   )}
 
                   {seg.isBadge ? (
-                    <span className="shrink-0 rounded-md bg-[#f04e18]/15 px-2 py-0.5 text-[11px] font-extrabold text-[#f04e18] uppercase">
+                    <span className="shrink-0 rounded-md bg-[#D7AE46]/20 px-2 py-0.5 text-[11px] font-extrabold text-[#9A701C] uppercase">
                       {seg.label}
                     </span>
                   ) : seg.href && !isLast ? (
@@ -354,7 +354,7 @@ export function DashboardTopbar({
             <path d="M13.73 21a2 2 0 0 1-3.46 0" />
           </svg>
           {user.role === "ADMIN" && user.pendingOrdersCount > 0 && (
-            <span className="absolute top-1.5 right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#f04e18] px-1 text-[10px] font-bold text-white">
+            <span className="absolute top-1.5 right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_58%,#B88928_100%)] px-1 text-[10px] font-black text-[#04182b]">
               {user.pendingOrdersCount}
             </span>
           )}

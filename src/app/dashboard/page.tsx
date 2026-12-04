@@ -1,8 +1,6 @@
 import { requireAuthUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/prisma";
 import { loadAdminDashboardFullData } from "@/lib/admin-dashboard-data";
-import { getModuleAuthorMap } from "@/app/actions/module-actions";
-import { getTryoutExtraMetaMap } from "@/app/actions/tryout-actions";
 import {
   DashboardHeroBanner,
   type BannerSlideItem,
@@ -17,38 +15,19 @@ import {
   type TryoutCardItem,
 } from "@/components/dashboard/tryout-cards-section";
 import { CircularStatsGrid } from "@/components/dashboard/circular-stats-grid";
-import { StatisticsChartCard } from "@/components/dashboard/statistics-chart-card";
+import {
+  StatisticsChartCard,
+  type ParticipantDailyProgressPoint,
+  type ParticipantTryoutScorePoint,
+} from "@/components/dashboard/statistics-chart-card";
 import { UpgradeProCard } from "@/components/dashboard/upgrade-pro-card";
-
-const PREVIEW_BANNERS: BannerSlideItem[] = [
-  {
-    id: "default-banner-1",
-    heading: "Batch Intensif SKD Kedinasan & Tryout CAT Resmi Dibuka!",
-    description:
-      "Persiapkan dirimu dengan modul materi terbaru dan bimbingan eksklusif bersama mentor alumni kedinasan.",
-    buttonText: "Continue Learning",
-    buttonLink: "/dashboard/modules",
-    imageUrl:
-      "https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=900&q=80",
-  },
-  {
-    id: "default-banner-2",
-    heading: "Simulasi Tryout Akbar Nasional dengan Analisis Skor Real-Time",
-    description:
-      "Uji kesiapan TWK, TIU, dan TKP kamu menggunakan sistem timer CAT dan pembahasan lengkap setiap soal.",
-    buttonText: "Mulai Tryout",
-    buttonLink: "/dashboard/tryouts",
-    imageUrl:
-      "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=900&q=80",
-  },
-];
 
 export default async function DashboardOverviewPage() {
   const user = await requireAuthUser();
 
   // ==================== 1. DASHBOARD KHUSUS ADMIN (PUSAT KENDALI PLATFORM) ====================
   if (user.role === "ADMIN") {
-    const adminData = await loadAdminDashboardFullData(PREVIEW_BANNERS);
+    const adminData = await loadAdminDashboardFullData();
     return <AdminDashboardOverview data={adminData} />;
   }
 
@@ -61,8 +40,6 @@ export default async function DashboardOverviewPage() {
     totalModuleCount,
     totalTryoutCount,
     studiedModuleLogs,
-    moduleAuthorMap,
-    tryoutExtraMetaMap,
   ] = await Promise.all([
     prisma.module.findMany({
       where: { isPublished: true },
@@ -83,12 +60,18 @@ export default async function DashboardOverviewPage() {
     prisma.tryoutAttempt.findMany({
       where: { userId: user.id },
       orderBy: { startedAt: "desc" },
-      take: 7,
       select: {
         id: true,
         status: true,
         score: true,
         startedAt: true,
+        finishedAt: true,
+        tryout: {
+          select: {
+            title: true,
+            passingScore: true,
+          },
+        },
       },
     }),
     (prisma as unknown as {
@@ -114,13 +97,11 @@ export default async function DashboardOverviewPage() {
         action: "MODULE_STUDIED",
         targetType: "Module",
       },
-      select: { targetId: true },
+      select: { targetId: true, createdAt: true },
     }),
-    getModuleAuthorMap(),
-    getTryoutExtraMetaMap(),
   ]);
 
-  const bannerSlides = dbBanners.length > 0 ? dbBanners : PREVIEW_BANNERS;
+  const bannerSlides = dbBanners;
 
   const completedAttempts = userAttempts.filter((a) => a.status === "FINISHED");
   const studiedModulesCount = new Set(
@@ -139,7 +120,7 @@ export default async function DashboardOverviewPage() {
     slug: m.slug,
     title: m.title,
     category: m.category ?? "MODUL KEDINASAN",
-    authorName: moduleAuthorMap.get(m.id) ?? "Tim Mentor Alumni",
+    authorName: m.authorName?.trim() || "Tim Mentor Alumni",
     description:
       m.description ??
       "Pelajari konsep inti, rumus cepat, dan rangkuman materi terkurasi beserta latihan soal per bab.",
@@ -154,11 +135,11 @@ export default async function DashboardOverviewPage() {
     slug: t.slug,
     title: t.title,
     category: t.category ?? "SKD CAT",
-    authorName: extraAuthor(tryoutExtraMetaMap.get(t.id)?.authorName),
+    authorName: t.authorName?.trim() || "Tim Mentor Alumni",
     description:
       t.description ??
       "Simulasi CAT dengan sistem timer waktu nyata, bobot penilaian resmi, dan pembahasan lengkap.",
-    coverUrl: tryoutExtraMetaMap.get(t.id)?.coverUrl ?? null,
+    coverUrl: t.coverUrl ?? null,
     questionCount: t._count.questions,
     durationMinutes: t.durationMinutes,
     freeQuestionLimit: t.freeQuestionLimit ?? 5,
@@ -174,6 +155,75 @@ export default async function DashboardOverviewPage() {
     accessStatusLabel: user.isPremium ? "Pro" : "Free",
     isPremium: user.isPremium,
   };
+
+  // Agregasi real 7 hari terakhir untuk grafik Progres Belajar Peserta
+  const SHORT_DAYS_ID = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
+
+  const weeklyProgress: ParticipantDailyProgressPoint[] = Array.from(
+    { length: 7 },
+    (_, i) => {
+      const dayDate = new Date(todayStart);
+      dayDate.setDate(todayStart.getDate() - (6 - i));
+      const key = formatLocalDateKey(dayDate);
+
+      return {
+        dateKey: key,
+        dayShort: SHORT_DAYS_ID[dayDate.getDay()] ?? "-",
+        dateFull: new Intl.DateTimeFormat("id-ID", {
+          weekday: "short",
+          day: "numeric",
+          month: "short",
+        }).format(dayDate),
+        activitiesCount: 0,
+        modulesReadCount: 0,
+        tryoutsDoneCount: 0,
+      };
+    },
+  );
+
+  const progressMap = new Map(weeklyProgress.map((p) => [p.dateKey, p]));
+
+  for (const log of studiedModuleLogs) {
+    const bucket = progressMap.get(formatLocalDateKey(log.createdAt));
+    if (bucket) {
+      bucket.modulesReadCount += 1;
+      bucket.activitiesCount += 1;
+    }
+  }
+
+  for (const att of userAttempts) {
+    const refDate = att.finishedAt ?? att.startedAt;
+    const bucket = progressMap.get(formatLocalDateKey(refDate));
+    if (bucket) {
+      bucket.tryoutsDoneCount += 1;
+      bucket.activitiesCount += 1;
+    }
+  }
+
+  // Maksimal 7 riwayat skor Tryout selesai terbaru (urut kronologis kiri -> kanan)
+  const chronologicalFinished = [...completedAttempts]
+    .sort(
+      (a, b) =>
+        (a.finishedAt ?? a.startedAt).getTime() -
+        (b.finishedAt ?? b.startedAt).getTime(),
+    )
+    .slice(-7);
+
+  const recentScores: ParticipantTryoutScorePoint[] = chronologicalFinished.map(
+    (att, idx) => ({
+      attemptId: att.id,
+      shortLabel: `#${idx + 1}`,
+      tryoutTitle: att.tryout?.title ?? `Tryout #${idx + 1}`,
+      dateLabel: new Intl.DateTimeFormat("id-ID", {
+        day: "numeric",
+        month: "short",
+      }).format(att.finishedAt ?? att.startedAt),
+      score: Math.round(Number(att.score ?? 0)),
+      passingScore: att.tryout?.passingScore ?? null,
+    }),
+  );
 
   const activeSubscriptionInfo = user.activeSubscription
     ? {
@@ -217,7 +267,10 @@ export default async function DashboardOverviewPage() {
           <CircularStatsGrid {...statsProps} />
         </div>
 
-        <StatisticsChartCard />
+        <StatisticsChartCard
+          weeklyProgress={weeklyProgress}
+          recentScores={recentScores}
+        />
 
         <UpgradeProCard
           isAdmin={false}
@@ -230,6 +283,9 @@ export default async function DashboardOverviewPage() {
   );
 }
 
-function extraAuthor(name?: string): string {
-  return name ?? "Tim Mentor Alumni";
+function formatLocalDateKey(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
 }

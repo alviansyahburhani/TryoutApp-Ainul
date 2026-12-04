@@ -508,7 +508,7 @@ export function ChatThreadPanel({
             disabled={
               sending || uploadingImage || (!text.trim() && !stagedImageUrl)
             }
-            className="inline-flex h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-2xl bg-[#f04e18] px-4 text-xs font-extrabold text-white shadow-2xs transition hover:bg-[#d94110] disabled:cursor-not-allowed disabled:opacity-45 sm:px-5"
+            className="inline-flex h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-2xl bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] px-4 text-xs font-extrabold text-[#04182b] shadow-2xs transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-45 sm:px-5"
           >
             <span>Kirim</span>
             <svg

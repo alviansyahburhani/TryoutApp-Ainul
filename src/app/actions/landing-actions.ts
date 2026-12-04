@@ -3,6 +3,231 @@
 import { revalidatePath } from "next/cache";
 import { requireAdminUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/prisma";
+import {
+  deleteFileFromStorage,
+  deleteFilesFromStorage,
+} from "@/lib/storage";
+
+/* ============================================================================
+ * REPOSITORY INTERNAL TABEL `landing_configs` (UPSERT O(1) + MIGRASI OTOMATIS)
+ * ============================================================================ */
+
+type LandingSectionKey = "hero" | "how_it_works" | "gallery" | "faq";
+
+type LegacyAuditSpec = {
+  targetType: "LandingHero" | "LandingHowItWorks" | "LandingGallery" | "LandingFaq";
+  actions: string[];
+};
+
+const LEGACY_AUDIT_MAP: Record<LandingSectionKey, LegacyAuditSpec> = {
+  hero: {
+    targetType: "LandingHero",
+    actions: ["LANDING_SETTINGS_UPDATED", "LANDING_HERO_IMAGE_SET"],
+  },
+  how_it_works: {
+    targetType: "LandingHowItWorks",
+    actions: ["LANDING_HOW_IT_WORKS_UPDATED"],
+  },
+  gallery: {
+    targetType: "LandingGallery",
+    actions: ["LANDING_GALLERY_UPDATED"],
+  },
+  faq: {
+    targetType: "LandingFaq",
+    actions: ["LANDING_FAQ_UPDATED"],
+  },
+};
+
+type LandingConfigDelegate = {
+  findUnique: (args: {
+    where: { key: string };
+    select?: { data?: boolean };
+  }) => Promise<{ data: unknown } | null>;
+  upsert: (args: {
+    where: { key: string };
+    create: { key: string; data: Record<string, unknown>; updatedById?: string | null };
+    update: { data: Record<string, unknown>; updatedById?: string | null };
+  }) => Promise<unknown>;
+  deleteMany: (args: { where: { key: string } }) => Promise<unknown>;
+};
+
+function getLandingConfigDelegate(): LandingConfigDelegate | null {
+  const client = prisma as unknown as {
+    landingConfig?: LandingConfigDelegate;
+  };
+  return client.landingConfig ?? null;
+}
+
+/**
+ * Membaca data aktif 1 baris dari `landing_configs` berdasarkan Primary Key.
+ * Bila tabel `landing_configs` masih kosong namun terdapat data lama di `audit_logs`,
+ * otomatis memigrasikan 1 data terbaru ke `landing_configs` lalu membersihkan `audit_logs`.
+ */
+async function readLandingSectionData(
+  key: LandingSectionKey,
+): Promise<Record<string, unknown> | null> {
+  const delegate = getLandingConfigDelegate();
+  const legacySpec = LEGACY_AUDIT_MAP[key];
+
+  if (delegate) {
+    try {
+      const row = await delegate.findUnique({
+        where: { key },
+        select: { data: true },
+      });
+
+      if (row && row.data && typeof row.data === "object") {
+        return row.data as Record<string, unknown>;
+      }
+
+      // Cek apakah ada data lama di audit_logs yang perlu dimigrasikan satu kali
+      const latestLegacy = await prisma.auditLog.findFirst({
+        where: {
+          action: { in: legacySpec.actions },
+          targetType: legacySpec.targetType,
+        },
+        orderBy: { createdAt: "desc" },
+        select: { meta: true, actorId: true },
+      });
+
+      if (!latestLegacy) {
+        return null;
+      }
+
+      const legacyMeta = (latestLegacy.meta ?? null) as Record<
+        string,
+        unknown
+      > | null;
+
+      if (legacyMeta && legacyMeta.isReset !== true) {
+        await delegate.upsert({
+          where: { key },
+          create: {
+            key,
+            data: legacyMeta,
+            updatedById: latestLegacy.actorId ?? null,
+          },
+          update: {
+            data: legacyMeta,
+            updatedById: latestLegacy.actorId ?? null,
+          },
+        });
+      }
+
+      // Bersihkan seluruh entri landing lama dari audit_logs agar database hemat
+      await prisma.auditLog
+        .deleteMany({
+          where: { targetType: legacySpec.targetType },
+        })
+        .catch(() => null);
+
+      return legacyMeta && legacyMeta.isReset !== true ? legacyMeta : null;
+    } catch {
+      // Fallback baca sementara jika `prisma db push` belum dijalankan
+    }
+  }
+
+  // Fallback baca ke audit_logs hanya bila tabel/client `landing_configs` belum disinkronkan
+  const fallbackLegacy = await prisma.auditLog.findFirst({
+    where: {
+      action: { in: legacySpec.actions },
+      targetType: legacySpec.targetType,
+    },
+    orderBy: { createdAt: "desc" },
+    select: { meta: true },
+  });
+
+  const meta = (fallbackLegacy?.meta ?? null) as Record<string, unknown> | null;
+  if (!meta || meta.isReset === true) return null;
+  return meta;
+}
+
+/**
+ * Menimpa (upsert) tepat 1 baris pada `landing_configs` serta membersihkan sisa log lama.
+ */
+async function upsertLandingSectionData(
+  key: LandingSectionKey,
+  data: Record<string, unknown>,
+  actorId: string,
+): Promise<void> {
+  const delegate = getLandingConfigDelegate();
+  if (!delegate) {
+    throw new Error("PRISMA_CLIENT_NOT_GENERATED");
+  }
+
+  await delegate.upsert({
+    where: { key },
+    create: {
+      key,
+      data,
+      updatedById: actorId,
+    },
+    update: {
+      data,
+      updatedById: actorId,
+    },
+  });
+
+  const legacySpec = LEGACY_AUDIT_MAP[key];
+  await prisma.auditLog
+    .deleteMany({
+      where: { targetType: legacySpec.targetType },
+    })
+    .catch(() => null);
+}
+
+/**
+ * Menghapus baris kustom pada `landing_configs` saat Admin melakukan Reset ke bawaan (0 baris dipakai).
+ */
+async function deleteLandingSectionData(key: LandingSectionKey): Promise<void> {
+  const delegate = getLandingConfigDelegate();
+  if (!delegate) {
+    throw new Error("PRISMA_CLIENT_NOT_GENERATED");
+  }
+
+  await delegate.deleteMany({
+    where: { key },
+  });
+
+  const legacySpec = LEGACY_AUDIT_MAP[key];
+  await prisma.auditLog
+    .deleteMany({
+      where: { targetType: legacySpec.targetType },
+    })
+    .catch(() => null);
+}
+
+function formatLandingDbError(err: unknown, fallbackMsg: string): string {
+  if (
+    err instanceof Error &&
+    (err.message === "PRISMA_CLIENT_NOT_GENERATED" ||
+      err.message.includes("landing_configs") ||
+      err.message.includes("does not exist"))
+  ) {
+    return "Tabel landing_configs belum aktif. Jalankan `npx prisma db push && npx prisma generate` lalu restart dev server.";
+  }
+  return fallbackMsg;
+}
+
+function isValidLandingImageUrl(url: string): boolean {
+  if (!url) return true;
+  return (
+    url.startsWith("/") ||
+    url.startsWith("https://") ||
+    url.startsWith("http://")
+  );
+}
+
+function sanitizePositiveIntOrNull(raw: unknown): number | null {
+  if (raw === null || raw === undefined || raw === "") return null;
+  const num = typeof raw === "number" ? raw : Number(raw);
+  if (!Number.isFinite(num) || num <= 0) return null;
+  return Math.min(9_999_999, Math.round(num));
+}
+
+/* ============================================================================
+ * 1. PENGATURAN HERO, BILAH NOTIFIKASI & OVERRIDE STATISTIK ("hero")
+ * ============================================================================ */
 
 const LEGACY_DUMMY_HERO_IMAGE = "/images/hero-mentor.jpg";
 const DEFAULT_ANNOUNCEMENT_TEXT =
@@ -32,34 +257,9 @@ export type LandingHeroConfigData = {
   isCustomAnnouncement: boolean;
 };
 
-function sanitizePositiveIntOrNull(raw: unknown): number | null {
-  if (raw === null || raw === undefined || raw === "") return null;
-  const num = typeof raw === "number" ? raw : Number(raw);
-  if (!Number.isFinite(num) || num <= 0) return null;
-  return Math.min(9_999_999, Math.round(num));
-}
-
-/**
- * Mengambil konfigurasi Hero & Bilah Notifikasi Landing Page terbaru dari database.
- */
 export async function getLandingHeroConfig(): Promise<LandingHeroConfigData> {
   try {
-    const latestLog = await prisma.auditLog.findFirst({
-      where: {
-        action: {
-          in: ["LANDING_SETTINGS_UPDATED", "LANDING_HERO_IMAGE_SET"],
-        },
-        targetType: "LandingHero",
-      },
-      orderBy: { createdAt: "desc" },
-      select: { meta: true },
-    });
-
-    const meta = latestLog?.meta as {
-      imageUrl?: unknown;
-      announcementText?: unknown;
-      statsOverride?: Record<string, unknown> | null;
-    } | null;
+    const meta = await readLandingSectionData("hero");
 
     const rawSavedUrl =
       typeof meta?.imageUrl === "string" ? meta.imageUrl.trim() : "";
@@ -69,7 +269,11 @@ export async function getLandingHeroConfig(): Promise<LandingHeroConfigData> {
       typeof meta?.announcementText === "string"
         ? meta.announcementText.trim()
         : "";
-    const rawStats = meta?.statsOverride ?? null;
+    const rawStats =
+      meta?.statsOverride && typeof meta.statsOverride === "object"
+        ? (meta.statsOverride as Record<string, unknown>)
+        : null;
+
     const statsOverride: LandingStatsOverride = {
       modulesCount: sanitizePositiveIntOrNull(rawStats?.modulesCount),
       tryoutsCount: sanitizePositiveIntOrNull(rawStats?.tryoutsCount),
@@ -102,9 +306,6 @@ export async function getLandingHeroImageUrl(): Promise<string> {
   return cfg.imageUrl;
 }
 
-/**
- * Menyimpan Gambar Hero dan/atau Teks Notifikasi Landing Page oleh Admin.
- */
 export async function saveLandingHeroImageAction(input: {
   imageUrl: string;
   announcementText?: string;
@@ -114,22 +315,14 @@ export async function saveLandingHeroImageAction(input: {
     const admin = await requireAdminUser();
     const cleanUrl = input.imageUrl.trim();
 
-    if (cleanUrl.length > 0) {
-      const isAllowedPath =
-        cleanUrl.startsWith("/") ||
-        cleanUrl.startsWith("https://") ||
-        cleanUrl.startsWith("http://");
-
-      if (!isAllowedPath) {
-        return {
-          ok: false,
-          error:
-            "Format URL gambar tidak valid. Gunakan unggahan file, URL https://, atau kosongkan untuk warna biru polos.",
-        };
-      }
+    if (cleanUrl.length > 0 && !isValidLandingImageUrl(cleanUrl)) {
+      return {
+        ok: false,
+        error:
+          "Format URL gambar tidak valid. Gunakan unggahan file, URL https://, atau kosongkan untuk warna biru polos.",
+      };
     }
 
-    // Pertahankan teks notifikasi & override statistik sebelumnya bila pemanggil hanya mengubah gambar
     const current = await getLandingHeroConfig();
     const nextAnnouncement =
       typeof input.announcementText === "string"
@@ -154,19 +347,19 @@ export async function saveLandingHeroImageAction(input: {
         }
       : current.statsOverride;
 
-    await prisma.auditLog.create({
-      data: {
-        actorId: admin.id,
-        action: "LANDING_SETTINGS_UPDATED",
-        targetType: "LandingHero",
-        targetId: "landing-hero",
-        meta: {
-          imageUrl: cleanUrl,
-          announcementText: nextAnnouncement,
-          statsOverride: nextStatsOverride,
-        },
+    await upsertLandingSectionData(
+      "hero",
+      {
+        imageUrl: cleanUrl,
+        announcementText: nextAnnouncement,
+        statsOverride: nextStatsOverride,
       },
-    });
+      admin.id,
+    );
+
+    if (current.imageUrl && current.imageUrl !== cleanUrl) {
+      await deleteFileFromStorage(current.imageUrl);
+    }
 
     revalidatePath("/");
     revalidatePath("/dashboard");
@@ -179,30 +372,57 @@ export async function saveLandingHeroImageAction(input: {
       statsOverride: nextStatsOverride,
       message: "Pengaturan Landing Page berhasil diperbarui.",
     };
-  } catch {
+  } catch (err) {
     return {
       ok: false,
-      error: "Gagal menyimpan pengaturan Landing Page ke database.",
+      error: formatLandingDbError(
+        err,
+        "Gagal menyimpan pengaturan Landing Page ke database.",
+      ),
     };
   }
 }
 
 export async function resetLandingHeroImageAction(): Promise<LandingHeroImageActionResult> {
-  return saveLandingHeroImageAction({
-    imageUrl: "",
-    announcementText: DEFAULT_ANNOUNCEMENT_TEXT,
-    statsOverride: {
-      modulesCount: null,
-      tryoutsCount: null,
-      questionsCount: null,
-      participantsCount: null,
-    },
-  });
+  try {
+    await requireAdminUser();
+    const current = await getLandingHeroConfig();
+    await deleteLandingSectionData("hero");
+
+    if (current.imageUrl) {
+      await deleteFileFromStorage(current.imageUrl);
+    }
+
+    revalidatePath("/");
+    revalidatePath("/dashboard");
+    revalidatePath("/dashboard/landing");
+
+    return {
+      ok: true,
+      imageUrl: "",
+      announcementText: DEFAULT_ANNOUNCEMENT_TEXT,
+      statsOverride: {
+        modulesCount: null,
+        tryoutsCount: null,
+        questionsCount: null,
+        participantsCount: null,
+      },
+      message: "Pengaturan Hero dikembalikan ke bawaan.",
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: formatLandingDbError(
+        err,
+        "Gagal mengembalikan pengaturan Hero ke bawaan.",
+      ),
+    };
+  }
 }
 
-// =====================================================================
-//  PENGATURAN SECTION "CARA KERJA" (STEP-BY-STEP + GAMBAR PER STEP)
-// =====================================================================
+/* ============================================================================
+ * 2. PENGATURAN SECTION "CARA KERJA" ("how_it_works")
+ * ============================================================================ */
 
 export type LandingHowItWorksStep = {
   id: string;
@@ -257,33 +477,11 @@ const DEFAULT_HOW_IT_WORKS_STEPS: LandingHowItWorksStep[] = [
   },
 ];
 
-function isValidLandingImageUrl(url: string): boolean {
-  if (!url) return true;
-  return (
-    url.startsWith("/") ||
-    url.startsWith("https://") ||
-    url.startsWith("http://")
-  );
-}
-
 export async function getLandingHowItWorksConfig(): Promise<LandingHowItWorksConfigData> {
   try {
-    const latestLog = await prisma.auditLog.findFirst({
-      where: {
-        action: "LANDING_HOW_IT_WORKS_UPDATED",
-        targetType: "LandingHowItWorks",
-      },
-      orderBy: { createdAt: "desc" },
-      select: { meta: true },
-    });
+    const meta = await readLandingSectionData("how_it_works");
 
-    const meta = latestLog?.meta as {
-      heading?: unknown;
-      steps?: unknown;
-      isReset?: unknown;
-    } | null;
-
-    if (!meta || meta.isReset === true || !Array.isArray(meta.steps)) {
+    if (!meta || !Array.isArray(meta.steps)) {
       return {
         heading: DEFAULT_HOW_IT_WORKS_HEADING,
         steps: DEFAULT_HOW_IT_WORKS_STEPS,
@@ -396,19 +594,26 @@ export async function saveLandingHowItWorksAction(input: {
       });
     }
 
-    await prisma.auditLog.create({
-      data: {
-        actorId: admin.id,
-        action: "LANDING_HOW_IT_WORKS_UPDATED",
-        targetType: "LandingHowItWorks",
-        targetId: "landing-how-it-works",
-        meta: {
-          heading: cleanHeading,
-          steps: cleanSteps,
-          isReset: false,
-        },
+    const previous = await getLandingHowItWorksConfig();
+
+    await upsertLandingSectionData(
+      "how_it_works",
+      {
+        heading: cleanHeading,
+        steps: cleanSteps,
       },
-    });
+      admin.id,
+    );
+
+    const nextStepUrls = new Set(
+      cleanSteps.map((s) => s.imageUrl).filter(Boolean),
+    );
+    const removedStepUrls = previous.steps
+      .map((s) => s.imageUrl)
+      .filter((u) => Boolean(u) && !nextStepUrls.has(u));
+    if (removedStepUrls.length > 0) {
+      await deleteFilesFromStorage(removedStepUrls);
+    }
 
     revalidatePath("/");
     revalidatePath("/dashboard/landing/cara-kerja");
@@ -422,31 +627,24 @@ export async function saveLandingHowItWorksAction(input: {
       },
       message: "Section Cara Kerja berhasil disimpan dan diterapkan.",
     };
-  } catch {
+  } catch (err) {
     return {
       ok: false,
-      error: "Gagal menyimpan pengaturan Cara Kerja ke database.",
+      error: formatLandingDbError(
+        err,
+        "Gagal menyimpan pengaturan Cara Kerja ke database.",
+      ),
     };
   }
 }
 
 export async function resetLandingHowItWorksAction(): Promise<LandingHowItWorksActionResult> {
   try {
-    const admin = await requireAdminUser();
+    await requireAdminUser();
+    const previous = await getLandingHowItWorksConfig();
+    await deleteLandingSectionData("how_it_works");
 
-    await prisma.auditLog.create({
-      data: {
-        actorId: admin.id,
-        action: "LANDING_HOW_IT_WORKS_UPDATED",
-        targetType: "LandingHowItWorks",
-        targetId: "landing-how-it-works",
-        meta: {
-          heading: DEFAULT_HOW_IT_WORKS_HEADING,
-          steps: DEFAULT_HOW_IT_WORKS_STEPS,
-          isReset: true,
-        },
-      },
-    });
+    await deleteFilesFromStorage(previous.steps.map((s) => s.imageUrl));
 
     revalidatePath("/");
     revalidatePath("/dashboard/landing/cara-kerja");
@@ -460,17 +658,20 @@ export async function resetLandingHowItWorksAction(): Promise<LandingHowItWorksA
       },
       message: "Cara Kerja dikembalikan ke pengaturan bawaan.",
     };
-  } catch {
+  } catch (err) {
     return {
       ok: false,
-      error: "Gagal mengembalikan pengaturan bawaan Cara Kerja.",
+      error: formatLandingDbError(
+        err,
+        "Gagal mengembalikan pengaturan bawaan Cara Kerja.",
+      ),
     };
   }
 }
 
-// =====================================================================
-//  PENGATURAN SECTION "FAQ" (PERTANYAAN UMUM & BANTUAN)
-// =====================================================================
+/* ============================================================================
+ * 3. PENGATURAN SECTION "FAQ" ("faq")
+ * ============================================================================ */
 
 export type LandingFaqItem = {
   id: string;
@@ -525,23 +726,9 @@ const DEFAULT_FAQ_ITEMS: LandingFaqItem[] = [
 
 export async function getLandingFaqConfig(): Promise<LandingFaqConfigData> {
   try {
-    const latestLog = await prisma.auditLog.findFirst({
-      where: {
-        action: "LANDING_FAQ_UPDATED",
-        targetType: "LandingFaq",
-      },
-      orderBy: { createdAt: "desc" },
-      select: { meta: true },
-    });
+    const meta = await readLandingSectionData("faq");
 
-    const meta = latestLog?.meta as {
-      heading?: unknown;
-      subtitle?: unknown;
-      items?: unknown;
-      isReset?: unknown;
-    } | null;
-
-    if (!meta || meta.isReset === true || !Array.isArray(meta.items)) {
+    if (!meta || !Array.isArray(meta.items)) {
       return {
         heading: DEFAULT_FAQ_HEADING,
         subtitle: DEFAULT_FAQ_SUBTITLE,
@@ -664,20 +851,15 @@ export async function saveLandingFaqAction(input: {
       });
     }
 
-    await prisma.auditLog.create({
-      data: {
-        actorId: admin.id,
-        action: "LANDING_FAQ_UPDATED",
-        targetType: "LandingFaq",
-        targetId: "landing-faq",
-        meta: {
-          heading: cleanHeading,
-          subtitle: cleanSubtitle,
-          items: cleanItems,
-          isReset: false,
-        },
+    await upsertLandingSectionData(
+      "faq",
+      {
+        heading: cleanHeading,
+        subtitle: cleanSubtitle,
+        items: cleanItems,
       },
-    });
+      admin.id,
+    );
 
     revalidatePath("/");
     revalidatePath("/dashboard/landing/faq");
@@ -692,32 +874,21 @@ export async function saveLandingFaqAction(input: {
       },
       message: "Section FAQ berhasil disimpan dan diterapkan di halaman depan.",
     };
-  } catch {
+  } catch (err) {
     return {
       ok: false,
-      error: "Gagal menyimpan pengaturan FAQ ke database.",
+      error: formatLandingDbError(
+        err,
+        "Gagal menyimpan pengaturan FAQ ke database.",
+      ),
     };
   }
 }
 
 export async function resetLandingFaqAction(): Promise<LandingFaqActionResult> {
   try {
-    const admin = await requireAdminUser();
-
-    await prisma.auditLog.create({
-      data: {
-        actorId: admin.id,
-        action: "LANDING_FAQ_UPDATED",
-        targetType: "LandingFaq",
-        targetId: "landing-faq",
-        meta: {
-          heading: DEFAULT_FAQ_HEADING,
-          subtitle: DEFAULT_FAQ_SUBTITLE,
-          items: DEFAULT_FAQ_ITEMS,
-          isReset: true,
-        },
-      },
-    });
+    await requireAdminUser();
+    await deleteLandingSectionData("faq");
 
     revalidatePath("/");
     revalidatePath("/dashboard/landing/faq");
@@ -732,16 +903,16 @@ export async function resetLandingFaqAction(): Promise<LandingFaqActionResult> {
       },
       message: "Section FAQ dikembalikan ke daftar pertanyaan bawaan.",
     };
-  } catch {
+  } catch (err) {
     return {
       ok: false,
-      error: "Gagal mengembalikan FAQ bawaan.",
+      error: formatLandingDbError(err, "Gagal mengembalikan FAQ bawaan."),
     };
   }
 }
 
 /* ============================================================================
- * LANDING GALLERY (GALERI ABDI INSTITUTE)
+ * 4. PENGATURAN SECTION "GALERI ABDI INSTITUTE" ("gallery")
  * ============================================================================ */
 
 export interface LandingGalleryPhoto {
@@ -766,23 +937,9 @@ const DEFAULT_GALLERY_DESCRIPTION =
 
 export async function getLandingGalleryConfig(): Promise<LandingGalleryConfigData> {
   try {
-    const latestLog = await prisma.auditLog.findFirst({
-      where: {
-        action: "LANDING_GALLERY_UPDATED",
-        targetType: "LandingGallery",
-      },
-      orderBy: { createdAt: "desc" },
-      select: { meta: true },
-    });
+    const meta = await readLandingSectionData("gallery");
 
-    const meta = latestLog?.meta as {
-      heading?: unknown;
-      description?: unknown;
-      photos?: unknown;
-      isReset?: unknown;
-    } | null;
-
-    if (!meta || meta.isReset === true) {
+    if (!meta) {
       return {
         heading: DEFAULT_GALLERY_HEADING,
         description: DEFAULT_GALLERY_DESCRIPTION,
@@ -885,20 +1042,27 @@ export async function saveLandingGalleryAction(input: {
       });
     }
 
-    await prisma.auditLog.create({
-      data: {
-        actorId: admin.id,
-        action: "LANDING_GALLERY_UPDATED",
-        targetType: "LandingGallery",
-        targetId: "landing-gallery",
-        meta: {
-          heading: cleanHeading,
-          description: cleanDescription,
-          photos: cleanPhotos,
-          isReset: false,
-        },
+    const previous = await getLandingGalleryConfig();
+
+    await upsertLandingSectionData(
+      "gallery",
+      {
+        heading: cleanHeading,
+        description: cleanDescription,
+        photos: cleanPhotos,
       },
-    });
+      admin.id,
+    );
+
+    const nextPhotoUrls = new Set(
+      cleanPhotos.map((p) => p.imageUrl).filter(Boolean),
+    );
+    const removedPhotoUrls = previous.photos
+      .map((p) => p.imageUrl)
+      .filter((u) => Boolean(u) && !nextPhotoUrls.has(u));
+    if (removedPhotoUrls.length > 0) {
+      await deleteFilesFromStorage(removedPhotoUrls);
+    }
 
     revalidatePath("/");
     revalidatePath("/dashboard/landing/galeri");
@@ -911,34 +1075,27 @@ export async function saveLandingGalleryAction(input: {
         photos: cleanPhotos,
         isCustom: true,
       },
-      message: "Galeri ABDI Institute berhasil disimpan dan diterbitkan di halaman depan.",
+      message:
+        "Galeri ABDI Institute berhasil disimpan dan diterbitkan di halaman depan.",
     };
-  } catch {
+  } catch (err) {
     return {
       ok: false,
-      error: "Gagal menyimpan pengaturan Galeri ke database.",
+      error: formatLandingDbError(
+        err,
+        "Gagal menyimpan pengaturan Galeri ke database.",
+      ),
     };
   }
 }
 
 export async function resetLandingGalleryAction(): Promise<LandingGalleryActionResult> {
   try {
-    const admin = await requireAdminUser();
+    await requireAdminUser();
+    const previous = await getLandingGalleryConfig();
+    await deleteLandingSectionData("gallery");
 
-    await prisma.auditLog.create({
-      data: {
-        actorId: admin.id,
-        action: "LANDING_GALLERY_UPDATED",
-        targetType: "LandingGallery",
-        targetId: "landing-gallery",
-        meta: {
-          heading: DEFAULT_GALLERY_HEADING,
-          description: DEFAULT_GALLERY_DESCRIPTION,
-          photos: [],
-          isReset: true,
-        },
-      },
-    });
+    await deleteFilesFromStorage(previous.photos.map((p) => p.imageUrl));
 
     revalidatePath("/");
     revalidatePath("/dashboard/landing/galeri");
@@ -953,10 +1110,13 @@ export async function resetLandingGalleryAction(): Promise<LandingGalleryActionR
       },
       message: "Galeri dikembalikan ke pengaturan awal.",
     };
-  } catch {
+  } catch (err) {
     return {
       ok: false,
-      error: "Gagal mengembalikan pengaturan awal Galeri.",
+      error: formatLandingDbError(
+        err,
+        "Gagal mengembalikan pengaturan awal Galeri.",
+      ),
     };
   }
 }

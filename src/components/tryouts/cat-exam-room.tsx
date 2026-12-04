@@ -140,7 +140,7 @@ function InspectProofLockedQuestionCard({
           <div className="mt-5 flex flex-col items-center justify-center gap-2.5">
             <Link
               href="/dashboard/billing"
-              className="flex h-11 w-full items-center justify-center rounded-xl bg-[#f04e18] px-6 text-xs font-extrabold text-white shadow-md transition hover:bg-[#d94110]"
+              className="flex h-11 w-full items-center justify-center rounded-xl bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] px-6 text-xs font-extrabold text-[#04182b] shadow-md transition hover:brightness-105"
             >
               Upgrade ke Paket Pro Sekarang
             </Link>
@@ -603,15 +603,15 @@ export function CatExamRoom({
 
         <div
           aria-hidden="true"
-          className="absolute top-6 bottom-6 left-0 w-1.5 rounded-r-full bg-[#f04e18] shadow-[0_0_14px_#f04e18]"
+          className="absolute top-6 bottom-6 left-0 w-1.5 rounded-r-full bg-[#D7AE46] shadow-[0_0_14px_rgba(215,174,70,0.75)]"
         />
 
         <div className="relative z-10 flex flex-wrap items-center justify-between gap-6">
           <div className="max-w-2xl">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#f04e18] px-3.5 py-1 text-[11px] font-extrabold tracking-wider text-white uppercase shadow-[0_4px_14px_rgba(240,78,24,0.45)]">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_58%,#B88928_100%)] px-3.5 py-1 text-[11px] font-extrabold tracking-wider text-[#04182b] uppercase shadow-[0_4px_14px_rgba(215,174,70,0.4)]">
               <span
                 aria-hidden="true"
-                className="h-1.5 w-1.5 rounded-full bg-white"
+                className="h-1.5 w-1.5 rounded-full bg-[#04182b]"
               />
               {tryoutData.category}
             </span>
@@ -672,7 +672,7 @@ export function CatExamRoom({
                     type="checkbox"
                     name="isPublished"
                     defaultChecked={tryoutData.isPublished}
-                    className="h-3.5 w-3.5 accent-[#f04e18]"
+                    className="h-3.5 w-3.5 accent-[#D7AE46]"
                   />
                   Published
                 </label>
@@ -692,7 +692,7 @@ export function CatExamRoom({
                   setAddQuestionsError("");
                   setAddQuestionsOpen(true);
                 }}
-                className="h-9 w-full cursor-pointer rounded-xl bg-[#f04e18] px-3 text-xs font-bold text-white shadow-xs transition hover:bg-[#d94110]"
+                className="h-9 w-full cursor-pointer rounded-xl bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] px-3 text-xs font-extrabold text-[#04182b] shadow-xs transition hover:brightness-105"
               >
                 + Tambah / Import Soal (CSV, Gambar &amp; Kuadrat)
               </button>
@@ -815,7 +815,7 @@ export function CatExamRoom({
                     className="flex items-center justify-between rounded-2xl border border-slate-200 bg-slate-50/80 px-4 py-3"
                   >
                     <div>
-                      <span className="rounded-md bg-[#f04e18] px-2 py-0.5 text-[10px] font-extrabold text-white uppercase">
+                      <span className="rounded-md bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_58%,#B88928_100%)] px-2 py-0.5 text-[10px] font-extrabold text-[#04182b] uppercase">
                         {sec.section}
                       </span>
                       <p className="mt-1 text-xs font-bold text-slate-700">
@@ -856,7 +856,7 @@ export function CatExamRoom({
                       <span className="rounded-lg bg-[#072c4d] px-2.5 py-1 text-xs font-extrabold text-white">
                         Soal #{rev.sortOrder}
                       </span>
-                      <span className="rounded-md bg-orange-100 px-2 py-0.5 text-[11px] font-extrabold text-[#f04e18]">
+                      <span className="rounded-md bg-[#F3D77D]/30 px-2 py-0.5 text-[11px] font-extrabold text-[#8A6418]">
                         {rev.section}
                       </span>
                     </div>
@@ -984,7 +984,7 @@ export function CatExamRoom({
                     <span className="rounded-xl bg-[#072c4d] px-3 py-1 text-xs font-extrabold text-white">
                       Soal No. {currentQuestion.sortOrder}
                     </span>
-                    <span className="rounded-lg bg-[#f04e18]/15 px-2.5 py-1 text-xs font-extrabold text-[#f04e18] uppercase">
+                    <span className="rounded-lg bg-[#D7AE46]/20 px-2.5 py-1 text-xs font-extrabold text-[#8A6418] uppercase">
                       {currentQuestion.section}
                     </span>
                   </div>
@@ -1114,7 +1114,7 @@ export function CatExamRoom({
                     <button
                       type="button"
                       onClick={() => setConfirmSubmitOpen(true)}
-                      className="h-10 cursor-pointer rounded-xl bg-[#f04e18] px-6 text-xs font-extrabold text-white shadow-md transition hover:bg-[#d94110]"
+                      className="h-10 cursor-pointer rounded-xl bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] px-6 text-xs font-extrabold text-[#04182b] shadow-md transition hover:brightness-105"
                     >
                       Selesai &amp; Kumpulkan
                     </button>
@@ -1158,7 +1158,7 @@ export function CatExamRoom({
               <button
                 type="button"
                 onClick={() => setConfirmSubmitOpen(true)}
-                className="mt-4 h-11 w-full cursor-pointer rounded-xl bg-[#f04e18] px-4 text-xs font-extrabold text-white shadow-md transition hover:bg-[#d94110]"
+                className="mt-4 h-11 w-full cursor-pointer rounded-xl bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] px-4 text-xs font-extrabold text-[#04182b] shadow-md transition hover:brightness-105"
               >
                 Selesai &amp; Kumpulkan Jawaban
               </button>
@@ -1261,8 +1261,8 @@ export function CatExamRoom({
                 aria-hidden="true"
                 className="pointer-events-none absolute -top-16 -right-12 h-48 w-48 rounded-full bg-sky-400/20 blur-3xl"
               />
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#f04e18] px-3 py-1 text-[11px] font-extrabold tracking-wider text-white uppercase shadow-xs">
-                <span className="h-1.5 w-1.5 rounded-full bg-white" />
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_58%,#B88928_100%)] px-3 py-1 text-[11px] font-extrabold tracking-wider text-[#04182b] uppercase shadow-xs">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#04182b]" />
                 {tryoutData.category}
               </span>
               <h2 className="mt-3 text-xl font-extrabold text-white sm:text-2xl">
@@ -1339,7 +1339,7 @@ export function CatExamRoom({
                     </span>
                   </li>
                   <li className="flex items-start gap-2">
-                    <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[#f04e18]" />
+                    <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[#B88928]" />
                     <span>
                       <strong>Dilarang Keluar Sebelum Submit:</strong> Jika Anda
                       keluar atau berpindah halaman sebelum menekan{" "}
@@ -1375,7 +1375,7 @@ export function CatExamRoom({
                 <button
                   type="button"
                   onClick={handleStartExamNow}
-                  className="flex h-11 w-full cursor-pointer items-center justify-center rounded-xl bg-[#f04e18] px-7 text-xs font-extrabold text-white shadow-lg transition hover:bg-[#d94110] sm:w-auto"
+                  className="flex h-11 w-full cursor-pointer items-center justify-center rounded-xl bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] px-7 text-xs font-extrabold text-[#04182b] shadow-lg transition hover:brightness-105 sm:w-auto"
                 >
                   Mulai Kerjakan Sekarang
                 </button>

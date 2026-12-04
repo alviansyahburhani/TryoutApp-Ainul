@@ -16,6 +16,7 @@ const COL_1_LINKS = [
   { label: "Keunggulan Platform", href: "#keunggulan" },
   { label: "Cara Kerja", href: "#cara-kerja" },
   { label: "Paket Langganan", href: "#paket" },
+  { label: "Galeri ABDI Institute", href: "#galeri" },
 ];
 
 const COL_2_LINKS = [
@@ -26,8 +27,8 @@ const COL_2_LINKS = [
 ];
 
 const BOTTOM_POLICY_LINKS = [
-  { label: "Ketentuan Layanan", href: "#bantuan" },
-  { label: "Kebijakan Privasi", href: "#bantuan" },
+  { label: "Ketentuan Layanan", href: "/ketentuan-layanan" },
+  { label: "Kebijakan Privasi", href: "/kebijakan-privasi" },
   { label: "Standar Simulasi CAT", href: "#keunggulan" },
   { label: "Verifikasi Pembayaran Resmi", href: "#cara-kerja" },
   { label: "Pusat Bantuan", href: "#bantuan" },
@@ -212,12 +213,21 @@ export function LandingFooter() {
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[11px] font-medium text-white/70">
             {BOTTOM_POLICY_LINKS.map((link, idx) => (
               <span key={link.label} className="inline-flex items-center gap-3">
-                <a
-                  href={link.href}
-                  className="transition-colors hover:text-white"
-                >
-                  {link.label}
-                </a>
+                {link.href.startsWith("/") ? (
+                  <Link
+                    href={link.href}
+                    className="transition-colors hover:text-[#F3D77D]"
+                  >
+                    {link.label}
+                  </Link>
+                ) : (
+                  <a
+                    href={link.href}
+                    className="transition-colors hover:text-[#F3D77D]"
+                  >
+                    {link.label}
+                  </a>
+                )}
                 {idx < BOTTOM_POLICY_LINKS.length - 1 && (
                   <span aria-hidden="true" className="text-white/20">
                     |

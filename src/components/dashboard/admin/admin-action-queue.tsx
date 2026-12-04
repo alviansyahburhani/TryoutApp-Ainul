@@ -69,7 +69,7 @@ export function AdminActionQueue({ data }: { data: AdminActionQueueData }) {
           : "border-slate-200/90 bg-white",
       badgeClass:
         data.waitingVerificationCount > 0
-          ? "bg-[#f04e18] text-white"
+          ? "bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_58%,#B88928_100%)] text-[#04182b]"
           : "bg-slate-100 text-slate-500",
     },
     {
@@ -99,7 +99,7 @@ export function AdminActionQueue({ data }: { data: AdminActionQueueData }) {
       urgent: data.expiringSoonOrdersCount > 0,
       accentClass:
         data.expiringSoonOrdersCount > 0
-          ? "border-orange-300 bg-gradient-to-br from-orange-50 to-white"
+          ? "border-[#D7AE46]/60 bg-gradient-to-br from-[#F3D77D]/20 to-white"
           : "border-slate-200/90 bg-white",
       badgeClass:
         data.expiringSoonOrdersCount > 0
@@ -129,7 +129,7 @@ export function AdminActionQueue({ data }: { data: AdminActionQueueData }) {
     <section aria-label="Daftar tugas yang menunggu" className="space-y-2.5">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="h-2.5 w-2.5 rounded-full bg-[#f04e18]" />
+          <span className="h-2.5 w-2.5 rounded-full bg-[#D7AE46]" />
           <h2 className="text-sm font-extrabold text-slate-900">
             Perlu Tindakan Segera ({data.totalTasksCount})
           </h2>

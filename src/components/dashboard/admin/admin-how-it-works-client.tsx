@@ -188,7 +188,7 @@ export function AdminHowItWorksClient({
             <span className="rounded-full bg-sky-100 px-2.5 py-0.5 text-[11px] font-extrabold text-[#072c4d]">
               {steps.length} Langkah
             </span>
-            <span className="rounded-full bg-orange-100 px-2.5 py-0.5 text-[11px] font-extrabold text-[#c2410c]">
+            <span className="rounded-full bg-[#F3D77D]/30 px-2.5 py-0.5 text-[11px] font-extrabold text-[#8A6418]">
               {isCustom ? "Kustom Aktif" : "Bawaan"}
             </span>
           </div>
@@ -447,7 +447,7 @@ export function AdminHowItWorksClient({
             type="button"
             disabled={saving || Boolean(uploadingStepId)}
             onClick={handleSave}
-            className="h-10 cursor-pointer rounded-xl bg-[#f04e18] px-6 text-xs font-extrabold text-white shadow-sm hover:bg-[#d94110] disabled:opacity-50"
+            className="h-10 cursor-pointer rounded-xl bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] px-6 text-xs font-extrabold text-[#04182b] shadow-sm transition hover:brightness-105 disabled:opacity-50"
           >
             {saving ? "Menyimpan..." : "Simpan Cara Kerja"}
           </button>
