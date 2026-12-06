@@ -3,6 +3,7 @@
 import { useState, type ChangeEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { ConfirmActionModal } from "@/components/confirm-action-modal";
 import {
   resetLandingGalleryAction,
   saveLandingGalleryAction,
@@ -26,6 +27,7 @@ export function AdminGalleryClient({
   const [manualUrl, setManualUrl] = useState("");
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
     text: string;
@@ -187,15 +189,12 @@ export function AdminGalleryClient({
     }
   }
 
-  async function handleReset() {
-    if (
-      !window.confirm(
-        "Kembalikan Galeri ABDI Institute ke pengaturan awal (mengosongkan daftar foto)?",
-      )
-    ) {
-      return;
-    }
+  function handleReset() {
+    setConfirmResetOpen(true);
+  }
 
+  async function executeResetGallery() {
+    setConfirmResetOpen(false);
     setFeedback(null);
     setSaving(true);
     try {
@@ -575,6 +574,18 @@ export function AdminGalleryClient({
           )}
         </div>
       </div>
+
+      <ConfirmActionModal
+        open={confirmResetOpen}
+        title="Reset Galeri ke Pengaturan Awal?"
+        description="Seluruh daftar foto kustom pada Galeri ABDI Institute akan dikosongkan dan dikembalikan ke pengaturan bawaan."
+        confirmLabel="Ya, Reset Galeri"
+        disabled={saving}
+        onCancel={() => setConfirmResetOpen(false)}
+        onConfirm={() => {
+          void executeResetGallery();
+        }}
+      />
     </div>
   );
 }

@@ -113,6 +113,31 @@ function extractFieldErrors<T extends Record<string, string | undefined>>(
   return fieldErrors;
 }
 
+function parseSectionPassingGradesJson(
+  rawValue: FormDataEntryValue | null,
+): Record<string, number> | null {
+  if (typeof rawValue !== "string" || !rawValue.trim().startsWith("{")) {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(rawValue) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return null;
+    }
+    const result: Record<string, number> = {};
+    for (const [rawKey, rawVal] of Object.entries(parsed)) {
+      const key = String(rawKey).trim().toUpperCase();
+      const num = Math.max(0, Math.round(Number(rawVal)));
+      if (key && Number.isFinite(num)) {
+        result[key] = num;
+      }
+    }
+    return Object.keys(result).length > 0 ? result : null;
+  } catch {
+    return null;
+  }
+}
+
 function parseQuestionsJson(
   rawValue: FormDataEntryValue | null,
 ): QuestionDraftInput[] {
@@ -216,6 +241,12 @@ export async function createTryoutAction(
   const uniqueSlug = `${baseSlug}-${Math.random().toString(36).slice(2, 6)}`;
   const count = await prisma.tryout.count();
   const importedQuestions = parseQuestionsJson(formData.get("questionsJson"));
+  const sectionPassingGrades = parseSectionPassingGradesJson(
+    formData.get("sectionPassingGradesJson"),
+  );
+  const computedPassingScore = sectionPassingGrades
+    ? Object.values(sectionPassingGrades).reduce((sum, v) => sum + v, 0)
+    : parsed.data.passingScore;
 
   if (importedQuestions.length === 0) {
     return {
@@ -236,7 +267,8 @@ export async function createTryoutAction(
       description: parsed.data.description,
       durationMinutes: parsed.data.durationMinutes,
       freeQuestionLimit: parsed.data.freeQuestionLimit,
-      passingScore: parsed.data.passingScore,
+      passingScore: computedPassingScore,
+      ...(sectionPassingGrades ? { sectionPassingGrades } : {}),
       isPublished: parsed.data.isPublished,
       sortOrder: count,
       ...(importedQuestions.length > 0
@@ -338,6 +370,12 @@ export async function updateTryoutFullAction(
   ]);
   const previousCoverUrl = existingTryout?.coverUrl ?? null;
   const coverUrlValue = parsed.data.coverUrl || null;
+  const sectionPassingGrades = parseSectionPassingGradesJson(
+    formData.get("sectionPassingGradesJson"),
+  );
+  const computedPassingScore = sectionPassingGrades
+    ? Object.values(sectionPassingGrades).reduce((sum, v) => sum + v, 0)
+    : parsed.data.passingScore;
 
   const updated = await prisma.tryout.update({
     where: { id: tryoutId },
@@ -349,7 +387,8 @@ export async function updateTryoutFullAction(
       description: parsed.data.description,
       durationMinutes: parsed.data.durationMinutes,
       freeQuestionLimit: parsed.data.freeQuestionLimit,
-      passingScore: parsed.data.passingScore,
+      passingScore: computedPassingScore,
+      ...(sectionPassingGrades ? { sectionPassingGrades } : {}),
       isPublished: parsed.data.isPublished,
       ...(newQuestions.length > 0
         ? {
@@ -636,6 +675,8 @@ export type SubmittedSectionBreakdown = {
   maxScore: number;
   questionCount: number;
   correctCount: number;
+  passingScore?: number | null;
+  isPassed?: boolean | null;
 };
 
 export type SubmitTryoutResult = {
@@ -938,7 +979,43 @@ export async function submitTryoutAttemptAction(params: {
     },
   });
 
-  const passingScore = tryout.passingScore ?? Math.round(maxPossibleScore * 0.65);
+  const rawSectionGrades =
+    tryout.sectionPassingGrades &&
+    typeof tryout.sectionPassingGrades === "object" &&
+    !Array.isArray(tryout.sectionPassingGrades)
+      ? (tryout.sectionPassingGrades as Record<string, number>)
+      : null;
+
+  const sectionEntries = rawSectionGrades
+    ? Object.entries(rawSectionGrades).filter(
+        ([k, v]) => k.trim().length > 0 && typeof v === "number" && Number.isFinite(v),
+      )
+    : [];
+
+  const sectionBreakdowns: SubmittedSectionBreakdown[] = Array.from(
+    sectionMap.values(),
+  ).map((sb) => {
+    const secKey = sb.section.toUpperCase();
+    const secPassing = rawSectionGrades?.[secKey] ?? null;
+    return {
+      ...sb,
+      passingScore: secPassing,
+      isPassed: secPassing !== null ? sb.score >= secPassing : null,
+    };
+  });
+
+  const passingScore =
+    sectionEntries.length > 0
+      ? sectionEntries.reduce((sum, [, v]) => sum + v, 0)
+      : (tryout.passingScore ?? Math.round(maxPossibleScore * 0.65));
+
+  const isPassed =
+    sectionEntries.length > 0
+      ? sectionEntries.every(
+          ([secKey, minScore]) =>
+            (sectionMap.get(secKey.toUpperCase())?.score ?? 0) >= minScore,
+        )
+      : totalScore >= passingScore;
 
   revalidateTryoutPaths(params.tryoutSlug);
 
@@ -948,11 +1025,11 @@ export async function submitTryoutAttemptAction(params: {
     totalScore,
     maxPossibleScore,
     passingScore,
-    isPassed: totalScore >= passingScore,
+    isPassed,
     correctCount,
     wrongCount,
     emptyCount,
-    sectionBreakdowns: Array.from(sectionMap.values()),
+    sectionBreakdowns,
     reviewItems,
   };
 }

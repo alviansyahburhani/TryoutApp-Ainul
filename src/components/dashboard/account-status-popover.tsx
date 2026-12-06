@@ -2,11 +2,16 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import {
+  isLifetimeDate,
+  isLifetimeDuration,
+} from "@/components/billing/billing-types";
 import type { DashboardUserSummary } from "@/components/dashboard-shell";
 import { MemberIdCardModal } from "@/components/dashboard/member-id-card-modal";
 
 function formatIdDate(iso: string | null) {
   if (!iso) return "-";
+  if (isLifetimeDate(iso)) return "Lifetime Access";
   return new Date(iso).toLocaleDateString("id-ID", {
     day: "numeric",
     month: "short",
@@ -23,9 +28,14 @@ export function AccountStatusPopover({ user }: { user: DashboardUserSummary }) {
     .charAt(0)
     .toUpperCase();
 
-  const totalPlanDays = user.planDurationDays ?? 30;
-  const remainingPercent =
-    user.subscriptionDaysLeft !== null
+  const isLifetime =
+    user.isPremium &&
+    (isLifetimeDuration(user.planDurationDays) ||
+      isLifetimeDate(user.subscriptionEndsAt));
+  const totalPlanDays = Math.max(1, user.planDurationDays || 30);
+  const remainingPercent = isLifetime
+    ? 100
+    : user.subscriptionDaysLeft !== null
       ? Math.min(
           100,
           Math.max(
@@ -138,7 +148,9 @@ export function AccountStatusPopover({ user }: { user: DashboardUserSummary }) {
                     <div className="flex items-center justify-between">
                       <span className="text-slate-500">Sisa Waktu</span>
                       <span className="font-bold text-emerald-700">
-                        {user.subscriptionDaysLeft ?? 0} Hari Tersisa
+                        {isLifetime
+                          ? "Lifetime Access"
+                          : `${user.subscriptionDaysLeft ?? 0} Hari Tersisa`}
                       </span>
                     </div>
 

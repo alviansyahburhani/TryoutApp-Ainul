@@ -1,13 +1,18 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { BrandLoadingOverlay } from "@/components/brand-loading-overlay";
+import { ConfirmActionModal } from "@/components/confirm-action-modal";
 import {
   approveOrderAction,
   rejectOrderAction,
 } from "@/app/actions/billing-admin-actions";
-import { sendChatMessageAction } from "@/app/actions/chat-actions";
+import {
+  deleteAdminChatInboxAction,
+  sendChatMessageAction,
+} from "@/app/actions/chat-actions";
 import {
   createClientIdempotencyKey,
   preventEnterSubmitOnInputs,
@@ -51,6 +56,8 @@ export function AdminSupportChat({
   const [messages, setMessages] = useState<ChatMessageItem[]>(
     initialData.selectedMessages,
   );
+  const selectedUserIdRef = useRef<string | null>(initialData.selectedUserId);
+  const syncSeqRef = useRef(0);
   const [mobileShowThread, setMobileShowThread] = useState<boolean>(
     initialMobileOpenThread,
   );
@@ -74,6 +81,10 @@ export function AdminSupportChat({
   } | null>(null);
   const [invoiceModalOrder, setInvoiceModalOrder] =
     useState<AdminOrderItem | null>(null);
+  const [confirmDeleteInboxTarget, setConfirmDeleteInboxTarget] = useState<{
+    userId: string;
+    userName: string;
+  } | null>(null);
 
   const selectedConversation = useMemo(
     () => conversations.find((c) => c.userId === selectedUserId) ?? null,
@@ -117,13 +128,20 @@ export function AdminSupportChat({
     });
   }, [conversations, listFilter, searchQuery]);
 
+  function updateSelectedUser(nextUserId: string | null) {
+    selectedUserIdRef.current = nextUserId;
+    setSelectedUserId(nextUserId);
+  }
+
   async function fetchWorkspaceSnapshot(
     targetUserId: string | null,
-    markRead = true,
+    markRead = false,
   ) {
+    const reqSeq = ++syncSeqRef.current;
     try {
+      const shouldMarkRead = Boolean(targetUserId) && markRead;
       const qs = new URLSearchParams({
-        markRead: markRead ? "1" : "0",
+        markRead: shouldMarkRead ? "1" : "0",
       });
       if (targetUserId) {
         qs.set("userId", targetUserId);
@@ -136,6 +154,9 @@ export function AdminSupportChat({
       const data = await res.json();
       if (!data?.ok || !data.workspace) return;
 
+      // Abaikan respons usang jika pengguna sudah berpindah / menutup / menghapus chat saat request berlangsung
+      if (reqSeq !== syncSeqRef.current) return;
+
       if (data.unreadCounts) {
         window.dispatchEvent(
           new CustomEvent("tryout:unread-sync", {
@@ -145,16 +166,21 @@ export function AdminSupportChat({
       }
 
       setConversations(data.workspace.conversations);
-      if (data.workspace.selectedUserId === targetUserId || !targetUserId) {
-        setSelectedUserId(data.workspace.selectedUserId);
-        setMessages((prev) => {
-          const serverMsgs: ChatMessageItem[] =
-            data.workspace.selectedMessages;
-          const opt = prev.filter((m) => m.optimistic);
-          return opt.length > 0
-            ? dedupeMessagesById([...serverMsgs, ...opt])
-            : dedupeMessagesById(serverMsgs);
-        });
+
+      if (targetUserId && selectedUserIdRef.current === targetUserId) {
+        if (data.workspace.selectedUserId === targetUserId) {
+          setMessages((prev) => {
+            const serverMsgs: ChatMessageItem[] =
+              data.workspace.selectedMessages;
+            const opt = prev.filter((m) => m.optimistic);
+            return opt.length > 0
+              ? dedupeMessagesById([...serverMsgs, ...opt])
+              : dedupeMessagesById(serverMsgs);
+          });
+        } else if (data.workspace.selectedUserId === null) {
+          updateSelectedUser(null);
+          setMessages([]);
+        }
       }
     } catch {
       // Abaikan gangguan sinyal sesaat
@@ -172,10 +198,10 @@ export function AdminSupportChat({
       ) {
         return;
       }
-      await fetchWorkspaceSnapshot(selectedUserId, true);
+      const currentTarget = selectedUserIdRef.current;
+      await fetchWorkspaceSnapshot(currentTarget, Boolean(currentTarget));
     }
 
-    void tick();
     const interval = window.setInterval(() => {
       void tick();
     }, 3500);
@@ -193,19 +219,27 @@ export function AdminSupportChat({
       document.removeEventListener("visibilitychange", handleVis);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedUserId]);
+  }, []);
 
   async function handleSelectParticipant(userId: string) {
     setMobileShowThread(true);
-    if (userId === selectedUserId) return;
+    if (userId === selectedUserIdRef.current) return;
 
-    setSelectedUserId(userId);
+    updateSelectedUser(userId);
+    setMessages([]);
     setLoadingThread(true);
     setConversations((prev) =>
       prev.map((c) => (c.userId === userId ? { ...c, unreadCount: 0 } : c)),
     );
     await fetchWorkspaceSnapshot(userId, true);
     setLoadingThread(false);
+  }
+
+  function handleCloseConversation() {
+    syncSeqRef.current += 1;
+    updateSelectedUser(null);
+    setMessages([]);
+    setMobileShowThread(false);
   }
 
   async function handleAdminSendMessage(payload: {
@@ -256,6 +290,50 @@ export function AdminSupportChat({
     );
     void fetchWorkspaceSnapshot(selectedUserId, true);
     return true;
+  }
+
+  function requestDeleteChatInbox(targetUserId?: string | null) {
+    const uid = targetUserId ?? selectedUserIdRef.current;
+    if (!uid || isBusyAction) return;
+    const conv = conversations.find((c) => c.userId === uid);
+    setConfirmDeleteInboxTarget({
+      userId: uid,
+      userName: conv?.userName || "Peserta",
+    });
+  }
+
+  async function executeDeleteChatInbox(uid: string) {
+    if (!uid || isBusyAction) return;
+
+    setFeedback(null);
+    setIsBusyAction(true);
+    syncSeqRef.current += 1;
+    try {
+      const res = await deleteAdminChatInboxAction({
+        participantUserId: uid,
+      });
+      if (!res.ok) {
+        setFeedback({
+          type: "error",
+          text: res.error || "Gagal menghapus chat peserta.",
+        });
+        return;
+      }
+      syncSeqRef.current += 1;
+      setConversations((prev) => prev.filter((c) => c.userId !== uid));
+      if (selectedUserIdRef.current === uid) {
+        updateSelectedUser(null);
+        setMessages([]);
+        setMobileShowThread(false);
+      }
+      setFeedback({
+        type: "success",
+        text: "Percakapan dihapus dari Inbox. Data order & bukti pembayaran tetap tersimpan.",
+      });
+      await fetchWorkspaceSnapshot(selectedUserIdRef.current, false);
+    } finally {
+      setIsBusyAction(false);
+    }
   }
 
   async function handleApproveFromChat(orderId: string) {
@@ -339,32 +417,16 @@ export function AdminSupportChat({
 
   return (
     <div className="min-w-0 space-y-3">
-      {/* Overlay Blur Loader Serasi dengan Global loading.tsx */}
-      {isBusyAction && (
-        <div
-          role="status"
-          aria-live="polite"
-          aria-busy="true"
-          className="fixed inset-0 z-[85] flex min-h-screen flex-col items-center justify-center bg-white/70 px-4 backdrop-blur-md transition-all"
-        >
-          <div
-            aria-hidden="true"
-            className="h-12 w-12 animate-spin rounded-full border-4 border-slate-200 border-t-[#072c4d]"
-          />
-          <p className="mt-4 text-sm font-semibold text-[#072c4d]">
-            Memuat halaman...
-          </p>
-        </div>
-      )}
+      {/* Overlay Blur Loader dengan Logo Utama */}
+      {isBusyAction && <BrandLoadingOverlay />}
 
       {feedback && (
         <div
           role="alert"
-          className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-xs font-bold shadow-2xs ${
-            feedback.type === "success"
-              ? "border-emerald-300 bg-emerald-50 text-emerald-950"
-              : "border-red-300 bg-red-50 text-red-900"
-          }`}
+          className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-xs font-bold shadow-2xs ${feedback.type === "success"
+            ? "border-emerald-300 bg-emerald-50 text-emerald-950"
+            : "border-red-300 bg-red-50 text-red-900"
+            }`}
         >
           <span>{feedback.text}</span>
           <button
@@ -382,9 +444,8 @@ export function AdminSupportChat({
         {/* ================= PANEL KIRI: DAFTAR PERCAKAPAN PESERTA ================= */}
         <aside
           aria-label="Daftar percakapan peserta"
-          className={`w-full shrink-0 flex-col border-slate-200 bg-white lg:flex lg:w-88 lg:border-r xl:w-96 ${
-            mobileShowThread ? "hidden" : "flex"
-          }`}
+          className={`w-full shrink-0 flex-col border-slate-200 bg-white lg:flex lg:w-88 lg:border-r xl:w-96 ${mobileShowThread ? "hidden" : "flex"
+            }`}
         >
           {/* Header Pencarian & Filter PRO / FREE / Unread / Menunggu Accept */}
           <div className="border-b border-slate-200 p-4">
@@ -433,11 +494,10 @@ export function AdminSupportChat({
               <button
                 type="button"
                 onClick={() => setListFilter("ALL")}
-                className={`cursor-pointer rounded-lg px-2.5 py-1 text-[11px] font-extrabold transition ${
-                  listFilter === "ALL"
-                    ? "bg-[#072c4d] text-white"
-                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                }`}
+                className={`cursor-pointer rounded-lg px-2.5 py-1 text-[11px] font-extrabold transition ${listFilter === "ALL"
+                  ? "bg-[#072c4d] text-white"
+                  : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                  }`}
               >
                 Semua
               </button>
@@ -445,11 +505,10 @@ export function AdminSupportChat({
               <button
                 type="button"
                 onClick={() => setListFilter("PRO")}
-                className={`cursor-pointer rounded-lg px-2.5 py-1 text-[11px] font-extrabold transition ${
-                  listFilter === "PRO"
-                    ? "bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] text-[#04182b] shadow-2xs"
-                    : "bg-[#F3D77D]/25 text-[#8A6418] hover:bg-[#F3D77D]/40"
-                }`}
+                className={`cursor-pointer rounded-lg px-2.5 py-1 text-[11px] font-extrabold transition ${listFilter === "PRO"
+                  ? "bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] text-[#04182b] shadow-2xs"
+                  : "bg-[#F3D77D]/25 text-[#8A6418] hover:bg-[#F3D77D]/40"
+                  }`}
               >
                 PRO ({counts.pro})
               </button>
@@ -457,11 +516,10 @@ export function AdminSupportChat({
               <button
                 type="button"
                 onClick={() => setListFilter("FREE")}
-                className={`cursor-pointer rounded-lg px-2.5 py-1 text-[11px] font-extrabold transition ${
-                  listFilter === "FREE"
-                    ? "bg-slate-700 text-white"
-                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                }`}
+                className={`cursor-pointer rounded-lg px-2.5 py-1 text-[11px] font-extrabold transition ${listFilter === "FREE"
+                  ? "bg-slate-700 text-white"
+                  : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                  }`}
               >
                 FREE ({counts.free})
               </button>
@@ -469,11 +527,10 @@ export function AdminSupportChat({
               <button
                 type="button"
                 onClick={() => setListFilter("UNREAD")}
-                className={`cursor-pointer rounded-lg px-2.5 py-1 text-[11px] font-extrabold transition ${
-                  listFilter === "UNREAD"
-                    ? "bg-[#072c4d] text-white"
-                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                }`}
+                className={`cursor-pointer rounded-lg px-2.5 py-1 text-[11px] font-extrabold transition ${listFilter === "UNREAD"
+                  ? "bg-[#072c4d] text-white"
+                  : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                  }`}
               >
                 Belum Dibaca ({counts.unread})
               </button>
@@ -482,11 +539,10 @@ export function AdminSupportChat({
                 <button
                   type="button"
                   onClick={() => setListFilter("WAITING_ACCEPT")}
-                  className={`cursor-pointer rounded-lg px-2.5 py-1 text-[11px] font-extrabold transition ${
-                    listFilter === "WAITING_ACCEPT"
-                      ? "bg-amber-500 text-slate-950"
-                      : "bg-amber-100 text-amber-950 hover:bg-amber-200"
-                  }`}
+                  className={`cursor-pointer rounded-lg px-2.5 py-1 text-[11px] font-extrabold transition ${listFilter === "WAITING_ACCEPT"
+                    ? "bg-amber-500 text-slate-950"
+                    : "bg-amber-100 text-amber-950 hover:bg-amber-200"
+                    }`}
                 >
                   Menunggu Accept ({counts.waitingAccept})
                 </button>
@@ -513,77 +569,106 @@ export function AdminSupportChat({
                   c.activeOrder?.status === "WAITING_VERIFICATION";
 
                 return (
-                  <button
+                  <div
                     key={c.conversationId}
-                    type="button"
-                    onClick={() => void handleSelectParticipant(c.userId)}
-                    className={`flex w-full cursor-pointer items-start gap-3 px-4 py-3.5 text-left transition ${
-                      active
-                        ? "bg-sky-50/90"
-                        : isWaitingAccept
-                          ? "bg-amber-50/35 hover:bg-amber-50/60"
-                          : "bg-white hover:bg-slate-50"
-                    }`}
+                    className={`group relative flex w-full items-start transition ${active
+                      ? "bg-sky-50/90"
+                      : isWaitingAccept
+                        ? "bg-amber-50/35 hover:bg-amber-50/60"
+                        : "bg-white hover:bg-slate-50"
+                      }`}
                   >
-                    {c.userImage ? (
-                      <img
-                        src={c.userImage}
-                        alt=""
-                        className="h-10 w-10 shrink-0 rounded-full border border-slate-200 object-cover"
-                      />
-                    ) : (
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#072c4d] text-xs font-extrabold text-white">
-                        {getChatInitials(c.userName, c.userEmail)}
-                      </div>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => void handleSelectParticipant(c.userId)}
+                      className="flex min-w-0 flex-1 cursor-pointer items-start gap-3 py-3.5 pr-10 pl-4 text-left"
+                    >
+                      {c.userImage ? (
+                        <img
+                          src={c.userImage}
+                          alt=""
+                          className="h-10 w-10 shrink-0 rounded-full border border-slate-200 object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#072c4d] text-xs font-extrabold text-white">
+                          {getChatInitials(c.userName, c.userEmail)}
+                        </div>
+                      )}
 
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex min-w-0 items-center gap-1.5">
-                          <p className="truncate text-xs font-extrabold text-slate-900">
-                            {c.userName}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <p className="truncate text-xs font-extrabold text-slate-900">
+                              {c.userName}
+                            </p>
+                            {/* Badge Pembeda PRO vs FREE */}
+                            {c.isPremium ? (
+                              <span className="shrink-0 rounded-full bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_58%,#B88928_100%)] px-2 py-0.5 text-[9px] font-black tracking-wide text-[#04182b] shadow-2xs">
+                                PRO
+                              </span>
+                            ) : (
+                              <span className="shrink-0 rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 text-[9px] font-extrabold tracking-wide text-slate-600">
+                                FREE
+                              </span>
+                            )}
+                          </div>
+                          <span className="shrink-0 text-[10px] font-semibold text-slate-400">
+                            {formatRelativeChatListTime(c.lastMessageAtIso)}
+                          </span>
+                        </div>
+
+                        <div className="mt-1 flex items-center justify-between gap-2">
+                          <p
+                            className={`truncate text-xs ${c.unreadCount > 0
+                              ? "font-extrabold text-slate-900"
+                              : "text-slate-500"
+                              }`}
+                          >
+                            {c.lastMessagePreview}
                           </p>
-                          {/* Badge Pembeda PRO vs FREE */}
-                          {c.isPremium ? (
-                            <span className="shrink-0 rounded-full bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_58%,#B88928_100%)] px-2 py-0.5 text-[9px] font-black tracking-wide text-[#04182b] shadow-2xs">
-                              PRO
-                            </span>
-                          ) : (
-                            <span className="shrink-0 rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 text-[9px] font-extrabold tracking-wide text-slate-600">
-                              FREE
+
+                          {c.unreadCount > 0 && (
+                            <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_58%,#B88928_100%)] px-1.5 text-[10px] font-black text-[#04182b]">
+                              {c.unreadCount}
                             </span>
                           )}
                         </div>
-                        <span className="shrink-0 text-[10px] font-semibold text-slate-400">
-                          {formatRelativeChatListTime(c.lastMessageAtIso)}
-                        </span>
-                      </div>
 
-                      <div className="mt-1 flex items-center justify-between gap-2">
-                        <p
-                          className={`truncate text-xs ${
-                            c.unreadCount > 0
-                              ? "font-extrabold text-slate-900"
-                              : "text-slate-500"
-                          }`}
-                        >
-                          {c.lastMessagePreview}
-                        </p>
-
-                        {c.unreadCount > 0 && (
-                          <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_58%,#B88928_100%)] px-1.5 text-[10px] font-black text-[#04182b]">
-                            {c.unreadCount}
+                        {isWaitingAccept && (
+                          <span className="mt-1.5 inline-block rounded-md bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-900">
+                            Menunggu Accept • #{c.activeOrder?.invoiceNo}
                           </span>
                         )}
                       </div>
+                    </button>
 
-                      {isWaitingAccept && (
-                        <span className="mt-1.5 inline-block rounded-md bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-900">
-                          Menunggu Accept • #{c.activeOrder?.invoiceNo}
-                        </span>
-                      )}
-                    </div>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        requestDeleteChatInbox(c.userId);
+                      }}
+                      disabled={isBusyAction}
+                      aria-label={`Hapus percakapan ${c.userName} dari Inbox`}
+                      title="Hapus dari Inbox"
+                      className="absolute right-2.5 bottom-3 flex h-6 w-6 cursor-pointer items-center justify-center rounded-lg border border-transparent text-slate-400 opacity-70 transition hover:border-red-200 hover:bg-red-50 hover:text-red-600 group-hover:opacity-100 disabled:opacity-40"
+                    >
+                      <svg
+                        className="h-3.5 w-3.5"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        aria-hidden="true"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          d="M3 6h18M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2m3 0v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6h14z"
+                        />
+                      </svg>
+                    </button>
+                  </div>
                 );
               })
             )}
@@ -592,9 +677,8 @@ export function AdminSupportChat({
 
         {/* ================= PANEL KANAN: RUANG CHAT PESERTA TERPILIH ================= */}
         <div
-          className={`min-w-0 flex-1 flex-col ${
-            mobileShowThread ? "flex" : "hidden lg:flex"
-          }`}
+          className={`min-w-0 flex-1 flex-col ${mobileShowThread ? "flex" : "hidden lg:flex"
+            }`}
         >
           {!selectedConversation ? (
             <div className="flex flex-1 flex-col items-center justify-center bg-[#f4f7fb] px-6 text-center">
@@ -723,6 +807,15 @@ export function AdminSupportChat({
                       Invoice (PDF)
                     </button>
                   )}
+                  <button
+                    type="button"
+                    onClick={handleCloseConversation}
+                    aria-label="Tutup percakapan"
+                    title="Tutup percakapan"
+                    className="h-8 cursor-pointer rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-[11px] font-bold text-slate-600 transition hover:bg-slate-100"
+                  >
+                    Tutup
+                  </button>
                 </div>
               </header>
 
@@ -749,7 +842,11 @@ export function AdminSupportChat({
 
               {loadingThread ? (
                 <div className="flex flex-1 items-center justify-center bg-[#f4f7fb]">
-                  <span className="h-8 w-8 animate-spin rounded-full border-3 border-slate-200 border-t-[#072c4d]" />
+                  <BrandLoadingOverlay
+                    inline
+                    size="sm"
+                    label="Memuat percakapan..."
+                  />
                 </div>
               ) : (
                 <ChatThreadPanel
@@ -817,11 +914,10 @@ export function AdminSupportChat({
                   if (rejectError) setRejectError("");
                 }}
                 placeholder="Contoh: Foto struk belum terlihat jelas atau nominal belum sesuai."
-                className={`mt-1.5 w-full rounded-xl border px-3.5 py-2.5 text-xs font-medium text-slate-900 focus:outline-none ${
-                  rejectError
-                    ? "border-red-500 bg-red-50/40"
-                    : "border-slate-300 focus:border-[#072c4d]"
-                }`}
+                className={`mt-1.5 w-full rounded-xl border px-3.5 py-2.5 text-xs font-medium text-slate-900 focus:outline-none ${rejectError
+                  ? "border-red-500 bg-red-50/40"
+                  : "border-slate-300 focus:border-[#072c4d]"
+                  }`}
               />
               {rejectError && (
                 <p className="mt-1 text-[11px] font-bold text-red-600">
@@ -893,6 +989,30 @@ export function AdminSupportChat({
           onClose={() => setInvoiceModalOrder(null)}
         />
       )}
+
+      <ConfirmActionModal
+        open={Boolean(confirmDeleteInboxTarget)}
+        title="Hapus Percakapan dari Inbox?"
+        description={
+          confirmDeleteInboxTarget ? (
+            <>
+              Anda yakin ingin menghapus percakapan{" "}
+              <strong>{confirmDeleteInboxTarget.userName}</strong> dari Inbox?
+              Seluruh data order, invoice, dan bukti pembayaran peserta tetap
+              tersimpan aman.
+            </>
+          ) : null
+        }
+        confirmLabel="Ya, Hapus Inbox"
+        disabled={isBusyAction}
+        onCancel={() => setConfirmDeleteInboxTarget(null)}
+        onConfirm={() => {
+          if (!confirmDeleteInboxTarget) return;
+          const uid = confirmDeleteInboxTarget.userId;
+          setConfirmDeleteInboxTarget(null);
+          void executeDeleteChatInbox(uid);
+        }}
+      />
     </div>
   );
 }

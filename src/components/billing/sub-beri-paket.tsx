@@ -6,7 +6,9 @@ import {
   createClientIdempotencyKey,
   formatBillingDateOnly,
   formatBillingDateTime,
+  formatPlanDurationLabel,
   formatRupiah,
+  isLifetimeDuration,
   preventEnterSubmitOnInputs,
   type AdminPlanItem,
   type ParticipantOptionItem,
@@ -73,12 +75,14 @@ export function SubBeriPaket({
   }, [selectedUserId, selectedPlanId]);
 
   const hasWaitingOrder = Boolean(selectedParticipant?.waitingOrderInvoiceNo);
+  const alreadyLifetime = Boolean(selectedParticipant?.activeIsLifetime);
   const needsExtensionCheck = Boolean(
-    selectedParticipant?.isPremium && !hasWaitingOrder,
+    selectedParticipant?.isPremium && !hasWaitingOrder && !alreadyLifetime,
   );
   const isSubmitBlocked =
     submittingLocal ||
     hasWaitingOrder ||
+    alreadyLifetime ||
     (needsExtensionCheck && !confirmExtension);
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
@@ -257,7 +261,7 @@ export function SubBeriPaket({
                           {plan.name}
                         </span>
                         <span className="rounded-md bg-[#072c4d] px-2 py-0.5 text-[10px] font-extrabold text-white">
-                          {plan.durationDays} Hari
+                          {formatPlanDurationLabel(plan.durationDays)}
                         </span>
                       </div>
                       <p className="mt-1 text-sm font-black text-[#9A701C]">
@@ -328,6 +332,21 @@ export function SubBeriPaket({
                   </span>
                 </div>
 
+                {alreadyLifetime && selectedParticipant && (
+                  <div className="space-y-1.5 rounded-xl border border-emerald-300 bg-emerald-50 p-3.5 text-emerald-950">
+                    <p className="font-extrabold text-emerald-900">
+                      Akun Sudah Berstatus Lifetime Access
+                    </p>
+                    <p className="text-[11px] leading-relaxed text-emerald-900/90">
+                      Peserta ini sudah aktif paket{" "}
+                      <strong>
+                        {selectedParticipant.activePlanName || "Lifetime Access"}
+                      </strong>{" "}
+                      (Lifetime Access), sehingga pemberian paket tambahan dikunci otomatis agar tidak terjadi duplikasi.
+                    </p>
+                  </div>
+                )}
+
                 {/* Kotak Konfirmasi Sadar Jika Peserta Sudah Pro Aktif */}
                 {needsExtensionCheck && selectedParticipant && (
                   <div className="space-y-2.5 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-amber-950">
@@ -384,7 +403,11 @@ export function SubBeriPaket({
                 <div className="flex items-center justify-between">
                   <span className="text-slate-500">Tambahan Masa Aktif</span>
                   <span className="font-extrabold text-emerald-700">
-                    +{selectedPlan?.durationDays ?? 0} Hari
+                    {selectedPlan
+                      ? isLifetimeDuration(selectedPlan.durationDays)
+                        ? "Lifetime Access"
+                        : `+${selectedPlan.durationDays} Hari`
+                      : "-"}
                   </span>
                 </div>
 

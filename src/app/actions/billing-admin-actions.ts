@@ -4,6 +4,13 @@ import { requireAdminUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/prisma";
 import { deleteFileFromStorage } from "@/lib/storage";
 import {
+  computeSubscriptionEndsAt,
+  formatPlanDurationLabel,
+  isLifetimeDate,
+  isLifetimeDuration,
+  LIFETIME_DURATION_DAYS,
+} from "@/components/billing/billing-types";
+import {
   formatBriefDateId,
   formatIdrCurrency,
   generateSecureInvoiceNumber,
@@ -41,17 +48,24 @@ export async function savePlanAction(input: {
     const name = input.name.trim();
     const description = input.description.trim();
     const price = Math.max(0, Math.floor(Number(input.price) || 0));
-    const durationDays = Math.max(
-      1,
-      Math.min(3650, Math.floor(Number(input.durationDays) || 0)),
-    );
+    const rawDays = Math.floor(Number(input.durationDays));
+    const durationDays =
+      rawDays === LIFETIME_DURATION_DAYS
+        ? LIFETIME_DURATION_DAYS
+        : Math.max(1, Math.min(3650, rawDays || 0));
     const sortOrder = Math.floor(Number(input.sortOrder) || 0);
 
     if (name.length < 3) {
       return { ok: false, error: "Nama paket minimal 3 karakter." };
     }
-    if (durationDays < 1) {
-      return { ok: false, error: "Durasi aktif paket minimal 1 hari." };
+    if (
+      !Number.isFinite(rawDays) ||
+      (rawDays !== LIFETIME_DURATION_DAYS && rawDays < 1)
+    ) {
+      return {
+        ok: false,
+        error: "Pilih Lifetime Access atau isi durasi aktif minimal 1 hari.",
+      };
     }
 
     if (input.id) {
@@ -147,36 +161,28 @@ export async function deletePlanAction(input: {
     const admin = await requireAdminUser();
     const plan = await prisma.plan.findUnique({
       where: { id: input.planId },
-      include: {
-        _count: { select: { orders: true, subscriptions: true } },
-      },
+      select: { id: true, name: true, durationDays: true },
     });
     if (!plan) return { ok: false, error: "Paket tidak ditemukan." };
 
-    if (plan._count.orders > 0 || plan._count.subscriptions > 0) {
-      await prisma.$transaction([
-        prisma.plan.update({
-          where: { id: plan.id },
-          data: { isActive: false },
-        }),
-        prisma.auditLog.create({
-          data: {
-            actorId: admin.id,
-            action: "PLAN_ARCHIVED",
-            targetType: "Plan",
-            targetId: plan.id,
-            meta: { name: plan.name },
-          },
-        }),
-      ]);
-      revalidateBillingEcosystemPaths();
-      return {
-        ok: true,
-        message: `Paket "${plan.name}" sudah memiliki riwayat transaksi sehingga otomatis dinonaktifkan agar riwayat invoice tetap aman.`,
-      };
-    }
-
     await prisma.$transaction([
+      // Simpan snapshot nama & durasi paket pada seluruh order dan subscription agar member PRO tetap aktif & invoice tetap utuh
+      prisma.order.updateMany({
+        where: { planId: plan.id },
+        data: {
+          planName: plan.name,
+          planDurationDays: plan.durationDays,
+          planId: null,
+        },
+      }),
+      prisma.subscription.updateMany({
+        where: { planId: plan.id },
+        data: {
+          planName: plan.name,
+          planDurationDays: plan.durationDays,
+          planId: null,
+        },
+      }),
       prisma.plan.delete({ where: { id: plan.id } }),
       prisma.auditLog.create({
         data: {
@@ -189,7 +195,10 @@ export async function deletePlanAction(input: {
       }),
     ]);
     revalidateBillingEcosystemPaths();
-    return { ok: true, message: `Paket "${plan.name}" berhasil dihapus.` };
+    return {
+      ok: true,
+      message: `Paket "${plan.name}" berhasil dihapus permanen dari database. Langganan member PRO yang sudah berjalan & riwayat invoice tetap aman.`,
+    };
   } catch {
     return { ok: false, error: "Gagal menghapus paket langganan." };
   }
@@ -344,34 +353,16 @@ export async function deletePaymentMethodAction(input: {
     const admin = await requireAdminUser();
     const method = await prisma.paymentMethod.findUnique({
       where: { id: input.methodId },
-      include: { _count: { select: { orders: true } } },
+      select: { id: true, name: true, qrisImageUrl: true },
     });
     if (!method) return { ok: false, error: "Metode pembayaran tidak ditemukan." };
 
-    if (method._count.orders > 0) {
-      await prisma.$transaction([
-        prisma.paymentMethod.update({
-          where: { id: method.id },
-          data: { isActive: false },
-        }),
-        prisma.auditLog.create({
-          data: {
-            actorId: admin.id,
-            action: "PAYMENT_METHOD_ARCHIVED",
-            targetType: "PaymentMethod",
-            targetId: method.id,
-            meta: { name: method.name },
-          },
-        }),
-      ]);
-      revalidateBillingEcosystemPaths();
-      return {
-        ok: true,
-        message: `Metode "${method.name}" sudah tercatat pada riwayat invoice sehingga dinonaktifkan agar arsip aman.`,
-      };
-    }
-
     await prisma.$transaction([
+      // Lepaskan relasi opsional pada order lama agar riwayat invoice tetap utuh saat rekening dihapus permanen
+      prisma.order.updateMany({
+        where: { paymentMethodId: method.id },
+        data: { paymentMethodId: null },
+      }),
       prisma.paymentMethod.delete({ where: { id: method.id } }),
       prisma.auditLog.create({
         data: {
@@ -389,7 +380,10 @@ export async function deletePaymentMethodAction(input: {
     }
 
     revalidateBillingEcosystemPaths();
-    return { ok: true, message: `Metode "${method.name}" berhasil dihapus.` };
+    return {
+      ok: true,
+      message: `Metode "${method.name}" berhasil dihapus permanen dari database.`,
+    };
   } catch {
     return { ok: false, error: "Gagal menghapus metode pembayaran." };
   }
@@ -475,18 +469,24 @@ export async function approveOrderAction(input: {
         throw new BillingGuardError("Akun peserta tidak ditemukan.");
       }
 
+      const resolvedPlanName =
+        order.plan?.name ?? order.planName ?? "Paket Premium";
+      const resolvedDurationDays =
+        order.plan?.durationDays ?? order.planDurationDays ?? 30;
+
       const activeSub = targetUser.subscriptions[0] ?? null;
       const baseStart =
         activeSub && activeSub.endsAt > now ? activeSub.endsAt : now;
-      const endsAt = new Date(
-        baseStart.getTime() + order.plan.durationDays * 24 * 60 * 60 * 1000,
-      );
+      const endsAt = computeSubscriptionEndsAt(baseStart, resolvedDurationDays);
+      const periodLine = isLifetimeDuration(resolvedDurationDays)
+        ? "Masa Aktif Pro: Lifetime Access"
+        : `Masa Aktif Pro: ${formatBriefDateId(now)} s/d ${formatBriefDateId(endsAt)}`;
 
       const invoiceChatBody = [
         `Pembayaran Disetujui — Invoice Resmi #${order.invoiceNo}`,
-        `Paket: ${order.plan.name} (${order.plan.durationDays} Hari)`,
+        `Paket: ${resolvedPlanName} (${formatPlanDurationLabel(resolvedDurationDays)})`,
         `Nominal Lunas: ${formatIdrCurrency(order.totalAmount)}`,
-        `Masa Aktif Pro: ${formatBriefDateId(now)} s/d ${formatBriefDateId(endsAt)}`,
+        periodLine,
         `Seluruh modul materi PDF, simulasi tryout CAT, & ID Card Pro Anda sudah aktif. Anda dapat mengunduh Invoice PDF resmi di menu Billing & Paket.`,
       ].join("\n");
 
@@ -494,6 +494,8 @@ export async function approveOrderAction(input: {
         where: { id: order.id },
         data: {
           status: "PAID",
+          planName: resolvedPlanName,
+          planDurationDays: resolvedDurationDays,
           verifiedById: admin.id,
           verifiedAt: now,
           rejectReason: null,
@@ -504,6 +506,8 @@ export async function approveOrderAction(input: {
         data: {
           userId: order.userId,
           planId: order.planId,
+          planName: resolvedPlanName,
+          planDurationDays: resolvedDurationDays,
           orderId: order.id,
           status: "ACTIVE",
           startsAt: now,
@@ -549,13 +553,13 @@ export async function approveOrderAction(input: {
           meta: {
             invoiceNo: order.invoiceNo,
             userEmail: targetUser.email,
-            planName: order.plan.name,
+            planName: resolvedPlanName,
             totalAmount: order.totalAmount,
           },
         },
       });
 
-      successMsg = `Pembayaran #${order.invoiceNo} disetujui! Paket "${order.plan.name}" telah aktif dan Invoice resmi otomatis dikirim ke Chat ${targetUser.name || targetUser.email}.`;
+      successMsg = `Pembayaran #${order.invoiceNo} disetujui! Paket "${resolvedPlanName}" telah aktif dan Invoice resmi otomatis dikirim ke Chat ${targetUser.name || targetUser.email}.`;
     });
 
     revalidateBillingEcosystemPaths();
@@ -618,9 +622,11 @@ export async function rejectOrderAction(input: {
 
       rejectedInvoiceNo = order.invoiceNo;
 
+      const rejectedPlanName =
+        order.plan?.name ?? order.planName ?? "Paket Premium";
       const rejectChatBody = [
         `Verifikasi Pembayaran Ditolak — #${order.invoiceNo}`,
-        `Paket: ${order.plan.name}`,
+        `Paket: ${rejectedPlanName}`,
         `Alasan: ${reason}`,
         `Silakan periksa kembali bukti transfer Anda atau balas pesan ini untuk konfirmasi ke Admin.`,
       ].join("\n");
@@ -785,12 +791,16 @@ export async function grantPlanDirectlyByAdminAction(input: {
           recentActiveSub.grantedBy?.name ||
           recentActiveSub.grantedBy?.email ||
           "Admin";
+        const recentPlanName =
+          recentActiveSub.plan?.name ??
+          recentActiveSub.planName ??
+          "Paket Premium";
         throw new BillingGuardError(
-          `Ditahan otomatis! Peserta ini baru saja diaktifkan paket "${recentActiveSub.plan.name}" oleh ${granterName} kurang dari 5 menit yang lalu. Pengiriman ganda berhasil dicegah.`,
+          `Ditahan otomatis! Peserta ini baru saja diaktifkan paket "${recentPlanName}" oleh ${granterName} kurang dari 5 menit yang lalu. Pengiriman ganda berhasil dicegah.`,
         );
       }
 
-      // 5. Cek apakah peserta masih berstatus PRO AKTIF & wajibkan konfirmasi perpanjangan sadar
+      // 5. Cek apakah peserta sudah Lifetime Access atau masih berstatus PRO AKTIF
       const activeSub = await tx.subscription.findFirst({
         where: {
           userId: targetUser.id,
@@ -799,24 +809,38 @@ export async function grantPlanDirectlyByAdminAction(input: {
         },
         orderBy: { endsAt: "desc" },
         include: {
-          plan: { select: { name: true } },
+          plan: { select: { name: true, durationDays: true } },
           grantedBy: { select: { name: true, email: true } },
         },
       });
 
+      if (
+        activeSub &&
+        (isLifetimeDate(activeSub.endsAt) ||
+          isLifetimeDuration(
+            activeSub.plan?.durationDays ?? activeSub.planDurationDays,
+          ))
+      ) {
+        const activePlanName =
+          activeSub.plan?.name ?? activeSub.planName ?? "Lifetime Access";
+        throw new BillingGuardError(
+          `Peserta ini sudah memiliki paket aktif "${activePlanName}" (Lifetime Access) sehingga tidak memerlukan pemberian paket tambahan.`,
+        );
+      }
+
       if (activeSub && !input.confirmExtension) {
         const granterName =
           activeSub.grantedBy?.name || activeSub.grantedBy?.email || "Admin";
+        const activePlanName =
+          activeSub.plan?.name ?? activeSub.planName ?? "Paket Premium";
         throw new BillingGuardError(
-          `Peserta masih memiliki paket aktif "${activeSub.plan.name}" hingga ${formatBriefDateId(activeSub.endsAt)} (diaktifkan oleh ${granterName}). Centang kotak konfirmasi perpanjangan terlebih dahulu jika benar ingin menambah durasi.`,
+          `Peserta masih memiliki paket aktif "${activePlanName}" hingga ${formatBriefDateId(activeSub.endsAt)} (diaktifkan oleh ${granterName}). Centang kotak konfirmasi perpanjangan terlebih dahulu jika benar ingin menambah durasi.`,
         );
       }
 
       const baseStart =
         activeSub && activeSub.endsAt > now ? activeSub.endsAt : now;
-      const endsAt = new Date(
-        baseStart.getTime() + plan.durationDays * 24 * 60 * 60 * 1000,
-      );
+      const endsAt = computeSubscriptionEndsAt(baseStart, plan.durationDays);
 
       let createdOrderId: string | null = null;
 
@@ -826,6 +850,8 @@ export async function grantPlanDirectlyByAdminAction(input: {
             invoiceNo,
             userId: targetUser.id,
             planId: plan.id,
+            planName: plan.name,
+            planDurationDays: plan.durationDays,
             baseAmount: plan.price,
             uniqueCode: 0,
             totalAmount: plan.price,
@@ -851,11 +877,15 @@ export async function grantPlanDirectlyByAdminAction(input: {
           },
         });
 
+        const periodLine = isLifetimeDuration(plan.durationDays)
+          ? "Masa Aktif Pro: Lifetime Access"
+          : `Masa Aktif Pro: ${formatBriefDateId(now)} s/d ${formatBriefDateId(endsAt)}`;
+
         const chatBody = [
           `Paket Pro Diaktifkan — Invoice Resmi #${invoiceNo}`,
-          `Paket: ${plan.name} (${plan.durationDays} Hari)`,
+          `Paket: ${plan.name} (${formatPlanDurationLabel(plan.durationDays)})`,
           `Nominal: ${formatIdrCurrency(plan.price)}`,
-          `Masa Aktif Pro: ${formatBriefDateId(now)} s/d ${formatBriefDateId(endsAt)}`,
+          periodLine,
           `Catatan: ${noteClean}`,
         ].join("\n");
 
@@ -874,6 +904,8 @@ export async function grantPlanDirectlyByAdminAction(input: {
         data: {
           userId: targetUser.id,
           planId: plan.id,
+          planName: plan.name,
+          planDurationDays: plan.durationDays,
           orderId: createdOrderId,
           status: "ACTIVE",
           startsAt: now,

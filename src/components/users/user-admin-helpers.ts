@@ -114,6 +114,7 @@ export function formatDateTimeId(iso: string | null): string {
   if (!iso) return "-";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "-";
+  if (d.getUTCFullYear() >= 9999) return "Lifetime Access";
   return new Intl.DateTimeFormat("id-ID", {
     day: "2-digit",
     month: "short",
@@ -127,6 +128,7 @@ export function formatDateOnlyId(iso: string | null): string {
   if (!iso) return "-";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "-";
+  if (d.getUTCFullYear() >= 9999) return "Lifetime Access";
   return new Intl.DateTimeFormat("id-ID", {
     day: "2-digit",
     month: "short",

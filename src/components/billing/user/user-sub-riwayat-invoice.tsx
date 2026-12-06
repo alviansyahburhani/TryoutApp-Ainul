@@ -6,8 +6,11 @@ import { useRouter } from "next/navigation";
 import {
   formatBillingDateOnly,
   formatBillingDateTime,
+  formatPlanDurationLabel,
   formatRupiah,
   getOrderStatusBadge,
+  isLifetimeDate,
+  isLifetimeDuration,
   type AdminOrderItem,
 } from "@/components/billing/billing-types";
 import { InvoicePreviewModal } from "@/components/billing/invoice-preview-modal";
@@ -274,7 +277,7 @@ export function UserSubRiwayatInvoice({
                   <div className="flex flex-wrap items-start justify-between gap-4">
                     <div className="space-y-1">
                       <h2 className="text-base font-extrabold text-slate-900">
-                        {o.planName} ({o.planDurationDays} Hari)
+                        {o.planName} ({formatPlanDurationLabel(o.planDurationDays)})
                       </h2>
                       <p className="font-semibold text-slate-600">
                         Metode Pembayaran:{" "}
@@ -288,9 +291,10 @@ export function UserSubRiwayatInvoice({
                         o.subscriptionEndsAtIso && (
                           <p className="font-bold text-[#0c4f82]">
                             Masa Aktif Paket:{" "}
-                            {formatBillingDateOnly(o.subscriptionStartsAtIso)}{" "}
-                            s/d{" "}
-                            {formatBillingDateOnly(o.subscriptionEndsAtIso)}
+                            {isLifetimeDuration(o.planDurationDays) ||
+                            isLifetimeDate(o.subscriptionEndsAtIso)
+                              ? "Lifetime Access"
+                              : `${formatBillingDateOnly(o.subscriptionStartsAtIso)} s/d ${formatBillingDateOnly(o.subscriptionEndsAtIso)}`}
                           </p>
                         )}
 

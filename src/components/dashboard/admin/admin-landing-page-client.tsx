@@ -101,8 +101,10 @@ export function AdminLandingPageClient({
               <div className="relative z-10 flex items-center justify-between border-b border-white/15 px-5 py-3">
                 <div className="flex items-center gap-2">
                   <img
-                    src="/logo.png"
+                    src="/logo.webp"
                     alt="ABDI Institute"
+                    width={28}
+                    height={28}
                     className="h-7 w-7 rounded-full object-contain"
                   />
                   <span className="text-xs font-black tracking-wider text-white">

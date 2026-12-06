@@ -4,7 +4,9 @@ import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import {
   createClientIdempotencyKey,
+  formatPlanDurationLabel,
   formatRupiah,
+  isLifetimeDuration,
   preventEnterSubmitOnInputs,
   type AdminOrderItem,
   type AdminPaymentMethodItem,
@@ -13,12 +15,14 @@ import {
 
 export function UserSubPilihanPaket({
   isPremium,
+  isLifetimePro = false,
   plans,
   methods,
   activeOngoingOrder,
   onCheckoutOrder,
 }: {
   isPremium: boolean;
+  isLifetimePro?: boolean;
   plans: AdminPlanItem[];
   methods: AdminPaymentMethodItem[];
   activeOngoingOrder: AdminOrderItem | null;
@@ -143,7 +147,9 @@ export function UserSubPilihanPaket({
                   <div>
                     <div className="flex items-center justify-between gap-2">
                       <span className="rounded-full bg-[#072c4d] px-3 py-1 text-[11px] font-extrabold text-white">
-                        Masa Aktif {p.durationDays} Hari
+                        {isLifetimeDuration(p.durationDays)
+                          ? "Lifetime Access"
+                          : `Masa Aktif ${p.durationDays} Hari`}
                       </span>
                       {isFeatured && (
                         <span className="rounded-full bg-[#F3D77D]/30 px-2.5 py-0.5 text-[10px] font-extrabold text-[#8A6418] uppercase">
@@ -194,15 +200,17 @@ export function UserSubPilihanPaket({
 
                   <button
                     type="button"
-                    disabled={Boolean(activeOngoingOrder)}
+                    disabled={Boolean(activeOngoingOrder) || isLifetimePro}
                     onClick={() => openCheckoutModal(p)}
                     className="mt-6 h-11 w-full cursor-pointer rounded-xl bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] px-5 text-xs font-extrabold text-[#04182b] shadow-sm transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    {activeOngoingOrder
-                      ? "Selesaikan Pesanan Aktif Dulu"
-                      : isPremium
-                        ? "Checkout Perpanjangan Pro"
-                        : "Pilih Paket & Checkout"}
+                    {isLifetimePro
+                      ? "Sudah Aktif Lifetime Access"
+                      : activeOngoingOrder
+                        ? "Selesaikan Pesanan Aktif Dulu"
+                        : isPremium
+                          ? "Checkout Perpanjangan Pro"
+                          : "Pilih Paket & Checkout"}
                   </button>
                 </div>
               );
@@ -229,7 +237,7 @@ export function UserSubPilihanPaket({
                   {selectedPlan.name}
                 </h2>
                 <p className="text-xs font-semibold text-slate-500">
-                  Durasi Masa Aktif: {selectedPlan.durationDays} Hari
+                  Durasi Masa Aktif: {formatPlanDurationLabel(selectedPlan.durationDays)}
                 </p>
               </div>
               <button

@@ -4,7 +4,10 @@ import { useMemo, useState } from "react";
 import {
   formatBillingDateOnly,
   formatBillingDateTime,
+  formatPlanDurationLabel,
   formatRupiah,
+  isLifetimeDate,
+  isLifetimeDuration,
   type AdminOrderItem,
 } from "@/components/billing/billing-types";
 import { downloadOfficialInvoicePdf } from "@/lib/invoice-pdf";
@@ -201,7 +204,7 @@ export function InvoicePreviewModal({
                     Paket Langganan
                   </p>
                   <p className="mt-0.5 font-extrabold text-slate-900">
-                    {order.planName} ({order.planDurationDays} Hari)
+                    {order.planName} ({formatPlanDurationLabel(order.planDurationDays)})
                   </p>
                 </div>
 
@@ -210,9 +213,12 @@ export function InvoicePreviewModal({
                     Masa Aktif
                   </p>
                   <p className="mt-0.5 font-bold text-slate-800">
-                    {order.subscriptionEndsAtIso
-                      ? `${startDateLabel} – ${endDateLabel}`
-                      : startDateLabel}
+                    {isLifetimeDuration(order.planDurationDays) ||
+                    isLifetimeDate(order.subscriptionEndsAtIso)
+                      ? "Lifetime Access"
+                      : order.subscriptionEndsAtIso
+                        ? `${startDateLabel} – ${endDateLabel}`
+                        : startDateLabel}
                   </p>
                 </div>
               </div>
@@ -221,8 +227,10 @@ export function InvoicePreviewModal({
               <div className="flex items-center gap-3 rounded-2xl border border-[#0c4f82]/30 bg-slate-50/85 px-3.5 py-3">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src="/logo.png"
+                  src="/logo.webp"
                   alt="ABDI Institute"
+                  width={40}
+                  height={40}
                   className="h-10 w-10 shrink-0 rounded-full bg-[#072c4d] object-contain p-0.5 shadow-2xs ring-1 ring-[#D7AE46]/45"
                 />
                 <div className="min-w-0 flex-1">

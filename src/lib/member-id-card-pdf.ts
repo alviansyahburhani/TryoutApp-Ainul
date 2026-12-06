@@ -1,3 +1,4 @@
+import { isLifetimeDate } from "@/components/billing/billing-types";
 import { generateQrMatrix } from "@/lib/qr-matrix";
 
 export type MemberIdCardPayload = {
@@ -42,6 +43,7 @@ export function getMemberInitials(name: string, email: string): string {
 
 export function formatCardDateId(iso: string | null): string {
   if (!iso) return "-";
+  if (isLifetimeDate(iso)) return "Lifetime Access";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "-";
   return new Intl.DateTimeFormat("id-ID", {

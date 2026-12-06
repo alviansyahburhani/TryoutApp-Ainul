@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef } from "react";
 import Link from "next/link";
+import { isLifetimeDuration } from "@/components/billing/billing-types";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 
@@ -31,18 +32,23 @@ function buildPlanBullets(plan: LandingPricingPlanItem): string[] {
     .map((line) => line.replace(/^[-•*]\s*/, "").trim())
     .filter(Boolean);
 
+  const durationText = isLifetimeDuration(plan.durationDays)
+    ? "Lifetime Access"
+    : `Masa aktif penuh ${plan.durationDays} hari`;
+
   if (customLines.length >= 2) {
-    return [
-      `Masa aktif penuh ${plan.durationDays} hari`,
-      ...customLines.slice(0, 4),
-    ];
+    return [durationText, ...customLines.slice(0, 4)];
   }
 
   const bullets: string[] = [];
   if (customLines.length === 1) {
     bullets.push(customLines[0]);
   }
-  bullets.push(`Masa aktif penuh selama ${plan.durationDays} hari`);
+  bullets.push(
+    isLifetimeDuration(plan.durationDays)
+      ? "Lifetime Access"
+      : `Masa aktif penuh selama ${plan.durationDays} hari`,
+  );
 
   if (plan.coversAll) {
     bullets.push("Buka seluruh bab Modul Materi PDF");

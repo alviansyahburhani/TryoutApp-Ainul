@@ -1,5 +1,6 @@
 "use client";
 
+import { isLifetimeDate } from "@/components/billing/billing-types";
 import {
   formatDateOnlyId,
   formatDateTimeId,
@@ -507,8 +508,9 @@ export function UsersDirectoryTableSection({
                                   {u.activePlanName || "Paket Pro"}
                                 </p>
                                 <p className="text-[11px] font-semibold text-emerald-700">
-                                  Sisa {u.activeSubDaysLeft ?? 0} hari (s/d{" "}
-                                  {formatDateOnlyId(u.activeSubEndsAtIso)})
+                                  {isLifetimeDate(u.activeSubEndsAtIso)
+                                    ? "Lifetime Access"
+                                    : `Sisa ${u.activeSubDaysLeft ?? 0} hari (s/d ${formatDateOnlyId(u.activeSubEndsAtIso)})`}
                                 </p>
                               </div>
                             ) : (

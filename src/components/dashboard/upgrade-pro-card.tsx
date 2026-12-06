@@ -1,4 +1,8 @@
 import Link from "next/link";
+import {
+  isLifetimeDate,
+  isLifetimeDuration,
+} from "@/components/billing/billing-types";
 
 export type ActiveSubscriptionCardInfo = {
   planName: string;
@@ -9,6 +13,7 @@ export type ActiveSubscriptionCardInfo = {
 };
 
 function formatDateId(iso: string): string {
+  if (isLifetimeDate(iso)) return "Lifetime Access";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "-";
   return new Intl.DateTimeFormat("id-ID", {
@@ -91,20 +96,25 @@ export function UpgradeProCard({
 
   // ==================== 2. TAMPILAN PESERTA SUDAH PRO (100% DARI DATABASE) ====================
   if (isPremium && activeSubscription) {
+    const isLifetime =
+      isLifetimeDuration(activeSubscription.durationDays) ||
+      isLifetimeDate(activeSubscription.endsAtIso);
     const startMs = new Date(activeSubscription.startsAtIso).getTime();
     const endMs = new Date(activeSubscription.endsAtIso).getTime();
     const totalSpanDays = Math.max(
       1,
       activeSubscription.durationDays ||
-      Math.round((endMs - startMs) / (1000 * 60 * 60 * 24)),
+        Math.round((endMs - startMs) / (1000 * 60 * 60 * 24)),
     );
-    const progressPercent = Math.min(
-      100,
-      Math.max(
-        6,
-        Math.round((activeSubscription.daysLeft / totalSpanDays) * 100),
-      ),
-    );
+    const progressPercent = isLifetime
+      ? 100
+      : Math.min(
+          100,
+          Math.max(
+            6,
+            Math.round((activeSubscription.daysLeft / totalSpanDays) * 100),
+          ),
+        );
 
     return (
       <section
@@ -142,7 +152,9 @@ export function UpgradeProCard({
             <div className="flex items-center justify-between">
               <span className="text-sky-100/80">Sisa Masa Aktif</span>
               <span className="rounded-md bg-emerald-400/20 px-2 py-0.5 font-extrabold text-emerald-300">
-                {activeSubscription.daysLeft} Hari Tersisa
+                {isLifetime
+                  ? "Lifetime Access"
+                  : `${activeSubscription.daysLeft} Hari Tersisa`}
               </span>
             </div>
 
@@ -176,19 +188,25 @@ export function UpgradeProCard({
             </div>
           </div>
 
-          <div className="mt-4 grid grid-cols-2 gap-2">
+          <div
+            className={`mt-4 grid gap-2 ${
+              isLifetime ? "grid-cols-1" : "grid-cols-2"
+            }`}
+          >
             <Link
               href="/dashboard/chat"
               className="flex h-10 items-center justify-center rounded-xl bg-white px-3 text-xs font-extrabold text-[#072c4d] shadow-xs transition hover:bg-sky-50"
             >
               Chat Mentor
             </Link>
-            <Link
-              href="/dashboard/billing"
-              className="flex h-10 items-center justify-center rounded-xl border border-white/25 bg-white/10 px-3 text-xs font-bold text-white transition hover:bg-white/20"
-            >
-              Perpanjang Pro
-            </Link>
+            {!isLifetime && (
+              <Link
+                href="/dashboard/billing"
+                className="flex h-10 items-center justify-center rounded-xl border border-white/25 bg-white/10 px-3 text-xs font-bold text-white transition hover:bg-white/20"
+              >
+                Perpanjang Pro
+              </Link>
+            )}
           </div>
         </div>
       </section>

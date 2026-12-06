@@ -2,7 +2,10 @@ import { generateQrMatrix } from "@/lib/qr-matrix";
 import {
   formatBillingDateOnly,
   formatBillingDateTime,
+  formatPlanDurationLabel,
   formatRupiah,
+  isLifetimeDate,
+  isLifetimeDuration,
   type AdminOrderItem,
 } from "@/components/billing/billing-types";
 import { getWebsiteBaseUrl } from "@/lib/member-id-card-pdf";
@@ -302,7 +305,7 @@ export function downloadOfficialInvoicePdf(order: AdminOrderItem) {
   ctx.fillText(
     trimCanvasText(
       ctx,
-      `${order.planName} (${order.planDurationDays} Hari)`,
+      `${order.planName} (${formatPlanDurationLabel(order.planDurationDays)})`,
       330,
     ),
     leftPad,
@@ -313,11 +316,18 @@ export function downloadOfficialInvoicePdf(order: AdminOrderItem) {
     order.subscriptionStartsAtIso || order.verifiedAtIso || order.createdAtIso,
   );
   const endLabel = formatBillingDateOnly(order.subscriptionEndsAtIso);
+  const periodDisplay =
+    isLifetimeDuration(order.planDurationDays) ||
+    isLifetimeDate(order.subscriptionEndsAtIso)
+      ? "Lifetime Access"
+      : order.subscriptionEndsAtIso
+        ? `${startLabel} – ${endLabel}`
+        : startLabel;
   ctx.textAlign = "right";
   ctx.fillStyle = "#1e293b";
   ctx.font = "700 22px system-ui, -apple-system, Segoe UI, sans-serif";
   ctx.fillText(
-    order.subscriptionEndsAtIso ? `${startLabel} – ${endLabel}` : startLabel,
+    periodDisplay,
     rightPad,
     y,
   );

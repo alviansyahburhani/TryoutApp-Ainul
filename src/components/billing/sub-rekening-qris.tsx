@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ChangeEvent, type FormEvent } from "react";
+import { ConfirmActionModal } from "@/components/confirm-action-modal";
 import {
   preventEnterSubmitOnInputs,
   type AdminPaymentMethodItem,
@@ -28,6 +29,8 @@ export function SubRekeningQris({
 }) {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingMethod, setEditingMethod] =
+    useState<AdminPaymentMethodItem | null>(null);
+  const [confirmDeleteTarget, setConfirmDeleteTarget] =
     useState<AdminPaymentMethodItem | null>(null);
 
   const [name, setName] = useState("");
@@ -254,7 +257,7 @@ export function SubRekeningQris({
                   </button>
                   <button
                     type="button"
-                    onClick={() => onDeleteMethod(m.id)}
+                    onClick={() => setConfirmDeleteTarget(m)}
                     className="h-8 cursor-pointer rounded-lg border border-red-200 bg-red-50 px-2.5 text-[11px] font-bold text-red-700 hover:bg-red-100"
                   >
                     Hapus
@@ -490,6 +493,28 @@ export function SubRekeningQris({
           </div>
         </div>
       )}
+
+      <ConfirmActionModal
+        open={Boolean(confirmDeleteTarget)}
+        title="Hapus Rekening / QRIS Ini?"
+        description={
+          confirmDeleteTarget ? (
+            <>
+              Anda yakin ingin menghapus permanen metode pembayaran{" "}
+              <strong>{confirmDeleteTarget.name}</strong> dari database? Riwayat
+              invoice lama yang pernah memakai metode ini tetap tersimpan aman.
+            </>
+          ) : null
+        }
+        confirmLabel="Ya, Hapus Metode"
+        onCancel={() => setConfirmDeleteTarget(null)}
+        onConfirm={() => {
+          if (!confirmDeleteTarget) return;
+          const id = confirmDeleteTarget.id;
+          setConfirmDeleteTarget(null);
+          void onDeleteMethod(id);
+        }}
+      />
     </div>
   );
 }

@@ -1,16 +1,30 @@
+import { useId } from "react";
+
 export function BrandLoadingOverlay({
   label = "Memuat halaman...",
+  inline = false,
+  size = "md",
 }: {
   label?: string;
+  inline?: boolean;
+  size?: "sm" | "md";
 }) {
+  const gradientId = useId();
+  const outerSize = size === "sm" ? "h-16 w-16" : "h-24 w-24";
+  const logoSize = size === "sm" ? "h-10 w-10" : "h-16 w-16";
+
   return (
     <div
       role="status"
       aria-live="polite"
       aria-busy="true"
-      className="fixed inset-0 z-[80] flex min-h-screen flex-col items-center justify-center bg-white/75 px-4 backdrop-blur-md transition-all"
+      className={
+        inline
+          ? "flex flex-1 flex-col items-center justify-center px-4 py-10 transition-all"
+          : "fixed inset-0 z-[85] flex min-h-screen flex-col items-center justify-center bg-white/75 px-4 backdrop-blur-md transition-all"
+      }
     >
-      <div className="relative flex h-24 w-24 items-center justify-center">
+      <div className={`relative flex ${outerSize} items-center justify-center`}>
         {/* Pendar halus di belakang logo */}
         <div
           aria-hidden="true"
@@ -25,7 +39,7 @@ export function BrandLoadingOverlay({
         >
           <defs>
             <linearGradient
-              id="brand-loader-gradient"
+              id={gradientId}
               x1="0%"
               y1="0%"
               x2="100%"
@@ -51,7 +65,7 @@ export function BrandLoadingOverlay({
             cy="50"
             r="45"
             fill="none"
-            stroke="url(#brand-loader-gradient)"
+            stroke={`url(#${gradientId})`}
             strokeWidth="4.5"
             strokeLinecap="round"
             strokeDasharray="195 285"
@@ -60,16 +74,20 @@ export function BrandLoadingOverlay({
 
         {/* Logo utama tetap tegak di tengah */}
         <img
-          src="/logo.png"
+          src="/logo.webp"
           alt=""
+          width={64}
+          height={64}
           aria-hidden="true"
-          className="relative z-10 h-16 w-16 rounded-full object-contain drop-shadow-xs select-none"
+          className={`relative z-10 ${logoSize} rounded-full object-contain drop-shadow-xs select-none`}
         />
       </div>
 
-      <p className="mt-3.5 text-sm font-bold tracking-wide text-[#072c4d]">
-        {label}
-      </p>
+      {label && (
+        <p className="mt-3.5 text-sm font-bold tracking-wide text-[#072c4d]">
+          {label}
+        </p>
+      )}
       <span className="sr-only">Mohon tunggu, halaman sedang dimuat.</span>
     </div>
   );

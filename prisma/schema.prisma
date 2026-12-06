@@ -205,11 +205,13 @@ model PlanItem {
 }
 
 model Order {
-  id              String      @id @default(cuid())
-  invoiceNo       String      @unique // INV-20261128-0001
-  userId          String
-  planId          String
-  paymentMethodId String?
+  id               String      @id @default(cuid())
+  invoiceNo        String      @unique // INV-20261128-0001
+  userId           String
+  planId           String?
+  planName         String?
+  planDurationDays Int?
+  paymentMethodId  String?
   baseAmount      Int         // harga paket
   uniqueCode      Int         // 3 digit kode unik (1-999)
   totalAmount     Int         // baseAmount + uniqueCode
@@ -225,7 +227,7 @@ model Order {
   updatedAt       DateTime    @updatedAt
 
   user          User           @relation("OrderUser", fields: [userId], references: [id], onDelete: Cascade)
-  plan          Plan           @relation(fields: [planId], references: [id])
+  plan          Plan?          @relation(fields: [planId], references: [id], onDelete: SetNull)
   paymentMethod PaymentMethod? @relation(fields: [paymentMethodId], references: [id])
   verifiedBy    User?          @relation("OrderVerifier", fields: [verifiedById], references: [id])
   subscription  Subscription?
@@ -237,10 +239,12 @@ model Order {
 }
 
 model Subscription {
-  id          String             @id @default(cuid())
-  userId      String
-  planId      String
-  orderId     String?            @unique
+  id               String             @id @default(cuid())
+  userId           String
+  planId           String?
+  planName         String?
+  planDurationDays Int?
+  orderId          String?            @unique
   status      SubscriptionStatus @default(ACTIVE)
   startsAt    DateTime           @default(now())
   endsAt      DateTime
@@ -249,7 +253,7 @@ model Subscription {
   updatedAt   DateTime           @updatedAt
 
   user      User   @relation("SubscriptionUser", fields: [userId], references: [id], onDelete: Cascade)
-  plan      Plan   @relation(fields: [planId], references: [id])
+  plan      Plan?  @relation(fields: [planId], references: [id], onDelete: SetNull)
   order     Order? @relation(fields: [orderId], references: [id])
   grantedBy User?  @relation("SubscriptionGranter", fields: [grantedById], references: [id])
 
@@ -318,7 +322,8 @@ model Tryout {
   shuffleQuestions  Boolean  @default(false)
   shuffleOptions    Boolean  @default(false)
   showExplanation   Boolean  @default(true)
-  passingScore      Int?
+  passingScore         Int?
+  sectionPassingGrades Json?
   sortOrder         Int      @default(0)
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt

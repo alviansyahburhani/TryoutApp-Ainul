@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import gsap from "gsap";
 import { LandingSlidePillButton } from "@/components/landing/landing-slide-pill-button";
@@ -28,7 +29,6 @@ export function LandingNavbar({
   const [scrolled, setScrolled] = useState(false);
   const [onLightSurface, setOnLightSurface] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [noticeVisible, setNoticeVisible] = useState(false);
   const [noticeDismissed, setNoticeDismissed] = useState(false);
 
   // Animasi GSAP entrance untuk Navbar saat pertama kali dimuat
@@ -41,32 +41,29 @@ export function LandingNavbar({
       const tl = gsap.timeline({ defaults: { ease: "power3.out" } });
 
       tl.from('[data-gsap="nav-brand"]', {
-        x: -18,
-        opacity: 0,
-        duration: 0.65,
-        clearProps: "transform,opacity",
+        x: -14,
+        duration: 0.55,
+        clearProps: "transform",
       })
         .from(
           '[data-gsap="nav-link"]',
           {
-            y: -12,
-            opacity: 0,
-            duration: 0.5,
-            stagger: 0.055,
-            clearProps: "transform,opacity",
+            y: -8,
+            duration: 0.42,
+            stagger: 0.045,
+            clearProps: "transform",
           },
-          "-=0.45",
+          "-=0.4",
         )
         .from(
           '[data-gsap="nav-cta"]',
           {
-            x: 18,
-            opacity: 0,
-            duration: 0.55,
-            stagger: 0.08,
-            clearProps: "transform,opacity",
+            x: 14,
+            duration: 0.45,
+            stagger: 0.06,
+            clearProps: "transform",
           },
-          "-=0.42",
+          "-=0.38",
         );
     }, headerEl);
 
@@ -91,14 +88,6 @@ export function LandingNavbar({
 
     return () => mm.revert();
   }, [mobileMenuOpen]);
-
-  // Otomatis memunculkan bilah notifikasi dengan animasi turun halus saat pertama kali masuk
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setNoticeVisible(true);
-    }, 120);
-    return () => window.clearTimeout(timer);
-  }, []);
 
   // Sinkronisasi posisi garis indikator aktif pada menu Navbar dengan GSAP
   const syncActiveIndicator = useCallback((href: string, immediate = false) => {
@@ -209,7 +198,6 @@ export function LandingNavbar({
   const primaryCtaLabel = "Daftar Gratis";
   const showAnnouncement =
     Boolean(announcementText?.trim()) &&
-    noticeVisible &&
     !noticeDismissed &&
     !scrolled;
   const isGlassActive = scrolled || mobileMenuOpen;
@@ -226,14 +214,14 @@ export function LandingNavbar({
       ref={headerRef}
       className={`fixed inset-x-0 top-0 z-40 transition-all duration-300 ${headerGlassClass}`}
     >
-      {/* Bilah Notifikasi Otomatis di Puncak Layar (Muncul Saat Pertama Masuk) */}
-      <div
-        role="region"
-        aria-label="Pengumuman terbaru"
-        className={`overflow-hidden bg-[#38bdf8] text-[#04182b] transition-all duration-500 ease-out ${showAnnouncement ? "max-h-16 opacity-100" : "max-h-0 opacity-0"
-          }`}
-      >
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2 text-[11px] font-extrabold sm:px-6 lg:px-8">
+      {/* Bilah Notifikasi di Puncak Layar (Tanpa CLS & Tanpa Animasi max-height Non-Composited) */}
+      {showAnnouncement && (
+        <div
+          role="region"
+          aria-label="Pengumuman terbaru"
+          className="bg-[#38bdf8] text-[#04182b]"
+        >
+          <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2 text-[11px] font-extrabold sm:px-6 lg:px-8">
           {/* Kiri-Tengah: Ikon Centang Info + Pesan Pengumuman + Pintasan Daftar/Tryout */}
           <div className="flex min-w-0 flex-1 flex-wrap items-center justify-center gap-x-6 gap-y-1 sm:justify-start lg:justify-center">
             <span className="inline-flex min-w-0 items-center gap-1.5">
@@ -350,22 +338,28 @@ export function LandingNavbar({
           </div>
         </div>
       </div>
+      )}
 
       <div className="mx-auto flex h-18 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-        {/* Kiri: Brand Logo ABDI Institute (/logo.png) */}
+        {/* Kiri: Brand Logo ABDI Institute (/logo.webp) */}
         <Link
           href="/"
           title="ABDI Institute"
           data-gsap="nav-brand"
           className="flex shrink-0 items-center gap-3"
         >
-          <img
-            src="/logo.png"
+          <Image
+            src="/logo.webp"
             alt="Logo ABDI Institute"
-            className={`h-10 w-10 shrink-0 rounded-full object-contain shadow-sm select-none ${useDarkText
+            width={40}
+            height={40}
+            sizes="40px"
+            priority
+            className={`h-10 w-10 shrink-0 rounded-full object-contain shadow-sm select-none ${
+              useDarkText
                 ? "bg-[#072c4d] ring-1 ring-[#072c4d]/20"
                 : "bg-white/5 ring-1 ring-[#D7AE46]/55"
-              }`}
+            }`}
           />
           <div className="leading-tight">
             <span

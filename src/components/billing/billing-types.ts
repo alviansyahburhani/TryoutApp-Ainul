@@ -87,6 +87,7 @@ export type ParticipantOptionItem = {
   isPremium: boolean;
   activePlanName: string | null;
   activeEndsAtIso: string | null;
+  activeIsLifetime?: boolean;
   lastGrantedByName: string | null;
   lastGrantedAtIso: string | null;
   waitingOrderInvoiceNo: string | null;
@@ -115,8 +116,46 @@ export function formatRupiah(amount: number): string {
   }).format(amount);
 }
 
+export const LIFETIME_DURATION_DAYS = 0;
+export const LIFETIME_ENDS_AT_ISO = "9999-12-31T23:59:59.999Z";
+
+export function isLifetimeDuration(
+  durationDays: number | null | undefined,
+): boolean {
+  return durationDays === LIFETIME_DURATION_DAYS;
+}
+
+export function isLifetimeDate(
+  dateOrIso: Date | string | null | undefined,
+): boolean {
+  if (!dateOrIso) return false;
+  const d = dateOrIso instanceof Date ? dateOrIso : new Date(dateOrIso);
+  if (Number.isNaN(d.getTime())) return false;
+  return d.getUTCFullYear() >= 9999;
+}
+
+export function formatPlanDurationLabel(
+  durationDays: number | null | undefined,
+): string {
+  if (isLifetimeDuration(durationDays)) {
+    return "Lifetime Access";
+  }
+  return `${durationDays ?? 0} Hari`;
+}
+
+export function computeSubscriptionEndsAt(
+  baseStart: Date,
+  durationDays: number,
+): Date {
+  if (isLifetimeDuration(durationDays)) {
+    return new Date(LIFETIME_ENDS_AT_ISO);
+  }
+  return new Date(baseStart.getTime() + durationDays * 24 * 60 * 60 * 1000);
+}
+
 export function formatBillingDateTime(iso: string | null): string {
   if (!iso) return "-";
+  if (isLifetimeDate(iso)) return "Lifetime Access";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "-";
   return new Intl.DateTimeFormat("id-ID", {
@@ -130,6 +169,7 @@ export function formatBillingDateTime(iso: string | null): string {
 
 export function formatBillingDateOnly(iso: string | null): string {
   if (!iso) return "-";
+  if (isLifetimeDate(iso)) return "Lifetime Access";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "-";
   return new Intl.DateTimeFormat("id-ID", {

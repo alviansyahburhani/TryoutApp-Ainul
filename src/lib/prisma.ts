@@ -1,7 +1,12 @@
 import { PrismaClient } from "@/generated/prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 
-const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
+const PRISMA_SCHEMA_VERSION = "2026-12-06-plan-snapshot-v1";
+
+const globalForPrisma = globalThis as unknown as {
+  prisma?: PrismaClient;
+  prismaSchemaVersion?: string;
+};
 
 function createPrismaClient() {
   // Runtime aplikasi memakai transaction pooler Supabase (port 6543)
@@ -10,9 +15,14 @@ function createPrismaClient() {
 }
 
 const cachedClient = globalForPrisma.prisma;
-const hasLatestModels = Boolean(cachedClient && "landingConfig" in cachedClient);
+const isCurrentSchema =
+  Boolean(cachedClient) &&
+  globalForPrisma.prismaSchemaVersion === PRISMA_SCHEMA_VERSION;
 
 export const prisma =
-  cachedClient && hasLatestModels ? cachedClient : createPrismaClient();
+  cachedClient && isCurrentSchema ? cachedClient : createPrismaClient();
 
-if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
+if (process.env.NODE_ENV !== "production") {
+  globalForPrisma.prisma = prisma;
+  globalForPrisma.prismaSchemaVersion = PRISMA_SCHEMA_VERSION;
+}

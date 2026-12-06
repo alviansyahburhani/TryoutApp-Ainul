@@ -7,7 +7,11 @@ import {
   formatRupiah,
   type AdminManagedUserItem,
 } from "@/components/users/user-admin-helpers";
-import { createClientIdempotencyKey } from "@/components/billing/billing-types";
+import {
+  createClientIdempotencyKey,
+  formatPlanDurationLabel,
+  isLifetimeDate,
+} from "@/components/billing/billing-types";
 
 export type SelectableAdminPlan = {
   id: string;
@@ -49,11 +53,17 @@ export function GrantProModal({
   const latestActiveSub = targetUser.subscriptionsHistory.find(
     (s) => s.status === "ACTIVE",
   );
-  const needsExtensionCheck = Boolean(targetUser.isPremium && !waitingOrder);
+  const alreadyLifetime = Boolean(
+    targetUser.isPremium && isLifetimeDate(targetUser.activeSubEndsAtIso),
+  );
+  const needsExtensionCheck = Boolean(
+    targetUser.isPremium && !waitingOrder && !alreadyLifetime,
+  );
   const isBlocked =
     !hasAdminPlans ||
     !selectedPlanId ||
     Boolean(waitingOrder) ||
+    alreadyLifetime ||
     (needsExtensionCheck && !confirmExtension);
 
   return (
@@ -103,6 +113,19 @@ export function GrantProModal({
                   Verifikasi &amp; Invoice
                 </Link>{" "}
                 agar tidak terjadi aktivasi ganda.
+              </p>
+            </div>
+          )}
+
+          {alreadyLifetime && (
+            <div className="rounded-2xl border border-emerald-300 bg-emerald-50 p-3.5 text-xs text-emerald-950">
+              <p className="font-extrabold text-emerald-900">
+                Akun Ini Sudah Berstatus Lifetime Access
+              </p>
+              <p className="mt-1 leading-relaxed text-emerald-900/90">
+                Peserta ini sudah aktif paket{" "}
+                <strong>{targetUser.activePlanName || "Lifetime Access"}</strong>{" "}
+                (Lifetime Access), sehingga pemberian paket tambahan dikunci otomatis.
               </p>
             </div>
           )}
@@ -166,7 +189,7 @@ export function GrantProModal({
                           </p>
                         </div>
                         <span className="rounded-lg bg-[#072c4d] px-2.5 py-1 text-[10px] font-extrabold text-white">
-                          {plan.durationDays} Hari
+                          {formatPlanDurationLabel(plan.durationDays)}
                         </span>
                       </button>
                     );

@@ -380,15 +380,28 @@ export function QuestionListBuilder({
     }
   }
 
+  const [showCsvHelp, setShowCsvHelp] = useState(false);
+
   return (
     <div className="rounded-2xl border border-[#0c4f82]/30 bg-sky-50/40 p-4">
       {/* Header Bar: Import CSV/Excel + Download Template + Tambah Soal Manual */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-sky-200/70 pb-3.5">
         <div>
-          <p className="text-xs font-extrabold text-[#072c4d]">
-            Daftar Soal &amp; Import Excel/CSV ({questions.length} Soal di
-            Preview)
-          </p>
+          <div className="flex items-center gap-1.5">
+            <p className="text-xs font-extrabold text-[#072c4d]">
+              Daftar Soal &amp; Import Excel/CSV ({questions.length} Soal di
+              Preview)
+            </p>
+            <button
+              type="button"
+              onClick={() => setShowCsvHelp((prev) => !prev)}
+              aria-label="Panduan kolom CSV"
+              title="Lihat penjelasan fungsi tiap kolom CSV"
+              className="flex h-5 w-5 cursor-pointer items-center justify-center rounded-full border border-[#072c4d]/30 bg-white text-[11px] font-extrabold text-[#072c4d] transition hover:bg-[#072c4d] hover:text-white"
+            >
+              ?
+            </button>
+          </div>
           <p className="mt-0.5 text-[11px] text-slate-600">
             Import file CSV/Excel untuk langsung mengedit preview soal, atau
             tambahkan soal manual lengkap dengan rumus kuadrat &amp; gambar.
@@ -425,6 +438,46 @@ export function QuestionListBuilder({
           </button>
         </div>
       </div>
+
+      {showCsvHelp && (
+        <div className="mt-3 rounded-xl border border-sky-200 bg-white p-3.5 text-[11px] text-slate-700 shadow-2xs">
+          <div className="mb-2 flex items-center justify-between">
+            <p className="font-extrabold text-[#072c4d]">
+              Panduan Fungsi Kolom Template CSV / Excel
+            </p>
+            <button
+              type="button"
+              onClick={() => setShowCsvHelp(false)}
+              className="cursor-pointer font-bold text-slate-400 hover:text-slate-700"
+            >
+              Tutup ×
+            </button>
+          </div>
+          <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+            <p>
+              <span className="font-bold text-[#072c4d]">section</span>: Sub-tes soal (contoh: <code className="rounded bg-slate-100 px-1">TWK</code>, <code className="rounded bg-slate-100 px-1">TIU</code>, <code className="rounded bg-slate-100 px-1">TKP</code>).
+            </p>
+            <p>
+              <span className="font-bold text-[#072c4d]">question</span>: Teks pertanyaan soal (mendukung rumus LaTeX <code className="rounded bg-slate-100 px-1">$...$</code>).
+            </p>
+            <p>
+              <span className="font-bold text-[#072c4d]">option_a s/d option_e</span>: Teks pilihan jawaban A sampai E.
+            </p>
+            <p>
+              <span className="font-bold text-[#072c4d]">correct_answer</span>: Kunci jawaban benar untuk soal biasa (<code className="rounded bg-slate-100 px-1">A</code>–<code className="rounded bg-slate-100 px-1">E</code>).
+            </p>
+            <p>
+              <span className="font-bold text-[#072c4d]">tkp_scores</span>: Khusus TKP, bobot nilai A–E dipisah koma (contoh: <code className="rounded bg-slate-100 px-1">5,4,3,2,1</code>).
+            </p>
+            <p>
+              <span className="font-bold text-[#072c4d]">points</span>: Poin jika benar untuk soal non-TKP (default <code className="rounded bg-slate-100 px-1">5</code>).
+            </p>
+            <p className="sm:col-span-2">
+              <span className="font-bold text-[#072c4d]">explanation</span>: Pembahasan jawaban yang ditampilkan setelah peserta selesai ujian (opsional).
+            </p>
+          </div>
+        </div>
+      )}
 
       {topError && (
         <div

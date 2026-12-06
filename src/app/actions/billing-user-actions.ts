@@ -3,6 +3,11 @@
 import { requireAuthUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/prisma";
 import {
+  formatPlanDurationLabel,
+  isLifetimeDate,
+  isLifetimeDuration,
+} from "@/components/billing/billing-types";
+import {
   formatIdrCurrency,
   generateSecureInvoiceNumber,
   revalidateBillingEcosystemPaths,
@@ -91,6 +96,33 @@ export async function checkoutParticipantOrderAction(input: {
         });
       }
 
+      // Kunci otomatis jika peserta sudah memiliki paket Lifetime Access aktif
+      const activeLifetimeSub = await tx.subscription.findFirst({
+        where: {
+          userId: user.id,
+          status: "ACTIVE",
+          endsAt: { gt: now },
+        },
+        orderBy: { endsAt: "desc" },
+        select: {
+          endsAt: true,
+          planDurationDays: true,
+          plan: { select: { durationDays: true } },
+        },
+      });
+      if (
+        activeLifetimeSub &&
+        (isLifetimeDate(activeLifetimeSub.endsAt) ||
+          isLifetimeDuration(
+            activeLifetimeSub.plan?.durationDays ??
+              activeLifetimeSub.planDurationDays,
+          ))
+      ) {
+        throw new UserBillingGuardError(
+          "Akun Anda sudah berstatus Lifetime Access sehingga tidak perlu membeli paket baru lagi.",
+        );
+      }
+
       // Hanguskan otomatis jika ada order PENDING lama yang sudah melewati batas waktu
       await tx.order.updateMany({
         where: {
@@ -128,6 +160,8 @@ export async function checkoutParticipantOrderAction(input: {
           invoiceNo,
           userId: user.id,
           planId: plan.id,
+          planName: plan.name,
+          planDurationDays: plan.durationDays,
           paymentMethodId: method.id,
           baseAmount: plan.price,
           uniqueCode: 0,
@@ -152,7 +186,7 @@ export async function checkoutParticipantOrderAction(input: {
 
       const checkoutSummaryBody = [
         `Pesanan Baru Dibuat — #${invoiceNo}`,
-        `Paket: ${plan.name} (${plan.durationDays} Hari)`,
+        `Paket: ${plan.name} (${formatPlanDurationLabel(plan.durationDays)})`,
         `Nominal Pembayaran: ${formatIdrCurrency(plan.price)}`,
         `Metode Tujuan: ${method.name}${method.accountNumber ? ` (${method.accountNumber})` : ""}`,
         `Batas Waktu Bayar: 24 Jam`,

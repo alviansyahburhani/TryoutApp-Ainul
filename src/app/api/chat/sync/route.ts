@@ -33,6 +33,7 @@ export async function GET(request: Request) {
           orderBy: { endsAt: "desc" },
           take: 1,
           select: {
+            planName: true,
             plan: { select: { name: true } },
           },
         },
@@ -68,7 +69,7 @@ export async function GET(request: Request) {
       userId: dbUser.id,
       userName: dbUser.name || "Peserta",
       isPremium: Boolean(activeSub),
-      activePlanName: activeSub?.plan.name ?? null,
+      activePlanName: activeSub?.plan?.name ?? activeSub?.planName ?? null,
       markRead,
     });
     const totalUnread = await getTotalUnreadChatsCount({

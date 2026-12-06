@@ -129,6 +129,7 @@ export async function loadAdminDashboardFullData(): Promise<AdminDashboardFullDa
           createdAt: true,
           endsAt: true,
           user: { select: { id: true, name: true, email: true } },
+          planName: true,
           plan: { select: { name: true } },
         },
       }),
@@ -322,7 +323,7 @@ export async function loadAdminDashboardFullData(): Promise<AdminDashboardFullDa
       userId: sub.userId,
       userName: sub.user.name || "Peserta",
       userEmail: sub.user.email,
-      planName: sub.plan.name,
+      planName: sub.plan?.name ?? sub.planName ?? "Paket Premium",
       endsAtIso: sub.endsAt.toISOString(),
       daysLeft: Math.max(
         1,

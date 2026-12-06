@@ -2,17 +2,20 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { BrandLoadingOverlay } from "@/components/brand-loading-overlay";
 import {
   cancelParticipantOrderAction,
   checkoutParticipantOrderAction,
 } from "@/app/actions/billing-user-actions";
 import type { DashboardUserSummary } from "@/components/dashboard-shell";
-import type {
-  AdminOrderItem,
-  AdminPaymentMethodItem,
-  AdminPlanItem,
-  ParticipantActiveSubData,
-  UserBillingSubTab,
+import {
+  isLifetimeDate,
+  isLifetimeDuration,
+  type AdminOrderItem,
+  type AdminPaymentMethodItem,
+  type AdminPlanItem,
+  type ParticipantActiveSubData,
+  type UserBillingSubTab,
 } from "@/components/billing/billing-types";
 import { UserSubPilihanPaket } from "@/components/billing/user/user-sub-pilihan-paket";
 import { UserSubPaketAktif } from "@/components/billing/user/user-sub-paket-aktif";
@@ -84,23 +87,8 @@ export function ParticipantBillingShell({
 
   return (
     <div className="min-w-0 space-y-6">
-      {/* Overlay Blur Loader Serasi dengan Global loading.tsx */}
-      {isBusy && (
-        <div
-          role="status"
-          aria-live="polite"
-          aria-busy="true"
-          className="fixed inset-0 z-[80] flex min-h-screen flex-col items-center justify-center bg-white/70 px-4 backdrop-blur-md transition-all"
-        >
-          <div
-            aria-hidden="true"
-            className="h-12 w-12 animate-spin rounded-full border-4 border-slate-200 border-t-[#072c4d]"
-          />
-          <p className="mt-4 text-sm font-semibold text-[#072c4d]">
-            Memuat halaman...
-          </p>
-        </div>
-      )}
+      {/* Overlay Blur Loader dengan Logo Utama */}
+      {isBusy && <BrandLoadingOverlay />}
 
       {/* Feedback Banner */}
       {feedback && (
@@ -127,6 +115,11 @@ export function ParticipantBillingShell({
       {activeSubTab === "pilihan" && (
         <UserSubPilihanPaket
           isPremium={isPremium}
+          isLifetimePro={Boolean(
+            activeSubscription &&
+              (isLifetimeDuration(activeSubscription.durationDays) ||
+                isLifetimeDate(activeSubscription.endsAtIso)),
+          )}
           plans={plans}
           methods={methods}
           activeOngoingOrder={activeOngoingOrder}

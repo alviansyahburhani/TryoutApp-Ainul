@@ -1,13 +1,15 @@
 import { prisma } from "@/lib/prisma";
 import { syncExpiredBillingRecords } from "@/lib/billing-domain";
 import type { DashboardUserSummary } from "@/components/dashboard-shell";
-import type {
-  AdminOrderItem,
-  AdminPaymentMethodItem,
-  AdminPlanItem,
-  BillingSummaryStats,
-  ParticipantActiveSubData,
-  ParticipantOptionItem,
+import {
+  isLifetimeDate,
+  isLifetimeDuration,
+  type AdminOrderItem,
+  type AdminPaymentMethodItem,
+  type AdminPlanItem,
+  type BillingSummaryStats,
+  type ParticipantActiveSubData,
+  type ParticipantOptionItem,
 } from "@/components/billing/billing-types";
 
 export async function loadAdminBillingData(): Promise<{
@@ -80,7 +82,9 @@ export async function loadAdminBillingData(): Promise<{
           select: {
             createdAt: true,
             endsAt: true,
-            plan: { select: { name: true } },
+            planName: true,
+            planDurationDays: true,
+            plan: { select: { name: true, durationDays: true } },
             grantedBy: { select: { name: true, email: true } },
           },
         },
@@ -119,9 +123,9 @@ export async function loadAdminBillingData(): Promise<{
     userEmail: o.user.email,
     userWhatsapp: o.user.whatsapp,
     userInstitution: o.user.institution,
-    planId: o.plan.id,
-    planName: o.plan.name,
-    planDurationDays: o.plan.durationDays,
+    planId: o.plan?.id ?? o.planId ?? "",
+    planName: o.plan?.name ?? o.planName ?? "Paket Premium",
+    planDurationDays: o.plan?.durationDays ?? o.planDurationDays ?? 30,
     paymentMethodName: o.paymentMethod?.name ?? null,
     paymentAccountName: o.paymentMethod?.accountName ?? null,
     paymentAccountNumber: o.paymentMethod?.accountNumber ?? null,
@@ -166,8 +170,12 @@ export async function loadAdminBillingData(): Promise<{
       email: u.email,
       whatsapp: u.whatsapp,
       isPremium: Boolean(sub),
-      activePlanName: sub?.plan.name ?? null,
+      activePlanName: sub?.plan?.name ?? sub?.planName ?? null,
       activeEndsAtIso: sub?.endsAt.toISOString() ?? null,
+      activeIsLifetime: sub
+        ? isLifetimeDate(sub.endsAt) ||
+          isLifetimeDuration(sub.plan?.durationDays ?? sub.planDurationDays)
+        : false,
       lastGrantedByName: sub?.grantedBy?.name || sub?.grantedBy?.email || null,
       lastGrantedAtIso: sub?.createdAt.toISOString() ?? null,
       waitingOrderInvoiceNo: waitingOrd?.invoiceNo ?? null,
@@ -332,9 +340,9 @@ export async function loadParticipantBillingData(user: {
     userEmail: user.email,
     userWhatsapp: user.whatsapp,
     userInstitution: user.institution,
-    planId: o.plan.id,
-    planName: o.plan.name,
-    planDurationDays: o.plan.durationDays,
+    planId: o.plan?.id ?? o.planId ?? "",
+    planName: o.plan?.name ?? o.planName ?? "Paket Premium",
+    planDurationDays: o.plan?.durationDays ?? o.planDurationDays ?? 30,
     paymentMethodName: o.paymentMethod?.name ?? null,
     paymentAccountName: o.paymentMethod?.accountName ?? null,
     paymentAccountNumber: o.paymentMethod?.accountNumber ?? null,

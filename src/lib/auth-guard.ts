@@ -38,6 +38,8 @@ export async function requireAuthUser() {
           id: true,
           startsAt: true,
           endsAt: true,
+          planName: true,
+          planDurationDays: true,
           plan: {
             select: { name: true, durationDays: true },
           },
@@ -55,9 +57,28 @@ export async function requireAuthUser() {
     redirect("/login");
   }
 
+  const rawActiveSub = user.subscriptions[0] ?? null;
+  const activeSubscription = rawActiveSub
+    ? {
+        id: rawActiveSub.id,
+        startsAt: rawActiveSub.startsAt,
+        endsAt: rawActiveSub.endsAt,
+        plan: {
+          name:
+            rawActiveSub.plan?.name ??
+            rawActiveSub.planName ??
+            "Paket Premium",
+          durationDays:
+            rawActiveSub.plan?.durationDays ??
+            rawActiveSub.planDurationDays ??
+            30,
+        },
+      }
+    : null;
+
   return {
     ...user,
-    activeSubscription: user.subscriptions[0] ?? null,
+    activeSubscription,
     isPremium: user.role === "ADMIN" || user.subscriptions.length > 0,
   };
 }

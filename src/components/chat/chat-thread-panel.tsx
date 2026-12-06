@@ -469,7 +469,14 @@ export function ChatThreadPanel({
             className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-slate-700 transition hover:border-[#072c4d] hover:bg-sky-50 hover:text-[#072c4d] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {uploadingImage ? (
-              <span className="h-4 w-4 animate-spin rounded-full border-2 border-slate-300 border-t-[#072c4d]" />
+              <img
+                src="/logo.webp"
+                alt=""
+                width={20}
+                height={20}
+                aria-hidden="true"
+                className="h-5 w-5 animate-pulse rounded-full object-contain"
+              />
             ) : (
               <svg
                 className="h-5 w-5"

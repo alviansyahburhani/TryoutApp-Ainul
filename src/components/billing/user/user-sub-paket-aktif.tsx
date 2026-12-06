@@ -6,6 +6,8 @@ import type { DashboardUserSummary } from "@/components/dashboard-shell";
 import { MemberIdCardModal } from "@/components/dashboard/member-id-card-modal";
 import {
   formatBillingDateOnly,
+  isLifetimeDate,
+  isLifetimeDuration,
   type ParticipantActiveSubData,
 } from "@/components/billing/billing-types";
 
@@ -20,6 +22,10 @@ export function UserSubPaketAktif({
 }) {
   const [idCardOpen, setIdCardOpen] = useState(false);
 
+  const isLifetime = activeSubscription
+    ? isLifetimeDuration(activeSubscription.durationDays) ||
+      isLifetimeDate(activeSubscription.endsAtIso)
+    : false;
   const startMs = activeSubscription
     ? new Date(activeSubscription.startsAtIso).getTime()
     : 0;
@@ -28,19 +34,21 @@ export function UserSubPaketAktif({
     : 0;
   const totalSpanDays = activeSubscription
     ? Math.max(
-      1,
-      activeSubscription.durationDays ||
-      Math.round((endMs - startMs) / (1000 * 60 * 60 * 24)),
-    )
+        1,
+        activeSubscription.durationDays ||
+          Math.round((endMs - startMs) / (1000 * 60 * 60 * 24)),
+      )
     : 30;
   const remainingPercent = activeSubscription
-    ? Math.min(
-      100,
-      Math.max(
-        6,
-        Math.round((activeSubscription.daysLeft / totalSpanDays) * 100),
-      ),
-    )
+    ? isLifetime
+      ? 100
+      : Math.min(
+          100,
+          Math.max(
+            6,
+            Math.round((activeSubscription.daysLeft / totalSpanDays) * 100),
+          ),
+        )
     : 0;
 
   return (
@@ -79,12 +87,14 @@ export function UserSubPaketAktif({
                 >
                   <span>Download ID Card (PDF)</span>
                 </button>
-                <Link
-                  href="/dashboard/billing"
-                  className="inline-flex h-10 items-center rounded-xl bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] px-4 text-xs font-extrabold text-[#04182b] shadow-sm transition hover:brightness-105"
-                >
-                  + Perpanjang Masa Aktif
-                </Link>
+                {!isLifetime && (
+                  <Link
+                    href="/dashboard/billing"
+                    className="inline-flex h-10 items-center rounded-xl bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] px-4 text-xs font-extrabold text-[#04182b] shadow-sm transition hover:brightness-105"
+                  >
+                    + Perpanjang Masa Aktif
+                  </Link>
+                )}
               </div>
             </div>
 
@@ -95,7 +105,9 @@ export function UserSubPaketAktif({
                   Sisa Masa Berlaku Langganan
                 </span>
                 <span className="rounded-lg bg-emerald-400/20 px-2.5 py-1 font-extrabold text-emerald-300">
-                  {activeSubscription.daysLeft} Hari Tersisa
+                  {isLifetime
+                    ? "Lifetime Access"
+                    : `${activeSubscription.daysLeft} Hari Tersisa`}
                 </span>
               </div>
 

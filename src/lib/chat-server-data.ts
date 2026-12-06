@@ -60,9 +60,9 @@ export function mapDbOrderToAdminOrderItem(o: any): AdminOrderItem {
     userEmail: o.user.email,
     userWhatsapp: o.user.whatsapp ?? null,
     userInstitution: o.user.institution ?? null,
-    planId: o.plan.id,
-    planName: o.plan.name,
-    planDurationDays: o.plan.durationDays,
+    planId: o.plan?.id ?? o.planId ?? "",
+    planName: o.plan?.name ?? o.planName ?? "Paket Premium",
+    planDurationDays: o.plan?.durationDays ?? o.planDurationDays ?? 30,
     paymentMethodName: o.paymentMethod?.name ?? null,
     paymentAccountName: o.paymentMethod?.accountName ?? null,
     paymentAccountNumber: o.paymentMethod?.accountNumber ?? null,
@@ -229,6 +229,16 @@ export async function loadAdminChatWorkspaceData(params: {
   }
 
   const dbConversations = await prisma.conversation.findMany({
+    where: params.requestedUserId
+      ? {
+          OR: [
+            { messages: { some: {} } },
+            { userId: params.requestedUserId },
+          ],
+        }
+      : {
+          messages: { some: {} },
+        },
     orderBy: { lastMessageAt: "desc" },
     include: {
       user: {
@@ -244,6 +254,7 @@ export async function loadAdminChatWorkspaceData(params: {
             orderBy: { endsAt: "desc" },
             take: 1,
             select: {
+              planName: true,
               plan: { select: { name: true } },
             },
           },
@@ -338,7 +349,7 @@ export async function loadAdminChatWorkspaceData(params: {
       userWhatsapp: conv.user.whatsapp ?? null,
       userInstitution: conv.user.institution ?? null,
       isPremium: Boolean(activeSub),
-      activePlanName: activeSub?.plan.name ?? null,
+      activePlanName: activeSub?.plan?.name ?? activeSub?.planName ?? null,
       finishedTryoutsCount,
       highestTryoutScore,
       averageTryoutScore,
@@ -359,12 +370,9 @@ export async function loadAdminChatWorkspaceData(params: {
       new Date(a.lastMessageAtIso).getTime(),
   );
 
-  const selectedConv =
-    (params.requestedUserId
-      ? summaries.find((s) => s.userId === params.requestedUserId)
-      : summaries[0]) ??
-    summaries[0] ??
-    null;
+  const selectedConv = params.requestedUserId
+    ? (summaries.find((s) => s.userId === params.requestedUserId) ?? null)
+    : null;
 
   let selectedMessages: ChatMessageItem[] = [];
 

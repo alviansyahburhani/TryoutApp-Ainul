@@ -1,5 +1,6 @@
 import { randomInt } from "node:crypto";
 import { revalidatePath } from "next/cache";
+import { isLifetimeDate } from "@/components/billing/billing-types";
 import { prisma } from "@/lib/prisma";
 
 /**
@@ -23,6 +24,7 @@ export function formatIdrCurrency(amount: number): string {
 }
 
 export function formatBriefDateId(date: Date): string {
+  if (isLifetimeDate(date)) return "Lifetime Access";
   return new Intl.DateTimeFormat("id-ID", {
     day: "numeric",
     month: "short",

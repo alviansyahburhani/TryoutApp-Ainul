@@ -10,7 +10,12 @@ import {
   type UserOrderRecord,
 } from "@/components/users/user-admin-helpers";
 import { InvoicePreviewModal } from "@/components/billing/invoice-preview-modal";
-import type { AdminOrderItem } from "@/components/billing/billing-types";
+import {
+  formatPlanDurationLabel,
+  isLifetimeDate,
+  isLifetimeDuration,
+  type AdminOrderItem,
+} from "@/components/billing/billing-types";
 
 export function UserDetailModal({
   selectedUser,
@@ -461,9 +466,12 @@ export function UserDetailModal({
                           <tr key={s.id}>
                             <td className="px-4 py-3 font-bold text-slate-900">
                               <p>
-                                {planTitleHasDays
-                                  ? s.planName
-                                  : `${s.planName} (${s.durationDays} Hari)`}
+                                {isLifetimeDuration(s.durationDays) ||
+                                isLifetimeDate(s.endsAtIso)
+                                  ? `${s.planName} (Lifetime Access)`
+                                  : planTitleHasDays
+                                    ? s.planName
+                                    : `${s.planName} (${formatPlanDurationLabel(s.durationDays)})`}
                               </p>
                               {s.orderNote && (
                                 <p className="mt-0.5 text-[11px] font-normal text-slate-500">

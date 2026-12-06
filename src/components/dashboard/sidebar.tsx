@@ -362,8 +362,10 @@ export function DashboardSidebar({
               }`}
             >
               <img
-                src="/logo-sidebar.png"
+                src="/logo-sidebar.webp"
                 alt="ABDI Institute"
+                width={240}
+                height={120}
                 className="h-[58px] w-full scale-[1.12] object-contain select-none"
               />
             </span>
@@ -372,8 +374,10 @@ export function DashboardSidebar({
             {isCollapsed && (
               <span className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white p-0.5 shadow-sm lg:flex">
                 <img
-                  src="/logo.png"
+                  src="/logo.webp"
                   alt="ABDI Institute"
+                  width={44}
+                  height={44}
                   className="h-full w-full rounded-full object-contain select-none"
                 />
               </span>

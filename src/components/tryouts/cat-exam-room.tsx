@@ -832,11 +832,27 @@ export function CatExamRoom({
                     className="flex items-center justify-between rounded-2xl border border-slate-200 bg-slate-50/80 px-4 py-3"
                   >
                     <div>
-                      <span className="rounded-md bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_58%,#B88928_100%)] px-2 py-0.5 text-[10px] font-extrabold text-[#04182b] uppercase">
-                        {sec.section}
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="rounded-md bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_58%,#B88928_100%)] px-2 py-0.5 text-[10px] font-extrabold text-[#04182b] uppercase">
+                          {sec.section}
+                        </span>
+                        {sec.isPassed !== null && sec.isPassed !== undefined && (
+                          <span
+                            className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                              sec.isPassed
+                                ? "bg-emerald-100 text-emerald-700"
+                                : "bg-red-100 text-red-700"
+                            }`}
+                          >
+                            {sec.isPassed ? "Lulus" : "Belum Lulus"}
+                          </span>
+                        )}
+                      </div>
                       <p className="mt-1 text-xs font-bold text-slate-700">
                         {sec.questionCount} Soal
+                        {sec.passingScore !== null && sec.passingScore !== undefined
+                          ? ` • PG: ${sec.passingScore}`
+                          : ""}
                       </p>
                     </div>
                     <div className="text-right">

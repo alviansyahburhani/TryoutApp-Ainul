@@ -17,9 +17,9 @@ export const metadata: Metadata = {
   description:
     "Platform belajar modul materi PDF, simulasi ujian CAT berstandar nasional, dan bimbingan mentor ABDI Institute.",
   icons: {
-    icon: [{ url: "/logo.png?v=2", type: "image/png" }],
-    shortcut: ["/logo.png?v=2"],
-    apple: [{ url: "/logo.png?v=2", type: "image/png" }],
+    icon: [{ url: "/logo.webp", type: "image/webp" }],
+    shortcut: ["/logo.webp"],
+    apple: [{ url: "/logo.webp", type: "image/webp" }],
   },
 };
 

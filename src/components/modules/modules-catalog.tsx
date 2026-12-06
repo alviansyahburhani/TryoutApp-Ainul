@@ -11,6 +11,7 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { BrandLoadingOverlay } from "@/components/brand-loading-overlay";
+import { ConfirmActionModal } from "@/components/confirm-action-modal";
 import {
   createModuleAction,
   deleteChapterAction,
@@ -1035,61 +1036,28 @@ export function ModulesCatalog({
       )}
 
       {/* ==================== MODAL KONFIRMASI HAPUS MODUL (ADMIN) ==================== */}
-      {isAdmin && confirmDeleteModule && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Konfirmasi Hapus Modul"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
-        >
-          <div className="w-full max-w-md rounded-3xl bg-white p-6 text-center shadow-2xl">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-red-100 text-red-700">
-              <svg
-                className="h-6 w-6"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
-                />
-              </svg>
-            </div>
-            <h3 className="mt-3 text-base font-extrabold text-slate-900">
-              Hapus Modul Ini?
-            </h3>
-            <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+      <ConfirmActionModal
+        open={Boolean(isAdmin && confirmDeleteModule)}
+        title="Hapus Modul Ini?"
+        description={
+          confirmDeleteModule ? (
+            <>
               Anda yakin ingin menghapus modul{" "}
               <strong>{confirmDeleteModule.title}</strong> beserta seluruh{" "}
               <strong>{confirmDeleteModule.chapterCount} bab PDF</strong> di
               dalamnya? Tindakan ini tidak dapat dibatalkan.
-            </p>
-            <div className="mt-5 flex items-center justify-center gap-2.5">
-              <button
-                type="button"
-                onClick={() => setConfirmDeleteModule(null)}
-                className="h-10 flex-1 cursor-pointer rounded-xl border border-slate-300 bg-white px-4 text-xs font-bold text-slate-700 hover:bg-slate-50"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  const id = confirmDeleteModule.id;
-                  setConfirmDeleteModule(null);
-                  await deleteModuleAction(id);
-                }}
-                className="h-10 flex-1 cursor-pointer rounded-xl bg-red-600 px-4 text-xs font-bold text-white shadow-xs hover:bg-red-700"
-              >
-                Ya, Hapus Modul
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+            </>
+          ) : null
+        }
+        confirmLabel="Ya, Hapus Modul"
+        onCancel={() => setConfirmDeleteModule(null)}
+        onConfirm={() => {
+          if (!confirmDeleteModule) return;
+          const id = confirmDeleteModule.id;
+          setConfirmDeleteModule(null);
+          void deleteModuleAction(id);
+        }}
+      />
 
       {/* ==================== MODAL ADMIN: TAMBAH MODUL BARU ==================== */}
       {isAdmin && createOpen && (

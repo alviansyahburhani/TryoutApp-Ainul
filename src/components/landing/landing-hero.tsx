@@ -24,51 +24,47 @@ export function LandingHero({
 
     const mm = gsap.matchMedia();
     mm.add("(prefers-reduced-motion: no-preference)", () => {
-      // 1. Entrance timeline saat pertama kali tampil
+      // 1. Entrance timeline berbasis GPU transform (tanpa me-reset opacity teks LCP yang sudah ter-render SSR)
       const tl = gsap.timeline({ defaults: { ease: "power3.out" } });
 
       const imageInner = heroEl.querySelector('[data-gsap="hero-image-inner"]');
       if (imageInner) {
         tl.from(imageInner, {
-          scale: 1.08,
-          x: 28,
-          opacity: 0,
-          duration: 1.05,
-          clearProps: "transform,opacity",
+          scale: 1.05,
+          x: 20,
+          duration: 0.9,
+          clearProps: "transform",
         });
       }
 
       tl.from(
         '[data-gsap="hero-title-line"]',
         {
-          y: 34,
-          opacity: 0,
-          duration: 0.78,
-          stagger: 0.11,
-          clearProps: "transform,opacity",
+          y: 20,
+          duration: 0.65,
+          stagger: 0.08,
+          clearProps: "transform",
         },
-        imageInner ? "-=0.78" : 0,
+        imageInner ? "-=0.7" : 0,
       )
         .from(
           '[data-gsap="hero-subtitle"]',
           {
-            y: 22,
-            opacity: 0,
-            duration: 0.65,
-            clearProps: "transform,opacity",
+            y: 14,
+            duration: 0.55,
+            clearProps: "transform",
           },
           "-=0.45",
         )
         .from(
           '[data-gsap="hero-cta-item"]',
           {
-            y: 18,
-            scale: 0.96,
-            opacity: 0,
-            duration: 0.58,
-            stagger: 0.1,
-            ease: "back.out(1.35)",
-            clearProps: "transform,opacity",
+            y: 12,
+            scale: 0.97,
+            duration: 0.5,
+            stagger: 0.08,
+            ease: "back.out(1.3)",
+            clearProps: "transform",
           },
           "-=0.38",
         );

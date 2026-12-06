@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireAuthUser } from "@/lib/auth-guard";
+import { requireAdminUser, requireAuthUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/prisma";
 import { rateLimit } from "@/lib/rate-limit";
 import { isTrustedStorageUrl } from "@/lib/storage";
@@ -260,4 +260,34 @@ export async function sendChatMessageAction(input: {
       error: "Gagal mengirim pesan. Periksa koneksi internet Anda lalu coba lagi.",
     };
   }
+}
+
+export async function deleteAdminChatInboxAction(input: {
+  participantUserId: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  await requireAdminUser();
+
+  const participantUserId = input.participantUserId.trim();
+  if (!participantUserId) {
+    return { ok: false, error: "ID peserta tidak valid." };
+  }
+
+  const conversation = await prisma.conversation.findUnique({
+    where: { userId: participantUserId },
+    select: { id: true },
+  });
+
+  if (!conversation) {
+    return { ok: true };
+  }
+
+  // Hapus percakapan dari Inbox (beserta pesan-pesannya), sementara data Order & proofUrl tetap aman di tabel Order
+  await prisma.conversation.delete({
+    where: { id: conversation.id },
+  });
+
+  revalidatePath("/dashboard/chat");
+  revalidatePath("/dashboard/chat/konsultasi");
+
+  return { ok: true };
 }

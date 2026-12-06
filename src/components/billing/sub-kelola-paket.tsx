@@ -1,8 +1,12 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { ConfirmActionModal } from "@/components/confirm-action-modal";
 import {
+  formatPlanDurationLabel,
   formatRupiah,
+  isLifetimeDuration,
+  LIFETIME_DURATION_DAYS,
   preventEnterSubmitOnInputs,
   type AdminPlanItem,
 } from "@/components/billing/billing-types";
@@ -34,6 +38,8 @@ export function SubKelolaPaket({
 }) {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingPlan, setEditingPlan] = useState<AdminPlanItem | null>(null);
+  const [confirmDeleteTarget, setConfirmDeleteTarget] =
+    useState<AdminPlanItem | null>(null);
 
   const [name, setName] = useState("");
   const [price, setPrice] = useState("50000");
@@ -79,8 +85,13 @@ export function SubKelolaPaket({
     if (Number.isNaN(parsedPrice) || parsedPrice < 0) {
       nextErrors.price = "Harga paket wajib berupa angka 0 atau lebih.";
     }
-    if (Number.isNaN(parsedDays) || parsedDays < 1 || parsedDays > 3650) {
-      nextErrors.durationDays = "Durasi masa aktif wajib antara 1 s/d 3650 hari.";
+    if (
+      Number.isNaN(parsedDays) ||
+      (parsedDays !== LIFETIME_DURATION_DAYS &&
+        (parsedDays < 1 || parsedDays > 3650))
+    ) {
+      nextErrors.durationDays =
+        "Pilih Lifetime Access atau isi durasi antara 1 s/d 3650 hari.";
     }
 
     setErrors(nextErrors);
@@ -160,7 +171,7 @@ export function SubKelolaPaket({
                       {p.isActive ? "Aktif Ditampilkan" : "Nonaktif / Internal"}
                     </span>
                     <span className="rounded-lg bg-sky-50 px-2.5 py-0.5 text-[11px] font-extrabold text-[#0c4f82]">
-                      {p.durationDays} Hari
+                      {formatPlanDurationLabel(p.durationDays)}
                     </span>
                   </div>
 
@@ -200,7 +211,7 @@ export function SubKelolaPaket({
                     </button>
                     <button
                       type="button"
-                      onClick={() => onDeletePlan(p.id)}
+                      onClick={() => setConfirmDeleteTarget(p)}
                       className="h-8 cursor-pointer rounded-lg border border-red-200 bg-red-50 px-2.5 text-[11px] font-bold text-red-700 hover:bg-red-100"
                     >
                       Hapus
@@ -309,35 +320,79 @@ export function SubKelolaPaket({
                     htmlFor="plan-days-input"
                     className="block font-bold text-slate-700"
                   >
-                    Durasi Masa Aktif (Hari) <span className="text-red-600">*</span>
+                    Durasi Masa Aktif <span className="text-red-600">*</span>
                   </label>
-                  <input
-                    id="plan-days-input"
-                    type="number"
-                    min={1}
-                    max={3650}
-                    value={durationDays}
-                    onChange={(e) => {
-                      setDurationDays(e.target.value);
-                      if (errors.durationDays)
-                        setErrors((p) => ({ ...p, durationDays: undefined }));
-                    }}
-                    className={`mt-1.5 h-10 w-full rounded-xl border px-3.5 font-extrabold text-slate-900 focus:outline-none ${errors.durationDays
-                        ? "border-red-500 bg-red-50/40"
-                        : "border-slate-300 focus:border-[#072c4d]"
+                  {Number(durationDays) === LIFETIME_DURATION_DAYS ? (
+                    <div className="mt-1.5 flex h-10 w-full items-center justify-between rounded-xl border border-[#072c4d] bg-sky-50/80 px-3.5 font-extrabold text-[#072c4d]">
+                      <span>Lifetime Access</span>
+                      <span className="rounded bg-[#072c4d] px-1.5 py-0.5 text-[9px] text-white uppercase">
+                        Terkunci
+                      </span>
+                    </div>
+                  ) : (
+                    <input
+                      id="plan-days-input"
+                      type="number"
+                      min={1}
+                      max={3650}
+                      value={durationDays}
+                      onChange={(e) => {
+                        setDurationDays(e.target.value);
+                        if (errors.durationDays)
+                          setErrors((p) => ({ ...p, durationDays: undefined }));
+                      }}
+                      className={`mt-1.5 h-10 w-full rounded-xl border px-3.5 font-extrabold text-slate-900 focus:outline-none ${
+                        errors.durationDays
+                          ? "border-red-500 bg-red-50/40"
+                          : "border-slate-300 focus:border-[#072c4d]"
                       }`}
-                  />
+                    />
+                  )}
                   <div className="mt-1.5 flex flex-wrap gap-1">
-                    {[7, 30, 90, 365].map((d) => (
-                      <button
-                        key={d}
-                        type="button"
-                        onClick={() => setDurationDays(String(d))}
-                        className="cursor-pointer rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700 hover:bg-sky-100 hover:text-[#072c4d]"
-                      >
-                        {d}h
-                      </button>
-                    ))}
+                    {[7, 30, 90, 365].map((d) => {
+                      const active =
+                        Number(durationDays) === d &&
+                        !isLifetimeDuration(Number(durationDays));
+                      return (
+                        <button
+                          key={d}
+                          type="button"
+                          onClick={() => {
+                            setDurationDays(String(d));
+                            if (errors.durationDays)
+                              setErrors((p) => ({
+                                ...p,
+                                durationDays: undefined,
+                              }));
+                          }}
+                          className={`cursor-pointer rounded-md px-2 py-0.5 text-[10px] font-bold transition ${
+                            active
+                              ? "bg-[#072c4d] text-white"
+                              : "bg-slate-100 text-slate-700 hover:bg-sky-100 hover:text-[#072c4d]"
+                          }`}
+                        >
+                          {d}h
+                        </button>
+                      );
+                    })}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDurationDays(String(LIFETIME_DURATION_DAYS));
+                        if (errors.durationDays)
+                          setErrors((p) => ({
+                            ...p,
+                            durationDays: undefined,
+                          }));
+                      }}
+                      className={`cursor-pointer rounded-md px-2.5 py-0.5 text-[10px] font-extrabold transition ${
+                        Number(durationDays) === LIFETIME_DURATION_DAYS
+                          ? "bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_58%,#B88928_100%)] text-[#04182b]"
+                          : "bg-amber-50 text-amber-900 ring-1 ring-amber-300/70 hover:bg-amber-100"
+                      }`}
+                    >
+                      Lifetime
+                    </button>
                   </div>
                   {errors.durationDays && (
                     <p className="mt-1 text-[11px] font-bold text-red-600">
@@ -411,6 +466,29 @@ export function SubKelolaPaket({
           </div>
         </div>
       )}
+
+      <ConfirmActionModal
+        open={Boolean(confirmDeleteTarget)}
+        title="Hapus Paket Langganan Ini?"
+        description={
+          confirmDeleteTarget ? (
+            <>
+              Anda yakin ingin menghapus permanen paket{" "}
+              <strong>{confirmDeleteTarget.name}</strong> dari database? Member
+              PRO yang sudah membeli paket ini tetap aktif dan seluruh riwayat
+              invoice tetap aman.
+            </>
+          ) : null
+        }
+        confirmLabel="Ya, Hapus Paket"
+        onCancel={() => setConfirmDeleteTarget(null)}
+        onConfirm={() => {
+          if (!confirmDeleteTarget) return;
+          const id = confirmDeleteTarget.id;
+          setConfirmDeleteTarget(null);
+          void onDeletePlan(id);
+        }}
+      />
     </div>
   );
 }

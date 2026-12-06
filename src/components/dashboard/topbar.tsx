@@ -261,8 +261,10 @@ export function DashboardTopbar({
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src="/logo.png"
+            src="/logo.webp"
             alt="Logo ABDI Institute"
+            width={32}
+            height={32}
             className="h-full w-full rounded-full object-contain"
           />
         </Link>

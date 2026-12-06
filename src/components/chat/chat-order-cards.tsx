@@ -3,6 +3,7 @@
 import { useState } from "react";
 import {
   formatBillingDateOnly,
+  formatPlanDurationLabel,
   formatRupiah,
   getOrderStatusBadge,
   type AdminOrderItem,
@@ -194,7 +195,7 @@ export function ActiveOrderTopStrip({
                 </p>
                 <p className="mt-0.5 text-[11px] text-slate-600">
                   Paket: <strong>{order.planName}</strong> (
-                  {order.planDurationDays} Hari)
+                  {formatPlanDurationLabel(order.planDurationDays)})
                 </p>
               </div>
 
@@ -322,7 +323,7 @@ export function SystemOrderBubbleCard({
             <div className="flex items-center justify-between gap-2">
               <span className="text-slate-500">Paket Aktif</span>
               <span className="font-extrabold text-slate-900">
-                {order.planName} ({order.planDurationDays} Hari)
+                {order.planName} ({formatPlanDurationLabel(order.planDurationDays)})
               </span>
             </div>
             <div className="flex items-center justify-between gap-2">
@@ -417,8 +418,8 @@ export function SystemOrderBubbleCard({
 
         <div className="mt-2.5 space-y-1 text-slate-700">
           <p>
-            Paket: <strong>{order.planName}</strong> ({order.planDurationDays}{" "}
-            Hari)
+            Paket: <strong>{order.planName}</strong> (
+            {formatPlanDurationLabel(order.planDurationDays)})
           </p>
           <p>
             Nominal:{" "}

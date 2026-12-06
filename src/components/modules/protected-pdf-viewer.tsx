@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { BrandLoadingOverlay } from "@/components/brand-loading-overlay";
 import type { ReaderChapterItem } from "@/components/modules/module-reader";
 
 interface PdfPageCanvasProps {
@@ -109,8 +110,12 @@ function PdfPageCanvas({
     >
       <div className="relative overflow-hidden rounded-lg border border-slate-300/90 bg-white shadow-md">
         {!rendered && (
-          <div className="flex h-[680px] w-[540px] max-w-full items-center justify-center bg-white text-xs font-semibold text-slate-400">
-            Memuat Halaman {globalPageNumber}...
+          <div className="flex h-[680px] w-[540px] max-w-full items-center justify-center bg-white">
+            <BrandLoadingOverlay
+              inline
+              size="sm"
+              label={`Memuat Halaman ${globalPageNumber}...`}
+            />
           </div>
         )}
         <canvas
@@ -664,11 +669,12 @@ export function ProtectedPdfViewer({
             }`}
         >
           {loading && (
-            <div className="flex h-96 flex-col items-center justify-center gap-3 text-center">
-              <div className="h-8 w-8 animate-spin rounded-full border-3 border-[#0c4f82] border-t-transparent" />
-              <p className="text-xs font-bold text-slate-600">
-                Menyiapkan seluruh bab modul terproteksi...
-              </p>
+            <div className="flex h-96 flex-col items-center justify-center text-center">
+              <BrandLoadingOverlay
+                inline
+                size="sm"
+                label="Menyiapkan seluruh bab modul terproteksi..."
+              />
             </div>
           )}
 

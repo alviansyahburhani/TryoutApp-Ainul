@@ -3,6 +3,8 @@
 import {
   useActionState,
   useEffect,
+  useMemo,
+  useRef,
   useState,
   type ChangeEvent,
   type Dispatch,
@@ -13,6 +15,7 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { BrandLoadingOverlay } from "@/components/brand-loading-overlay";
+import { ConfirmActionModal } from "@/components/confirm-action-modal";
 import {
   createTryoutAction,
   deleteQuestionAction,
@@ -201,6 +204,168 @@ function CoverImageField({
   );
 }
 
+type SectionGradeRow = { key: string; score: number };
+
+function SectionPassingGradesEditor({
+  initialGrades,
+  onTotalChange,
+}: {
+  initialGrades?: Record<string, number> | null;
+  onTotalChange?: (total: number | null) => void;
+}) {
+  const [rows, setRows] = useState<SectionGradeRow[]>(() => {
+    if (!initialGrades) return [];
+    return Object.entries(initialGrades).map(([key, score]) => ({
+      key,
+      score,
+    }));
+  });
+
+  const serialized = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const r of rows) {
+      const k = r.key.trim().toUpperCase();
+      if (k) {
+        map[k] = Math.max(0, Math.round(Number(r.score) || 0));
+      }
+    }
+    return Object.keys(map).length > 0 ? JSON.stringify(map) : "";
+  }, [rows]);
+
+  const totalScore = useMemo(() => {
+    if (rows.length === 0) return null;
+    return rows.reduce(
+      (sum, r) => sum + Math.max(0, Math.round(Number(r.score) || 0)),
+      0,
+    );
+  }, [rows]);
+
+  useEffect(() => {
+    if (!onTotalChange) return;
+    onTotalChange(totalScore);
+  }, [totalScore, onTotalChange]);
+
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5">
+      <input type="hidden" name="sectionPassingGradesJson" value={serialized} />
+      {totalScore !== null && (
+        <input type="hidden" name="passingScore" value={totalScore} />
+      )}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <p className="text-xs font-extrabold text-slate-800">
+            Passing Grade <span className="text-red-600">*</span>
+            {totalScore !== null && (
+              <span className="ml-2 rounded-md bg-[#072c4d] px-2 py-0.5 text-[11px] font-bold text-white">
+                Total: {totalScore}
+              </span>
+            )}
+          </p>
+          <p className="text-[11px] text-slate-500">
+            {rows.length > 0
+              ? "Total passing grade dihitung otomatis dari batas nilai tiap sub-bagian."
+              : "Isi passing grade total, atau gunakan Preset SKD / + Sub-Bagian untuk membedakan per sub-tes."}
+          </p>
+        </div>
+        <div className="flex items-center gap-1.5">
+          {rows.length === 0 ? (
+            <button
+              type="button"
+              onClick={() =>
+                setRows([
+                  { key: "TWK", score: 65 },
+                  { key: "TIU", score: 80 },
+                  { key: "TKP", score: 166 },
+                ])
+              }
+              className="rounded-lg border border-[#072c4d]/20 bg-white px-2.5 py-1 text-[11px] font-bold text-[#072c4d] hover:bg-slate-100"
+            >
+              Pakai Standar SKD
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setRows([])}
+              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100"
+            >
+              Reset
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setRows((prev) => [...prev, { key: "", score: 0 }])}
+            className="rounded-lg bg-[#072c4d] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#0a3d6b]"
+          >
+            + Tambah
+          </button>
+        </div>
+      </div>
+
+      {rows.length === 0 ? (
+        <div className="mt-2.5">
+          <input
+            id="to-pass"
+            type="number"
+            name="passingScore"
+            min={0}
+            max={1000}
+            defaultValue={311}
+            className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-bold text-slate-900 focus:border-[#072c4d] focus:outline-none"
+          />
+        </div>
+      ) : (
+        <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-3">
+          {rows.map((row, idx) => (
+            <div
+              key={idx}
+              className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5"
+            >
+              <input
+                type="text"
+                value={row.key}
+                onChange={(e) => {
+                  const val = e.target.value.toUpperCase();
+                  setRows((prev) =>
+                    prev.map((item, i) => (i === idx ? { ...item, key: val } : item)),
+                  );
+                }}
+                placeholder="Sub-tes"
+                className="w-full min-w-0 bg-transparent text-xs font-bold uppercase text-slate-900 focus:outline-none"
+              />
+              <span className="text-[11px] text-slate-400">PG:</span>
+              <input
+                type="number"
+                min={0}
+                max={1000}
+                value={row.score}
+                onChange={(e) => {
+                  const val = Math.max(0, Number(e.target.value) || 0);
+                  setRows((prev) =>
+                    prev.map((item, i) =>
+                      i === idx ? { ...item, score: val } : item,
+                    ),
+                  );
+                }}
+                className="w-14 rounded-lg border border-slate-200 bg-slate-50 px-1.5 py-1 text-center text-xs font-bold text-slate-900 focus:border-[#072c4d] focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() =>
+                  setRows((prev) => prev.filter((_, i) => i !== idx))
+                }
+                aria-label="Hapus sub-tes"
+                className="rounded-md px-1 text-xs font-bold text-slate-400 hover:text-red-600"
+              >
+                ×
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function TryoutsCatalog({
   tryouts,
   isAdmin,
@@ -242,6 +407,8 @@ export function TryoutsCatalog({
     createEmptyQuestionDraft("TWK"),
   ]);
   const [createAttempted, setCreateAttempted] = useState(false);
+  const passInputRef = useRef<HTMLInputElement | null>(null);
+  const [hasSectionGrades, setHasSectionGrades] = useState(false);
   const [createClientErrors, setCreateClientErrors] = useState<
     NonNullable<TryoutActionState["fieldErrors"]>
   >({});
@@ -492,11 +659,10 @@ export function TryoutsCatalog({
                             toggleTryoutPublishAction(to.id, !to.isPublished)
                           }
                           title="Klik untuk ubah status Published / Draft"
-                          className={`cursor-pointer rounded-full px-2.5 py-0.5 text-[10px] font-extrabold backdrop-blur-xs transition ${
-                            to.isPublished
-                              ? "bg-emerald-400/25 text-emerald-100 ring-1 ring-emerald-300/50 hover:bg-emerald-400/35"
-                              : "bg-amber-400 text-slate-950 hover:bg-amber-300"
-                          }`}
+                          className={`cursor-pointer rounded-full px-2.5 py-0.5 text-[10px] font-extrabold backdrop-blur-xs transition ${to.isPublished
+                            ? "bg-emerald-400/25 text-emerald-100 ring-1 ring-emerald-300/50 hover:bg-emerald-400/35"
+                            : "bg-amber-400 text-slate-950 hover:bg-amber-300"
+                            }`}
                         >
                           {to.isPublished ? "● Published" : "● Draft"}
                         </button>
@@ -609,11 +775,10 @@ export function TryoutsCatalog({
                       onClick={() =>
                         toggleTryoutPublishAction(to.id, !to.isPublished)
                       }
-                      className={`flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-2.5 text-[11px] font-bold transition ${
-                        to.isPublished
-                          ? "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100"
-                          : "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
-                      }`}
+                      className={`flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-2.5 text-[11px] font-bold transition ${to.isPublished
+                        ? "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                        : "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                        }`}
                     >
                       <svg
                         className="h-3.5 w-3.5 shrink-0"
@@ -793,11 +958,11 @@ export function TryoutsCatalog({
                   />
                   {(editClientErrors.category ||
                     editState.fieldErrors?.category) && (
-                    <p className="mt-1 text-xs font-semibold text-red-700">
-                      {editClientErrors.category ||
-                        editState.fieldErrors?.category}
-                    </p>
-                  )}
+                      <p className="mt-1 text-xs font-semibold text-red-700">
+                        {editClientErrors.category ||
+                          editState.fieldErrors?.category}
+                      </p>
+                    )}
                 </div>
 
                 <div>
@@ -819,11 +984,11 @@ export function TryoutsCatalog({
                   />
                   {(editClientErrors.authorName ||
                     editState.fieldErrors?.authorName) && (
-                    <p className="mt-1 text-xs font-semibold text-red-700">
-                      {editClientErrors.authorName ||
-                        editState.fieldErrors?.authorName}
-                    </p>
-                  )}
+                      <p className="mt-1 text-xs font-semibold text-red-700">
+                        {editClientErrors.authorName ||
+                          editState.fieldErrors?.authorName}
+                      </p>
+                    )}
                 </div>
 
                 <div>
@@ -844,11 +1009,11 @@ export function TryoutsCatalog({
                   />
                   {(editClientErrors.durationMinutes ||
                     editState.fieldErrors?.durationMinutes) && (
-                    <p className="mt-1 text-xs font-semibold text-red-700">
-                      {editClientErrors.durationMinutes ||
-                        editState.fieldErrors?.durationMinutes}
-                    </p>
-                  )}
+                      <p className="mt-1 text-xs font-semibold text-red-700">
+                        {editClientErrors.durationMinutes ||
+                          editState.fieldErrors?.durationMinutes}
+                      </p>
+                    )}
                 </div>
 
                 <div>
@@ -869,11 +1034,11 @@ export function TryoutsCatalog({
                   />
                   {(editClientErrors.freeQuestionLimit ||
                     editState.fieldErrors?.freeQuestionLimit) && (
-                    <p className="mt-1 text-xs font-semibold text-red-700">
-                      {editClientErrors.freeQuestionLimit ||
-                        editState.fieldErrors?.freeQuestionLimit}
-                    </p>
-                  )}
+                      <p className="mt-1 text-xs font-semibold text-red-700">
+                        {editClientErrors.freeQuestionLimit ||
+                          editState.fieldErrors?.freeQuestionLimit}
+                      </p>
+                    )}
                 </div>
 
                 <div>
@@ -894,11 +1059,11 @@ export function TryoutsCatalog({
                   />
                   {(editClientErrors.passingScore ||
                     editState.fieldErrors?.passingScore) && (
-                    <p className="mt-1 text-xs font-semibold text-red-700">
-                      {editClientErrors.passingScore ||
-                        editState.fieldErrors?.passingScore}
-                    </p>
-                  )}
+                      <p className="mt-1 text-xs font-semibold text-red-700">
+                        {editClientErrors.passingScore ||
+                          editState.fieldErrors?.passingScore}
+                      </p>
+                    )}
                 </div>
               </div>
 
@@ -919,11 +1084,11 @@ export function TryoutsCatalog({
                 />
                 {(editClientErrors.description ||
                   editState.fieldErrors?.description) && (
-                  <p className="mt-1 text-xs font-semibold text-red-700">
-                    {editClientErrors.description ||
-                      editState.fieldErrors?.description}
-                  </p>
-                )}
+                    <p className="mt-1 text-xs font-semibold text-red-700">
+                      {editClientErrors.description ||
+                        editState.fieldErrors?.description}
+                    </p>
+                  )}
               </div>
 
               <CoverImageField
@@ -968,14 +1133,14 @@ export function TryoutsCatalog({
                             setEditingTryout((prev) =>
                               prev
                                 ? {
-                                    ...prev,
-                                    questions: prev.questions
-                                      .filter((item) => item.id !== q.id)
-                                      .map((item, i) => ({
-                                        ...item,
-                                        sortOrder: i + 1,
-                                      })),
-                                  }
+                                  ...prev,
+                                  questions: prev.questions
+                                    .filter((item) => item.id !== q.id)
+                                    .map((item, i) => ({
+                                      ...item,
+                                      sortOrder: i + 1,
+                                    })),
+                                }
                                 : null,
                             );
                           }}
@@ -1041,61 +1206,28 @@ export function TryoutsCatalog({
       )}
 
       {/* ==================== MODAL KONFIRMASI HAPUS TRYOUT (ADMIN) ==================== */}
-      {isAdmin && confirmDeleteTryout && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Konfirmasi Hapus Paket Tryout"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
-        >
-          <div className="w-full max-w-md rounded-3xl bg-white p-6 text-center shadow-2xl">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-red-100 text-red-700">
-              <svg
-                className="h-6 w-6"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
-                />
-              </svg>
-            </div>
-            <h3 className="mt-3 text-base font-extrabold text-slate-900">
-              Hapus Paket Tryout Ini?
-            </h3>
-            <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+      <ConfirmActionModal
+        open={Boolean(isAdmin && confirmDeleteTryout)}
+        title="Hapus Paket Tryout Ini?"
+        description={
+          confirmDeleteTryout ? (
+            <>
               Anda yakin ingin menghapus paket{" "}
               <strong>{confirmDeleteTryout.title}</strong> beserta seluruh{" "}
               <strong>{confirmDeleteTryout.questionCount} soal CAT</strong> di
               dalamnya? Tindakan ini tidak dapat dibatalkan.
-            </p>
-            <div className="mt-5 flex items-center justify-center gap-2.5">
-              <button
-                type="button"
-                onClick={() => setConfirmDeleteTryout(null)}
-                className="h-10 flex-1 cursor-pointer rounded-xl border border-slate-300 bg-white px-4 text-xs font-bold text-slate-700 hover:bg-slate-50"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  const id = confirmDeleteTryout.id;
-                  setConfirmDeleteTryout(null);
-                  await deleteTryoutAction(id);
-                }}
-                className="h-10 flex-1 cursor-pointer rounded-xl bg-red-600 px-4 text-xs font-bold text-white shadow-xs hover:bg-red-700"
-              >
-                Ya, Hapus Tryout
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+            </>
+          ) : null
+        }
+        confirmLabel="Ya, Hapus Tryout"
+        onCancel={() => setConfirmDeleteTryout(null)}
+        onConfirm={() => {
+          if (!confirmDeleteTryout) return;
+          const id = confirmDeleteTryout.id;
+          setConfirmDeleteTryout(null);
+          void deleteTryoutAction(id);
+        }}
+      />
 
       {/* ==================== MODAL ADMIN: TAMBAH PAKET TRYOUT BARU ==================== */}
       {isAdmin && createOpen && (
@@ -1182,11 +1314,11 @@ export function TryoutsCatalog({
                   />
                   {(createClientErrors.category ||
                     state.fieldErrors?.category) && (
-                    <p className="mt-1 text-xs font-semibold text-red-700">
-                      {createClientErrors.category ||
-                        state.fieldErrors?.category}
-                    </p>
-                  )}
+                      <p className="mt-1 text-xs font-semibold text-red-700">
+                        {createClientErrors.category ||
+                          state.fieldErrors?.category}
+                      </p>
+                    )}
                 </div>
 
                 <div>
@@ -1207,11 +1339,11 @@ export function TryoutsCatalog({
                   />
                   {(createClientErrors.authorName ||
                     state.fieldErrors?.authorName) && (
-                    <p className="mt-1 text-xs font-semibold text-red-700">
-                      {createClientErrors.authorName ||
-                        state.fieldErrors?.authorName}
-                    </p>
-                  )}
+                      <p className="mt-1 text-xs font-semibold text-red-700">
+                        {createClientErrors.authorName ||
+                          state.fieldErrors?.authorName}
+                      </p>
+                    )}
                 </div>
 
                 <div>
@@ -1232,11 +1364,11 @@ export function TryoutsCatalog({
                   />
                   {(createClientErrors.durationMinutes ||
                     state.fieldErrors?.durationMinutes) && (
-                    <p className="mt-1 text-xs font-semibold text-red-700">
-                      {createClientErrors.durationMinutes ||
-                        state.fieldErrors?.durationMinutes}
-                    </p>
-                  )}
+                      <p className="mt-1 text-xs font-semibold text-red-700">
+                        {createClientErrors.durationMinutes ||
+                          state.fieldErrors?.durationMinutes}
+                      </p>
+                    )}
                 </div>
 
                 <div>
@@ -1257,38 +1389,23 @@ export function TryoutsCatalog({
                   />
                   {(createClientErrors.freeQuestionLimit ||
                     state.fieldErrors?.freeQuestionLimit) && (
-                    <p className="mt-1 text-xs font-semibold text-red-700">
-                      {createClientErrors.freeQuestionLimit ||
-                        state.fieldErrors?.freeQuestionLimit}
-                    </p>
-                  )}
+                      <p className="mt-1 text-xs font-semibold text-red-700">
+                        {createClientErrors.freeQuestionLimit ||
+                          state.fieldErrors?.freeQuestionLimit}
+                      </p>
+                    )}
                 </div>
 
-                <div>
-                  <label
-                    htmlFor="to-pass"
-                    className="mb-1 block text-xs font-bold text-slate-800"
-                  >
-                    Passing Grade <span className="text-red-600">*</span>
-                  </label>
-                  <input
-                    id="to-pass"
-                    type="number"
-                    name="passingScore"
-                    min={0}
-                    max={1000}
-                    defaultValue={311}
-                    className="h-11 w-full rounded-xl border border-slate-200 bg-slate-100 px-3.5 text-xs font-bold text-slate-900 focus:border-[#072c4d] focus:bg-white focus:outline-none"
-                  />
-                  {(createClientErrors.passingScore ||
-                    state.fieldErrors?.passingScore) && (
-                    <p className="mt-1 text-xs font-semibold text-red-700">
-                      {createClientErrors.passingScore ||
-                        state.fieldErrors?.passingScore}
-                    </p>
-                  )}
-                </div>
               </div>
+
+              <SectionPassingGradesEditor
+                onTotalChange={(total) => {
+                  setHasSectionGrades(total !== null);
+                  if (total !== null && passInputRef.current) {
+                    passInputRef.current.value = String(total);
+                  }
+                }}
+              />
 
               <div>
                 <label
@@ -1307,11 +1424,11 @@ export function TryoutsCatalog({
                 />
                 {(createClientErrors.description ||
                   state.fieldErrors?.description) && (
-                  <p className="mt-1 text-xs font-semibold text-red-700">
-                    {createClientErrors.description ||
-                      state.fieldErrors?.description}
-                  </p>
-                )}
+                    <p className="mt-1 text-xs font-semibold text-red-700">
+                      {createClientErrors.description ||
+                        state.fieldErrors?.description}
+                    </p>
+                  )}
               </div>
 
               <CoverImageField

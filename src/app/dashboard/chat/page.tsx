@@ -29,7 +29,7 @@ export default async function DashboardUnifiedChatPage({
       adminId: user.id,
       adminName: user.name || "Admin",
       requestedUserId,
-      markRead: true,
+      markRead: Boolean(requestedUserId),
     });
 
     return (

@@ -5,6 +5,7 @@ import {
   useRef,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
@@ -153,9 +154,12 @@ export function LandingFooter() {
           {/* Kiri: Brand Logo ABDI Institute */}
           <div className="max-w-sm space-y-4">
             <div className="flex items-center gap-3.5">
-              <img
-                src="/logo.png"
+              <Image
+                src="/logo.webp"
                 alt="Logo ABDI Institute"
+                width={48}
+                height={48}
+                sizes="48px"
                 className="h-12 w-12 shrink-0 rounded-full bg-[#072c4d] object-contain shadow-md ring-1 ring-white/20"
               />
               <div className="leading-tight">
