@@ -665,10 +665,92 @@ export type SubmitTryoutResult = {
   }>;
 };
 
+export async function startTryoutAttemptAction(params: {
+  tryoutId: string;
+}): Promise<{
+  ok: boolean;
+  attemptId?: string;
+  startedAtIso?: string;
+  deadlineAtIso?: string;
+  error?: string;
+}> {
+  const user = await requireAuthUser();
+
+  const tryout = await prisma.tryout.findUnique({
+    where: { id: params.tryoutId },
+    include: {
+      questions: {
+        orderBy: { sortOrder: "asc" },
+        select: { id: true },
+      },
+    },
+  });
+
+  if (!tryout || (!tryout.isPublished && user.role !== "ADMIN")) {
+    return { ok: false, error: "Paket tryout tidak ditemukan." };
+  }
+
+  const now = new Date();
+  const existingInProgress = await prisma.tryoutAttempt.findFirst({
+    where: {
+      userId: user.id,
+      tryoutId: tryout.id,
+      status: "ONGOING",
+      deadlineAt: { gt: now },
+    },
+    orderBy: { startedAt: "desc" },
+  });
+
+  if (existingInProgress) {
+    return {
+      ok: true,
+      attemptId: existingInProgress.id,
+      startedAtIso: existingInProgress.startedAt.toISOString(),
+      deadlineAtIso: existingInProgress.deadlineAt.toISOString(),
+    };
+  }
+
+  const prevAttemptCount = await prisma.tryoutAttempt.count({
+    where: { userId: user.id, tryoutId: tryout.id },
+  });
+
+  const freeLimit = tryout.freeQuestionLimit ?? tryout.questions.length;
+  const accessibleQuestionIds = tryout.questions
+    .filter((_, idx) => user.isPremium || idx + 1 <= freeLimit)
+    .map((q) => q.id);
+
+  const deadlineAt = new Date(
+    now.getTime() + tryout.durationMinutes * 60 * 1000,
+  );
+
+  const created = await prisma.tryoutAttempt.create({
+    data: {
+      userId: user.id,
+      tryoutId: tryout.id,
+      attemptNumber: prevAttemptCount + 1,
+      status: "ONGOING",
+      startedAt: now,
+      deadlineAt,
+      score: 0,
+      correctCount: 0,
+      wrongCount: 0,
+      emptyCount: 0,
+      questionOrder: accessibleQuestionIds,
+    },
+  });
+
+  return {
+    ok: true,
+    attemptId: created.id,
+    startedAtIso: created.startedAt.toISOString(),
+    deadlineAtIso: created.deadlineAt.toISOString(),
+  };
+}
+
 export async function submitTryoutAttemptAction(params: {
   tryoutId: string;
   tryoutSlug: string;
-  startedAtIso: string;
+  attemptId?: string;
   answers: Record<string, string>; // questionId -> selectedOptionId
 }): Promise<SubmitTryoutResult> {
   const user = await requireAuthUser();
@@ -808,31 +890,38 @@ export async function submitTryoutAttemptAction(params: {
     });
   }
 
-  // Simpan riwayat pengerjaan ke tabel TryoutAttempt agar grafik Statistik & Circular Stats di Dashboard bergerak real-time
-  const prevAttemptCount = await prisma.tryoutAttempt.count({
-    where: { userId: user.id, tryoutId: tryout.id },
-  });
-
+  // Validasi sesi pengerjaan & batas waktu di server (anti-manipulasi startedAtIso)
   const now = new Date();
-  const parsedStart = params.startedAtIso
-    ? new Date(params.startedAtIso)
-    : now;
-  const startedAtDate =
-    Number.isNaN(parsedStart.getTime()) || parsedStart > now
-      ? now
-      : parsedStart;
-  const deadlineAt = new Date(
-    startedAtDate.getTime() + tryout.durationMinutes * 60 * 1000,
-  );
+  const GRACE_PERIOD_MS = 30 * 1000;
 
-  const createdAttempt = await prisma.tryoutAttempt.create({
-    data: {
+  const activeAttempt = await prisma.tryoutAttempt.findFirst({
+    where: {
+      ...(params.attemptId ? { id: params.attemptId } : {}),
       userId: user.id,
       tryoutId: tryout.id,
-      attemptNumber: prevAttemptCount + 1,
+      status: "ONGOING",
+    },
+    orderBy: { startedAt: "desc" },
+  });
+
+  if (!activeAttempt) {
+    return {
+      ok: false,
+      error: "Sesi ujian tidak ditemukan atau sudah selesai.",
+    };
+  }
+
+  if (now.getTime() > activeAttempt.deadlineAt.getTime() + GRACE_PERIOD_MS) {
+    return {
+      ok: false,
+      error: "Waktu ujian telah habis. Pengiriman melebihi batas waktu.",
+    };
+  }
+
+  const updatedAttempt = await prisma.tryoutAttempt.update({
+    where: { id: activeAttempt.id },
+    data: {
       status: "FINISHED",
-      startedAt: startedAtDate,
-      deadlineAt,
       finishedAt: now,
       score: totalScore,
       correctCount,
@@ -855,7 +944,7 @@ export async function submitTryoutAttemptAction(params: {
 
   return {
     ok: true,
-    attemptId: createdAttempt.id,
+    attemptId: updatedAttempt.id,
     totalScore,
     maxPossibleScore,
     passingScore,

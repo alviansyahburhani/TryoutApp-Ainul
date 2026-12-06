@@ -191,7 +191,7 @@ export function LandingHero({
             data-gsap="hero-subtitle"
             className="max-w-lg text-sm leading-relaxed font-medium text-sky-100/85 sm:text-base"
           >
-            Kuasai materi TWK, TIU, dan TKP lewat modul PDF interaktif, simulasi
+            Kuasai materi TWK, TIU, dan TKP lewat modul interaktif, simulasi
             ujian CAT berbasis waktu nyata, dan bimbingan langsung bersama admin
             serta mentor dalam satu platform.
           </p>

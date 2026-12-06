@@ -11,6 +11,12 @@ import {
   generateSecureToken,
   hashToken,
 } from "@/lib/password";
+import {
+  isEmailConfigured,
+  MailDeliveryError,
+  resolveAppBaseUrl,
+  sendPasswordResetEmail,
+} from "@/lib/mailer";
 import { getClientIp, rateLimit } from "@/lib/rate-limit";
 
 export type FieldErrors = {
@@ -297,7 +303,8 @@ export async function requestPasswordResetAction(
   const rawEmail = String(formData.get("email") ?? "").trim();
   const values = { email: rawEmail };
 
-  const ip = getClientIp(await headers());
+  const reqHeaders = await headers();
+  const ip = getClientIp(reqHeaders);
   const rl = await rateLimit(`forgot-pw:${ip}`, 3, 300);
   if (!rl.success) {
     return {
@@ -325,14 +332,16 @@ export async function requestPasswordResetAction(
   }
 
   const email = emailCheck.data;
+  const emailActive = isEmailConfigured();
 
   const user = await prisma.user.findUnique({
     where: { email },
-    select: { id: true, email: true, isBanned: true },
+    select: { id: true, name: true, email: true, isBanned: true },
   });
 
-  const genericMessage =
-    "Jika email terdaftar, tautan untuk mengatur ulang password telah dibuat.";
+  const genericMessage = emailActive
+    ? "Jika email terdaftar, tautan pengaturan ulang password telah dikirim ke kotak masuk email Anda (cek juga folder Spam)."
+    : "Jika email terdaftar, tautan untuk mengatur ulang password telah dibuat.";
 
   if (!user || user.isBanned) {
     return { values, success: genericMessage };
@@ -354,6 +363,43 @@ export async function requestPasswordResetAction(
   });
 
   const resetPath = `/reset-password?email=${encodeURIComponent(email)}&token=${rawToken}`;
+
+  if (emailActive) {
+    const fullResetUrl = `${resolveAppBaseUrl(reqHeaders)}${resetPath}`;
+    try {
+      await sendPasswordResetEmail({
+        to: user.email,
+        name: user.name,
+        resetUrl: fullResetUrl,
+      });
+
+      return {
+        values,
+        success: genericMessage,
+      };
+    } catch (err) {
+      console.error("[auth] Failed to send password reset email:", err);
+      await prisma.verificationToken
+        .deleteMany({ where: { identifier: `reset:${email}` } })
+        .catch(() => {});
+
+      if (process.env.NODE_ENV !== "production") {
+        return {
+          values,
+          error:
+            err instanceof MailDeliveryError
+              ? err.message
+              : "Gagal mengirim email reset password. Periksa konfigurasi SMTP di .env.local lalu restart server.",
+        };
+      }
+
+      return {
+        values,
+        error:
+          "Layanan pengiriman email sedang mengalami gangguan. Silakan coba beberapa saat lagi.",
+      };
+    }
+  }
 
   return {
     values,

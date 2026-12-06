@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
+import { prisma } from "@/lib/prisma";
 import { rateLimit } from "@/lib/rate-limit";
 import {
   StorageValidationError,
@@ -18,7 +19,18 @@ export async function POST(request: Request) {
       );
     }
 
-    const isAdmin = session.user.role === "ADMIN";
+    const dbUser = await prisma.user.findUnique({
+      where: { id: session.user.id },
+      select: { id: true, role: true, isBanned: true },
+    });
+    if (!dbUser || dbUser.isBanned) {
+      return NextResponse.json(
+        { error: "Akses ditolak. Akun tidak ditemukan atau diblokir." },
+        { status: 403 }
+      );
+    }
+
+    const isAdmin = dbUser.role === "ADMIN";
     const rl = await rateLimit(
       `upload:${session.user.id}`,
       isAdmin ? 60 : 10,

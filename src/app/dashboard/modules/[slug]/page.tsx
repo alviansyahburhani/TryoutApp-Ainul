@@ -53,21 +53,26 @@ export default async function ModuleDetailPage({
   }
 
   // Logika Pembatasan Akses Bab:
-  // - Bab 1..freeChapterLimit -> Terbuka untuk semua peserta
+  // - Bab urutan 1..freeChapterLimit -> Terbuka untuk semua peserta
   // - Bab > freeChapterLimit -> Hanya terbuka jika user.isPremium (termasuk Admin)
-  const chapters: ReaderChapterItem[] = mod.chapters.map((ch) => {
+  const chapters: ReaderChapterItem[] = mod.chapters.map((ch, idx) => {
     const rawContent = ch.content as { body?: string } | null;
-    const isLocked = !user.isPremium && ch.sortOrder > mod.freeChapterLimit;
+    const displayOrder = idx + 1;
+    const isLocked = !user.isPremium && displayOrder > mod.freeChapterLimit;
 
     return {
       id: ch.id,
-      sortOrder: ch.sortOrder,
+      sortOrder: displayOrder,
       title: ch.title,
       // Jangan kirim isi materi bab terkunci ke browser peserta gratis (keamanan sisi server!)
       body: isLocked
         ? ""
         : (rawContent?.body ?? "Materi belum diisi oleh Admin."),
-      pdfUrl: isLocked ? null : ch.pdfUrl,
+      pdfUrl: isLocked
+        ? null
+        : ch.pdfUrl
+          ? `/api/modules/chapters/${ch.id}/pdf`
+          : null,
       videoUrl: isLocked ? null : ch.videoUrl,
       isLocked,
     };

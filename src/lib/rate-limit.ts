@@ -97,14 +97,23 @@ export async function rateLimit(
   }
 }
 
+import { isIP } from "node:net";
+
+function normalizeIp(candidate: string | null | undefined): string | null {
+  if (!candidate) return null;
+  const trimmed = candidate.trim().slice(0, 64);
+  return isIP(trimmed) ? trimmed : null;
+}
+
 export function getClientIp(headers: Headers): string {
   // Prioritaskan header yang disetel langsung oleh CDN/Reverse Proxy tepercaya (Cloudflare / Nginx / Vercel)
   // sebelum membaca x-forwarded-for dari hop paling kanan agar tidak mudah di-spoof client.
-  const cfIp = headers.get("cf-connecting-ip")?.trim();
-  if (cfIp) return cfIp.slice(0, 64);
+  // Catatan: Reverse proxy produksi wajib menimpa/menghapus cf-connecting-ip dan x-real-ip dari klien.
+  const cfIp = normalizeIp(headers.get("cf-connecting-ip"));
+  if (cfIp) return cfIp;
 
-  const realIp = headers.get("x-real-ip")?.trim();
-  if (realIp) return realIp.slice(0, 64);
+  const realIp = normalizeIp(headers.get("x-real-ip"));
+  if (realIp) return realIp;
 
   const xff = headers.get("x-forwarded-for");
   if (xff) {
@@ -112,8 +121,8 @@ export function getClientIp(headers: Headers): string {
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean);
-    const trustedHop = hops[hops.length - 1];
-    if (trustedHop) return trustedHop.slice(0, 64);
+    const trustedHop = normalizeIp(hops[hops.length - 1]);
+    if (trustedHop) return trustedHop;
   }
 
   return "127.0.0.1";

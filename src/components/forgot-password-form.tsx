@@ -21,7 +21,7 @@ export function ForgotPasswordForm() {
     <div>
       <h1 className="text-3xl font-extrabold text-slate-900">Forgot Password</h1>
       <p className="mt-1.5 text-xs text-slate-600">
-        Masukkan email akunmu untuk membuat token pengaturan ulang password (berlaku 15 menit).
+        Masukkan alamat email akunmu dan kami akan mengirimkan tautan pengaturan ulang password ke kotak masuk emailmu (berlaku 15 menit).
       </p>
 
       {state.success && (
@@ -100,7 +100,7 @@ export function ForgotPasswordForm() {
           aria-busy={isPending}
           className="h-12 w-full cursor-pointer rounded-xl bg-[#072c4d] text-sm font-bold text-white shadow-md transition hover:bg-[#04182b] disabled:opacity-60"
         >
-          {isPending ? "Membuat Token..." : "Send Reset Link"}
+          {isPending ? "Mengirim Tautan Reset..." : "Send Reset Link"}
         </button>
       </form>
 

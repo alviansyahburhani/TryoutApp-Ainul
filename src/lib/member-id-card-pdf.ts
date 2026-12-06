@@ -22,7 +22,7 @@ export function getWebsiteBaseUrl(): string {
   if (typeof window !== "undefined" && window.location?.origin) {
     return window.location.origin;
   }
-  return "https://tryout-app.id";
+  return "https://abdi-institute.id";
 }
 
 export function getMemberCode(userId: string): string {
@@ -226,9 +226,9 @@ function renderIdCardToCanvas(data: MemberIdCardPayload): HTMLCanvasElement {
   }
 
   // Label kecil identitas platform di bagian atas header
-  ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
+  ctx.fillStyle = "#F3D77D";
   ctx.font = "800 24px system-ui, -apple-system, Segoe UI, sans-serif";
-  ctx.fillText("TRYOUT APP", CARD_X + 66, CARD_Y + 74);
+  ctx.fillText("ABDI INSTITUTE", CARD_X + 66, CARD_Y + 74);
 
   ctx.fillStyle = "rgba(186, 230, 253, 0.85)";
   ctx.font = "700 20px system-ui, -apple-system, Segoe UI, sans-serif";

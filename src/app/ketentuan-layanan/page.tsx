@@ -4,7 +4,7 @@ import Link from "next/link";
 export const metadata: Metadata = {
   title: "Ketentuan Layanan | ABDI Institute",
   description:
-    "Syarat dan ketentuan penggunaan platform pembelajaran, modul PDF, simulasi ujian CAT, dan paket berlangganan ABDI Institute.",
+    "Syarat dan ketentuan penggunaan platform pembelajaran, modul, simulasi ujian CAT, dan paket berlangganan ABDI Institute.",
 };
 
 const TERMS_SECTIONS = [
@@ -14,7 +14,7 @@ const TERMS_SECTIONS = [
   },
   {
     title: "2. Hak Akses Gratis & Paket Pro",
-    body: "Peserta dengan akun gratis berhak mengakses bab pembuka modul materi serta batas soal percobaan pada simulasi CAT. Akses penuh ke seluruh bab modul PDF, bank soal lengkap, kartu tanda member resmi, dan konsultasi mentor diberikan setelah pembayaran Paket Pro diverifikasi oleh Admin.",
+    body: "Peserta dengan akun gratis berhak mengakses bab pembuka modul materi serta batas soal percobaan pada simulasi CAT. Akses penuh ke seluruh bab modul, bank soal lengkap, kartu tanda member resmi, dan konsultasi mentor diberikan setelah pembayaran Paket Pro diverifikasi oleh Admin.",
   },
   {
     title: "3. Pembayaran & Verifikasi Pesanan",
@@ -22,7 +22,7 @@ const TERMS_SECTIONS = [
   },
   {
     title: "4. Hak Kekayaan Intelektual Materi",
-    body: "Seluruh modul PDF, soal latihan, kunci pembahasan, dan perangkat evaluasi di dalam platform ABDI Institute dilindungi hak cipta. Peserta dilarang keras menggandakan, menyebarluaskan, atau mempublikasikan ulang dokumen maupun soal ujian untuk tujuan komersial tanpa izin tertulis.",
+    body: "Seluruh modul, soal latihan, kunci pembahasan, dan perangkat evaluasi di dalam platform ABDI Institute dilindungi hak cipta. Peserta dilarang keras menggandakan, menyebarluaskan, atau mempublikasikan ulang dokumen maupun soal ujian untuk tujuan komersial tanpa izin tertulis.",
   },
   {
     title: "5. Etika Penggunaan & Sanksi",

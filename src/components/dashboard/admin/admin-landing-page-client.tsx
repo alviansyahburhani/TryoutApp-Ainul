@@ -131,7 +131,7 @@ export function AdminLandingPageClient({
                   <span className="block">&amp; CPNS IMPIAN</span>
                 </h3>
                 <p className="line-clamp-2 text-[11px] leading-relaxed text-sky-100/85">
-                  Kuasai materi TWK, TIU, dan TKP lewat modul PDF interaktif dan
+                  Kuasai materi TWK, TIU, dan TKP lewat modul interaktif dan
                   simulasi CAT berbasis waktu nyata.
                 </p>
                 <div className="inline-flex items-center rounded-full bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] p-[2.5px]">

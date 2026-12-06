@@ -327,24 +327,24 @@ export async function saveLandingHeroImageAction(input: {
     const nextAnnouncement =
       typeof input.announcementText === "string"
         ? input.announcementText.trim().slice(0, 160) ||
-          DEFAULT_ANNOUNCEMENT_TEXT
+        DEFAULT_ANNOUNCEMENT_TEXT
         : current.announcementText;
 
     const nextStatsOverride: LandingStatsOverride = input.statsOverride
       ? {
-          modulesCount: sanitizePositiveIntOrNull(
-            input.statsOverride.modulesCount,
-          ),
-          tryoutsCount: sanitizePositiveIntOrNull(
-            input.statsOverride.tryoutsCount,
-          ),
-          questionsCount: sanitizePositiveIntOrNull(
-            input.statsOverride.questionsCount,
-          ),
-          participantsCount: sanitizePositiveIntOrNull(
-            input.statsOverride.participantsCount,
-          ),
-        }
+        modulesCount: sanitizePositiveIntOrNull(
+          input.statsOverride.modulesCount,
+        ),
+        tryoutsCount: sanitizePositiveIntOrNull(
+          input.statsOverride.tryoutsCount,
+        ),
+        questionsCount: sanitizePositiveIntOrNull(
+          input.statsOverride.questionsCount,
+        ),
+        participantsCount: sanitizePositiveIntOrNull(
+          input.statsOverride.participantsCount,
+        ),
+      }
       : current.statsOverride;
 
     await upsertLandingSectionData(
@@ -458,7 +458,7 @@ const DEFAULT_HOW_IT_WORKS_STEPS: LandingHowItWorksStep[] = [
     id: "step-2",
     title: "Pelajari Modul & Coba CAT",
     description:
-      "Baca bab awal modul PDF dan kerjakan simulasi tryout gratis untuk mengukur kesiapan awalmu.",
+      "Baca bab awal modul dan kerjakan simulasi tryout gratis untuk mengukur kesiapan awalmu.",
     imageUrl: "",
   },
   {
@@ -714,13 +714,13 @@ const DEFAULT_FAQ_ITEMS: LandingFaqItem[] = [
     id: "faq-3",
     question: "Berapa lama proses verifikasi pesanan Paket Pro oleh Admin?",
     answer:
-      "Setelah bukti pembayaran diunggah, tim Admin akan segera memverifikasi pesananmu. Begitu disetujui, seluruh modul PDF, bank soal CAT, serta invoice resmi ber-QR langsung aktif.",
+      "Setelah bukti pembayaran diunggah, tim Admin akan segera memverifikasi pesananmu. Begitu disetujui, seluruh modul, bank soal CAT, serta invoice resmi ber-QR langsung aktif.",
   },
   {
     id: "faq-4",
     question: "Apakah modul dan ruang simulasi CAT bisa dibuka lewat HP?",
     answer:
-      "Ya, seluruh tampilan modul PDF, ruang ujian CAT ber-timer, pembahasan skor, hingga ruang konsultasi chat mentor dirancang responsif untuk HP, tablet, maupun laptop.",
+      "Ya, seluruh tampilan modul, ruang ujian CAT ber-timer, pembahasan skor, hingga ruang konsultasi chat mentor dirancang responsif untuk HP, tablet, maupun laptop.",
   },
 ];
 

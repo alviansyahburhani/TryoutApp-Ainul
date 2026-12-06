@@ -51,15 +51,25 @@ function BentoInteractiveTile({
       ).matches;
     if (!canHover) return;
 
-    gsap.set(el, { transformPerspective: 950, transformStyle: "preserve-3d" });
-    rxToRef.current = gsap.quickTo(el, "rotateX", {
+    gsap.set(el, {
+      transformPerspective: 950,
+      transformStyle: "preserve-3d",
+      rotationX: 0,
+      rotationY: 0,
+    });
+    rxToRef.current = gsap.quickTo(el, "rotationX", {
       duration: 0.45,
       ease: "power3.out",
     });
-    ryToRef.current = gsap.quickTo(el, "rotateY", {
+    ryToRef.current = gsap.quickTo(el, "rotationY", {
       duration: 0.45,
       ease: "power3.out",
     });
+
+    return () => {
+      rxToRef.current = null;
+      ryToRef.current = null;
+    };
   }, []);
 
   function handlePointerMove(e: ReactPointerEvent<HTMLDivElement>) {
@@ -163,7 +173,7 @@ export function LandingStatsSection({
           opacity: 0,
           duration: 0.65,
           stagger: 0.085,
-          clearProps: "transform,opacity",
+          clearProps: "opacity,y,scale",
         },
         "-=0.38",
       );

@@ -144,20 +144,18 @@ export function SubKelolaPaket({
             {plans.map((p) => (
               <div
                 key={p.id}
-                className={`flex flex-col justify-between rounded-2xl border p-5 transition ${
-                  p.isActive
+                className={`flex flex-col justify-between rounded-2xl border p-5 transition ${p.isActive
                     ? "border-slate-200 bg-white shadow-2xs"
                     : "border-slate-200 bg-slate-50/80 opacity-85"
-                }`}
+                  }`}
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">
                     <span
-                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase ${
-                        p.isActive
+                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase ${p.isActive
                           ? "bg-emerald-100 text-emerald-900"
                           : "bg-slate-200 text-slate-700"
-                      }`}
+                        }`}
                     >
                       {p.isActive ? "Aktif Ditampilkan" : "Nonaktif / Internal"}
                     </span>
@@ -260,11 +258,10 @@ export function SubKelolaPaket({
                     if (errors.name) setErrors((p) => ({ ...p, name: undefined }));
                   }}
                   placeholder="Contoh: Paket Fokus SKD 30 Hari"
-                  className={`mt-1.5 h-10 w-full rounded-xl border px-3.5 font-semibold text-slate-900 focus:outline-none ${
-                    errors.name
+                  className={`mt-1.5 h-10 w-full rounded-xl border px-3.5 font-semibold text-slate-900 focus:outline-none ${errors.name
                       ? "border-red-500 bg-red-50/40"
                       : "border-slate-300 focus:border-[#072c4d]"
-                  }`}
+                    }`}
                 />
                 {errors.name && (
                   <p className="mt-1 text-[11px] font-bold text-red-600">
@@ -292,11 +289,10 @@ export function SubKelolaPaket({
                       if (errors.price)
                         setErrors((p) => ({ ...p, price: undefined }));
                     }}
-                    className={`mt-1.5 h-10 w-full rounded-xl border px-3.5 font-extrabold text-slate-900 focus:outline-none ${
-                      errors.price
+                    className={`mt-1.5 h-10 w-full rounded-xl border px-3.5 font-extrabold text-slate-900 focus:outline-none ${errors.price
                         ? "border-red-500 bg-red-50/40"
                         : "border-slate-300 focus:border-[#072c4d]"
-                    }`}
+                      }`}
                   />
                   <p className="mt-1 text-[11px] text-slate-500">
                     Pratinjau: <strong>{formatRupiah(Number(price) || 0)}</strong>
@@ -326,11 +322,10 @@ export function SubKelolaPaket({
                       if (errors.durationDays)
                         setErrors((p) => ({ ...p, durationDays: undefined }));
                     }}
-                    className={`mt-1.5 h-10 w-full rounded-xl border px-3.5 font-extrabold text-slate-900 focus:outline-none ${
-                      errors.durationDays
+                    className={`mt-1.5 h-10 w-full rounded-xl border px-3.5 font-extrabold text-slate-900 focus:outline-none ${errors.durationDays
                         ? "border-red-500 bg-red-50/40"
                         : "border-slate-300 focus:border-[#072c4d]"
-                    }`}
+                      }`}
                   />
                   <div className="mt-1.5 flex flex-wrap gap-1">
                     {[7, 30, 90, 365].map((d) => (
@@ -364,7 +359,7 @@ export function SubKelolaPaket({
                   rows={3}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Contoh: Membuka seluruh bab modul PDF, semua soal tryout CAT, ID Card Member Pro, dan bimbingan mentor."
+                  placeholder="Contoh: Membuka seluruh bab modul, semua soal tryout CAT, ID Card Member Pro, dan bimbingan mentor."
                   className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 font-medium text-slate-900 focus:border-[#072c4d] focus:outline-none"
                 />
               </div>

@@ -7,6 +7,7 @@ import { BrandLoadingOverlay } from "@/components/brand-loading-overlay";
 import {
   addQuestionsToTryoutAction,
   deleteQuestionAction,
+  startTryoutAttemptAction,
   submitTryoutAttemptAction,
   updateTryoutSettingsAction,
   type QuestionDraftInput,
@@ -190,6 +191,7 @@ export function CatExamRoom({
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [hasStarted, setHasStarted] = useState(false);
   const [pendingExitUrl, setPendingExitUrl] = useState<string | null>(null);
+  const [attemptId, setAttemptId] = useState<string>("");
   const [startedAtIso, setStartedAtIso] = useState<string>("");
   const [secondsLeft, setSecondsLeft] = useState(
     tryoutData.durationMinutes * 60,
@@ -227,12 +229,14 @@ export function CatExamRoom({
         const parsed = JSON.parse(savedRaw) as {
           hasStarted?: boolean;
           answers?: Record<string, string>;
+          attemptId?: string;
           startedAtIso?: string;
           deadlineMs?: number;
         };
         if (parsed.hasStarted && parsed.deadlineMs) {
           setHasStarted(true);
           if (parsed.answers) setAnswers(parsed.answers);
+          if (parsed.attemptId) setAttemptId(parsed.attemptId);
           if (parsed.startedAtIso) setStartedAtIso(parsed.startedAtIso);
           const remaining = Math.max(
             0,
@@ -315,14 +319,26 @@ export function CatExamRoom({
     };
   }, [hasStarted, result, questions.length]);
 
-  function handleStartExamNow() {
-    const nowIso = new Date().toISOString();
-    const deadlineMs = Date.now() + tryoutData.durationMinutes * 60 * 1000;
+  async function handleStartExamNow() {
+    const startRes = await startTryoutAttemptAction({
+      tryoutId: tryoutData.id,
+    });
+    if (!startRes.ok || !startRes.attemptId || !startRes.deadlineAtIso) {
+      return;
+    }
+
+    const nowIso = startRes.startedAtIso ?? new Date().toISOString();
+    const deadlineMs = new Date(startRes.deadlineAtIso).getTime();
+    const remaining = Math.max(
+      0,
+      Math.floor((deadlineMs - Date.now()) / 1000),
+    );
     autoSubmittedRef.current = false;
     setAnswers({});
     setCurrentIndex(0);
+    setAttemptId(startRes.attemptId);
     setStartedAtIso(nowIso);
-    setSecondsLeft(tryoutData.durationMinutes * 60);
+    setSecondsLeft(remaining);
     setHasStarted(true);
 
     // Kecilkan sidebar otomatis saat mulai mengerjakan soal
@@ -336,6 +352,7 @@ export function CatExamRoom({
         JSON.stringify({
           hasStarted: true,
           answers: {},
+          attemptId: startRes.attemptId,
           startedAtIso: nowIso,
           deadlineMs,
         }),
@@ -369,7 +386,7 @@ export function CatExamRoom({
       const res = await submitTryoutAttemptAction({
         tryoutId: tryoutData.id,
         tryoutSlug: tryoutData.slug,
-        startedAtIso: startedAtIso || new Date().toISOString(),
+        attemptId: attemptId || undefined,
         answers,
       });
       if (res.ok) {

@@ -10,9 +10,9 @@ function createPrismaClient() {
 }
 
 const cachedClient = globalForPrisma.prisma;
-const hasLatestModels =
-  cachedClient && "landingConfig" in (cachedClient as Record<string, unknown>);
+const hasLatestModels = Boolean(cachedClient && "landingConfig" in cachedClient);
 
-export const prisma = hasLatestModels ? cachedClient : createPrismaClient();
+export const prisma =
+  cachedClient && hasLatestModels ? cachedClient : createPrismaClient();
 
 if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;

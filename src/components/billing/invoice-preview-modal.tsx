@@ -22,7 +22,7 @@ function ReceiptQrCode({ url }: { url: string }) {
       viewBox={`0 0 ${view} ${view}`}
       shapeRendering="crispEdges"
       role="img"
-      aria-label="QR Code Verifikasi Tryout App"
+      aria-label="QR Code Verifikasi ABDI Institute"
       className="h-24 w-24 shrink-0 rounded-2xl border border-[#0c4f82]/30 bg-white p-1.5 shadow-2xs"
     >
       <rect width={view} height={view} fill="#ffffff" />
@@ -131,7 +131,7 @@ export function InvoicePreviewModal({
                 Pembayaran Lunas!
               </h3>
               <p className="mt-1 text-xs font-medium text-slate-500">
-                Paket Pro Tryout App Anda telah resmi diaktifkan
+                Paket Pro ABDI Institute Anda telah resmi diaktifkan
               </p>
             </div>
 
@@ -219,12 +219,12 @@ export function InvoicePreviewModal({
 
               {/* 3. Kotak Pill Identitas Peserta (Pengganti Kotak Kartu di Referensi) */}
               <div className="flex items-center gap-3 rounded-2xl border border-[#0c4f82]/30 bg-slate-50/85 px-3.5 py-3">
-                <span
-                  aria-hidden="true"
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#072c4d] text-xs font-black text-white shadow-2xs"
-                >
-                  TA
-                </span>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/logo.png"
+                  alt="ABDI Institute"
+                  className="h-10 w-10 shrink-0 rounded-full bg-[#072c4d] object-contain p-0.5 shadow-2xs ring-1 ring-[#D7AE46]/45"
+                />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-xs font-extrabold text-slate-900">
                     {order.userName}
@@ -256,7 +256,7 @@ export function InvoicePreviewModal({
             <div className="flex flex-col items-center px-6 pt-5 pb-3 text-center">
               <ReceiptQrCode url={websiteUrl} />
               <p className="mt-2.5 text-[11px] font-extrabold text-slate-800">
-                Dokumen Elektronik Sah • TRYOUT APP
+                Dokumen Elektronik Sah • ABDI INSTITUTE
               </p>
               <p className="mt-0.5 text-[10px] font-medium text-slate-400">
                 {websiteUrl}

@@ -256,9 +256,15 @@ export function DashboardTopbar({
 
         <Link
           href="/dashboard"
-          className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#072c4d] text-xs font-extrabold text-white shadow-2xs"
+          aria-label="ABDI Institute — Dashboard"
+          className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-[#072c4d] p-0.5 shadow-2xs ring-1 ring-[#D7AE46]/45"
         >
-          TA
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/logo.png"
+            alt="Logo ABDI Institute"
+            className="h-full w-full rounded-full object-contain"
+          />
         </Link>
       </div>
 

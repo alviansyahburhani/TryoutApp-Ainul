@@ -13,9 +13,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Tryout App — Platform Modul & Simulasi Tryout",
+  title: "ABDI Institute — Platform Modul & Simulasi CAT",
   description:
-    "Platform belajar modul dan simulasi tryout ramah aksesibilitas untuk meraih skor terbaik.",
+    "Platform belajar modul materi PDF, simulasi ujian CAT berstandar nasional, dan bimbingan mentor ABDI Institute.",
   icons: {
     icon: [{ url: "/logo.png?v=2", type: "image/png" }],
     shortcut: ["/logo.png?v=2"],

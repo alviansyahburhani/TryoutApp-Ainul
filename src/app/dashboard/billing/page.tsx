@@ -8,9 +8,9 @@ import { AdminBillingShell } from "@/components/billing/admin-billing-shell";
 import { ParticipantBillingShell } from "@/components/billing/user/participant-billing-shell";
 
 export const metadata: Metadata = {
-  title: "Billing & Paket | Tryout App",
+  title: "Billing & Paket | ABDI Institute",
   description:
-    "Kelola pilihan paket langganan Pro, status paket aktif, dan riwayat invoice resmi.",
+    "Kelola pilihan paket langganan Pro, status paket aktif, dan riwayat invoice resmi ABDI Institute.",
 };
 
 export const dynamic = "force-dynamic";

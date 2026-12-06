@@ -28,19 +28,19 @@ export function UserSubPaketAktif({
     : 0;
   const totalSpanDays = activeSubscription
     ? Math.max(
-        1,
-        activeSubscription.durationDays ||
-          Math.round((endMs - startMs) / (1000 * 60 * 60 * 24)),
-      )
+      1,
+      activeSubscription.durationDays ||
+      Math.round((endMs - startMs) / (1000 * 60 * 60 * 24)),
+    )
     : 30;
   const remainingPercent = activeSubscription
     ? Math.min(
-        100,
-        Math.max(
-          6,
-          Math.round((activeSubscription.daysLeft / totalSpanDays) * 100),
-        ),
-      )
+      100,
+      Math.max(
+        6,
+        Math.round((activeSubscription.daysLeft / totalSpanDays) * 100),
+      ),
+    )
     : 0;
 
   return (
@@ -144,7 +144,7 @@ export function UserSubPaketAktif({
                   Terbuka Penuh
                 </span>
                 <p className="mt-2.5 text-sm font-extrabold text-slate-900">
-                  Seluruh Bab Modul PDF
+                  Seluruh Bab Modul
                 </p>
                 <p className="mt-1 text-xs text-slate-600">
                   Baca seluruh bab modul pembelajaran tanpa batas gembok bab gratis.

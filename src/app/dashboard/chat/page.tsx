@@ -8,9 +8,9 @@ import { AdminSupportChat } from "@/components/chat/admin-support-chat";
 import { ParticipantSupportChat } from "@/components/chat/participant-support-chat";
 
 export const metadata: Metadata = {
-  title: "Chat & Konsultasi | Tryout App",
+  title: "Chat & Konsultasi | ABDI Institute",
   description:
-    "Ruang chat terpadu untuk konfirmasi pembayaran, bantuan Admin, dan konsultasi materi bersama Mentor.",
+    "Ruang chat terpadu untuk konfirmasi pembayaran, bantuan Admin, dan konsultasi materi bersama Mentor ABDI Institute.",
 };
 
 export const dynamic = "force-dynamic";

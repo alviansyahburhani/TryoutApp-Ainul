@@ -37,7 +37,7 @@ const FEATURE_SLIDES: FeatureSlide[] = [
     stepNumber: 2,
     tag: "MATERI TERSTRUKTUR",
     title: "Modul Materi",
-    shortTitle: "Modul PDF",
+    shortTitle: "Modul",
     description:
       "Pelajari rangkuman materi inti yang disusun berurutan per bab menggunakan pembaca dokumen interaktif langsung di browser tanpa perlu repot mengunduh banyak file terpisah.",
     ctaLabel: "Baca Modul Gratis",
@@ -122,18 +122,16 @@ function FeatureCardVisual({
             {["A", "B", "C"].map((opt, idx) => (
               <div
                 key={opt}
-                className={`flex items-center gap-2 rounded-xl px-2.5 py-1.5 text-[10px] font-bold ${
-                  idx === 1
+                className={`flex items-center gap-2 rounded-xl px-2.5 py-1.5 text-[10px] font-bold ${idx === 1
                     ? "border border-sky-300/40 bg-sky-300/18 text-white"
                     : "bg-white/6 text-sky-100/70"
-                }`}
+                  }`}
               >
                 <span
-                  className={`flex h-4 w-4 items-center justify-center rounded-full text-[9px] font-black ${
-                    idx === 1
+                  className={`flex h-4 w-4 items-center justify-center rounded-full text-[9px] font-black ${idx === 1
                       ? "bg-sky-300 text-[#072c4d]"
                       : "bg-white/14 text-sky-100"
-                  }`}
+                    }`}
                 >
                   {opt}
                 </span>
@@ -144,20 +142,18 @@ function FeatureCardVisual({
         </div>
 
         <div
-          className={`grid grid-cols-5 gap-1.5 overflow-hidden transition-all duration-500 ${
-            isExpanded ? "max-h-20 pt-0.5 opacity-100" : "max-h-0 opacity-0"
-          }`}
+          className={`grid grid-cols-5 gap-1.5 overflow-hidden transition-all duration-500 ${isExpanded ? "max-h-20 pt-0.5 opacity-100" : "max-h-0 opacity-0"
+            }`}
         >
           {[1, 2, 3, 4, 5].map((n) => (
             <span
               key={n}
-              className={`flex h-6 items-center justify-center rounded-lg text-[10px] font-extrabold ${
-                n < 4
+              className={`flex h-6 items-center justify-center rounded-lg text-[10px] font-extrabold ${n < 4
                   ? "bg-emerald-300/20 text-emerald-100"
                   : n === 4
                     ? "border border-sky-300/45 bg-sky-300/25 text-white"
                     : "bg-white/8 text-sky-100/65"
-              }`}
+                }`}
             >
               {n}
             </span>
@@ -177,22 +173,20 @@ function FeatureCardVisual({
         ].map((ch, idx) => (
           <div
             key={ch.bab}
-            className={`rounded-2xl border p-2.5 backdrop-blur-xs ${
-              idx === 0
+            className={`rounded-2xl border p-2.5 backdrop-blur-xs ${idx === 0
                 ? "border-sky-300/35 bg-white/13"
                 : "border-white/10 bg-white/7"
-            }`}
+              }`}
           >
             <div className="flex items-center justify-between gap-2">
               <span className="text-[10px] font-extrabold text-sky-200">
                 {ch.bab}
               </span>
               <span
-                className={`rounded-full px-2 py-0.5 text-[9px] font-extrabold ${
-                  idx === 0
+                className={`rounded-full px-2 py-0.5 text-[9px] font-extrabold ${idx === 0
                     ? "bg-emerald-300/20 text-emerald-100"
                     : "bg-white/12 text-sky-100"
-                }`}
+                  }`}
               >
                 {ch.badge}
               </span>
@@ -203,9 +197,8 @@ function FeatureCardVisual({
           </div>
         ))}
         <div
-          className={`overflow-hidden transition-all duration-500 ${
-            isExpanded ? "max-h-16 opacity-100" : "max-h-0 opacity-0"
-          }`}
+          className={`overflow-hidden transition-all duration-500 ${isExpanded ? "max-h-16 opacity-100" : "max-h-0 opacity-0"
+            }`}
         >
           <div className="rounded-2xl border border-white/10 bg-white/7 px-3 py-2">
             <div className="flex items-center justify-between text-[10px] font-bold text-sky-100/85">
@@ -568,11 +561,10 @@ export function LandingFeaturesSlider() {
                     aria-selected={active}
                     aria-label={`Fitur ${slide.stepNumber}: ${slide.title}`}
                     onClick={() => handleSelectRealIndex(idx)}
-                    className={`relative z-10 flex cursor-pointer items-center justify-center rounded-full transition-all duration-500 ease-out ${
-                      active
+                    className={`relative z-10 flex cursor-pointer items-center justify-center rounded-full transition-all duration-500 ease-out ${active
                         ? "h-10 w-10 bg-[#072c4d] text-xs font-black text-white shadow-[0_6px_18px_rgba(7,44,77,0.32)] ring-4 ring-[#edf3f9]"
                         : "h-3.5 w-3.5 bg-[#072c4d]/55 ring-4 ring-[#edf3f9] hover:scale-125 hover:bg-[#D7AE46]"
-                    }`}
+                      }`}
                   >
                     {active ? slide.stepNumber : null}
                   </button>
@@ -600,11 +592,10 @@ export function LandingFeaturesSlider() {
                     aria-selected={active}
                     aria-label={`Fitur ${slide.stepNumber}: ${slide.title}`}
                     onClick={() => handleSelectRealIndex(idx)}
-                    className={`relative z-10 flex cursor-pointer items-center justify-center rounded-full transition-all duration-500 ease-out ${
-                      active
+                    className={`relative z-10 flex cursor-pointer items-center justify-center rounded-full transition-all duration-500 ease-out ${active
                         ? "h-9 w-9 bg-[#072c4d] text-xs font-black text-white shadow-md ring-4 ring-[#edf3f9]"
                         : "h-3 w-3 bg-[#072c4d]/55 ring-4 ring-[#edf3f9]"
-                    }`}
+                      }`}
                   >
                     {active ? slide.stepNumber : null}
                   </button>
@@ -621,11 +612,10 @@ export function LandingFeaturesSlider() {
                 <div
                   key={slide.id}
                   aria-hidden={idx !== activeIndex}
-                  className={`col-start-1 row-start-1 justify-self-start rounded-full bg-[#072c4d]/8 px-3 py-1 text-[10px] font-extrabold tracking-[0.16em] text-[#0c4f82] uppercase transition-opacity duration-500 ${
-                    idx === activeIndex
+                  className={`col-start-1 row-start-1 justify-self-start rounded-full bg-[#072c4d]/8 px-3 py-1 text-[10px] font-extrabold tracking-[0.16em] text-[#0c4f82] uppercase transition-opacity duration-500 ${idx === activeIndex
                       ? "opacity-100"
                       : "pointer-events-none opacity-0 select-none"
-                  }`}
+                    }`}
                 >
                   <span className="inline-flex items-center gap-2">
                     <span className="h-1.5 w-1.5 rounded-full bg-[#D7AE46]" />
@@ -643,11 +633,10 @@ export function LandingFeaturesSlider() {
                   <Tag
                     key={slide.id}
                     aria-hidden={idx !== activeIndex}
-                    className={`col-start-1 row-start-1 text-3xl leading-[1.1] font-black tracking-tight text-[#072c4d] transition-opacity duration-500 sm:text-4xl lg:text-[42px] ${
-                      idx === activeIndex
+                    className={`col-start-1 row-start-1 text-3xl leading-[1.1] font-black tracking-tight text-[#072c4d] transition-opacity duration-500 sm:text-4xl lg:text-[42px] ${idx === activeIndex
                         ? "opacity-100"
                         : "pointer-events-none opacity-0 select-none"
-                    }`}
+                      }`}
                   >
                     {slide.title}
                   </Tag>
@@ -661,11 +650,10 @@ export function LandingFeaturesSlider() {
                 <p
                   key={slide.id}
                   aria-hidden={idx !== activeIndex}
-                  className={`col-start-1 row-start-1 text-xs leading-relaxed text-slate-600 transition-opacity duration-500 sm:text-sm ${
-                    idx === activeIndex
+                  className={`col-start-1 row-start-1 text-xs leading-relaxed text-slate-600 transition-opacity duration-500 sm:text-sm ${idx === activeIndex
                       ? "opacity-100"
                       : "pointer-events-none opacity-0 select-none"
-                  }`}
+                    }`}
                 >
                   {slide.description}
                 </p>
@@ -760,30 +748,26 @@ export function LandingFeaturesSlider() {
                         animateToVirtual(slotIdx, true);
                       }
                     }}
-                    className={`relative flex shrink-0 flex-col justify-between overflow-hidden rounded-[26px] border bg-[linear-gradient(165deg,#083054_0%,#0c4575_55%,#115b96_100%)] p-5 text-white transition-[border-color,box-shadow] duration-700 ease-out will-change-[width,height] sm:p-6 ${
-                      slotIdx === 0
+                    className={`relative flex shrink-0 flex-col justify-between overflow-hidden rounded-[26px] border bg-[linear-gradient(165deg,#083054_0%,#0c4575_55%,#115b96_100%)] p-5 text-white transition-[border-color,box-shadow] duration-700 ease-out will-change-[width,height] sm:p-6 ${slotIdx === 0
                         ? "h-[372px] w-[262px] sm:h-[416px] sm:w-[300px]"
                         : "h-[302px] w-[212px] sm:h-[332px] sm:w-[236px]"
-                    } ${
-                      isSlotActive
+                      } ${isSlotActive
                         ? "border-white/24 shadow-[0_22px_46px_-14px_rgba(7,44,77,0.3)]"
                         : "cursor-pointer border-white/12 shadow-[0_12px_28px_-12px_rgba(7,44,77,0.18)] hover:border-white/22"
-                    }`}
+                      }`}
                   >
                     {/* Lapisan Cahaya Lembut Aktif (Fade Halus Tanpa Patah) */}
                     <div
                       aria-hidden="true"
-                      className={`pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(56,189,248,0.18),transparent_62%)] transition-opacity duration-700 ${
-                        isSlotActive ? "opacity-100" : "opacity-35"
-                      }`}
+                      className={`pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(56,189,248,0.18),transparent_62%)] transition-opacity duration-700 ${isSlotActive ? "opacity-100" : "opacity-35"
+                        }`}
                     />
 
                     {/* Redup Lembut untuk Kartu Pendamping agar Menyatu Mulus */}
                     <div
                       aria-hidden="true"
-                      className={`pointer-events-none absolute inset-0 bg-[#051d35]/22 transition-opacity duration-700 ${
-                        isSlotActive ? "opacity-0" : "opacity-100"
-                      }`}
+                      className={`pointer-events-none absolute inset-0 bg-[#051d35]/22 transition-opacity duration-700 ${isSlotActive ? "opacity-0" : "opacity-100"
+                        }`}
                     />
 
                     {/* Header Kartu */}
@@ -792,11 +776,10 @@ export function LandingFeaturesSlider() {
                         0{slide.stepNumber}
                       </span>
                       <span
-                        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-bold transition-all duration-500 ${
-                          isSlotActive
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-bold transition-all duration-500 ${isSlotActive
                             ? "border-sky-300/35 bg-white/14 text-white"
                             : "border-white/10 bg-white/7 text-sky-100/70"
-                        }`}
+                          }`}
                       >
                         {isSlotActive && (
                           <span className="h-1.5 w-1.5 rounded-full bg-sky-300" />

@@ -144,7 +144,7 @@ export function MemberIdCardModal({
               </div>
 
               <div className="relative z-10 flex items-center justify-between px-5 pt-4 text-[10px] font-extrabold tracking-wider uppercase">
-                <span className="text-white/90">Tryout App</span>
+                <span className="text-[#F3D77D]">ABDI Institute</span>
                 <span className="text-sky-200/85">Official Pro ID Card</span>
               </div>
 

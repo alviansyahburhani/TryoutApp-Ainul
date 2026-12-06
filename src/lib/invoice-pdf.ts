@@ -206,7 +206,7 @@ export function downloadOfficialInvoicePdf(order: AdminOrderItem) {
   ctx.fillStyle = "#64748b";
   ctx.font = "500 22px system-ui, -apple-system, Segoe UI, sans-serif";
   ctx.fillText(
-    "Paket Pro Tryout App Anda telah resmi diaktifkan",
+    "Paket Pro ABDI Institute Anda telah resmi diaktifkan",
     centerX,
     cardY + 266,
   );
@@ -333,7 +333,7 @@ export function downloadOfficialInvoicePdf(order: AdminOrderItem) {
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // Lingkaran TA di kiri pill
+  // Lingkaran ABDI di kiri pill
   const avatarCx = leftPad + 58;
   const avatarCy = y + pillH / 2;
   ctx.beginPath();
@@ -341,11 +341,11 @@ export function downloadOfficialInvoicePdf(order: AdminOrderItem) {
   ctx.fillStyle = "#072c4d";
   ctx.fill();
 
-  ctx.fillStyle = "#ffffff";
-  ctx.font = "900 22px system-ui, -apple-system, Segoe UI, sans-serif";
+  ctx.fillStyle = "#F3D77D";
+  ctx.font = "900 18px system-ui, -apple-system, Segoe UI, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText("TA", avatarCx, avatarCy + 1);
+  ctx.fillText("ABDI", avatarCx, avatarCy + 1);
   ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
 
@@ -414,7 +414,7 @@ export function downloadOfficialInvoicePdf(order: AdminOrderItem) {
   ctx.fillStyle = "#0f172a";
   ctx.font = "800 21px system-ui, -apple-system, Segoe UI, sans-serif";
   ctx.fillText(
-    "Dokumen Elektronik Sah • TRYOUT APP",
+    "Dokumen Elektronik Sah • ABDI INSTITUTE",
     centerX,
     qrY + qrSize + 44,
   );

@@ -13,7 +13,7 @@ import type {
 } from "@/components/billing/billing-types";
 
 export const metadata: Metadata = {
-  title: "Billing & Paket | Tryout App",
+  title: "Billing & Paket | ABDI Institute",
 };
 
 export const dynamic = "force-dynamic";
