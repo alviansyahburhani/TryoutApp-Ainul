@@ -4,6 +4,10 @@ import path from "node:path";
 
 const DEFAULT_SUPABASE_URL = "https://ogmnxetftuzfbzfhbbhf.supabase.co";
 const BUCKET_NAME = "tryout-files";
+const PRIVATE_MODULES_BUCKET = "tryout-modules-private";
+
+export const MAX_IMAGE_UPLOAD_BYTES = 4 * 1024 * 1024; // 4 MB
+export const MAX_PDF_UPLOAD_BYTES = 25 * 1024 * 1024; // 25 MB
 
 export class StorageValidationError extends Error {
   constructor(message: string) {
@@ -120,15 +124,24 @@ export function isTrustedStorageUrl(rawUrl: string): boolean {
   const configuredSupabase = (
     process.env.NEXT_PUBLIC_SUPABASE_URL || DEFAULT_SUPABASE_URL
   ).replace(/\/$/, "");
-  const expectedPrefix = `${configuredSupabase}/storage/v1/object/public/${BUCKET_NAME}/`;
+  const publicPrefix = `${configuredSupabase}/storage/v1/object/public/${BUCKET_NAME}/`;
+  const privateModulePrefix = `${configuredSupabase}/storage/v1/object/authenticated/${PRIVATE_MODULES_BUCKET}/`;
 
-  return url.startsWith(expectedPrefix) && !url.includes("..");
+  return (
+    (url.startsWith(publicPrefix) || url.startsWith(privateModulePrefix)) &&
+    !url.includes("..")
+  );
 }
 
 /**
- * Ensures the public bucket `tryout-files` exists in Supabase Storage.
+ * Ensures the target bucket exists in Supabase Storage.
  */
-async function ensureSupabaseBucket(supabaseUrl: string, serviceRoleKey: string) {
+async function ensureSupabaseBucket(
+  supabaseUrl: string,
+  serviceRoleKey: string,
+  bucketName = BUCKET_NAME,
+  isPublic = true,
+) {
   try {
     await fetch(`${supabaseUrl}/storage/v1/bucket`, {
       method: "POST",
@@ -138,13 +151,194 @@ async function ensureSupabaseBucket(supabaseUrl: string, serviceRoleKey: string)
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        id: BUCKET_NAME,
-        name: BUCKET_NAME,
-        public: true,
+        id: bucketName,
+        name: bucketName,
+        public: isPublic,
       }),
     });
   } catch {
     // Ignore if bucket already exists
+  }
+}
+
+function getSupabaseCredentials(): {
+  supabaseUrl: string;
+  serviceKey: string;
+} {
+  const supabaseUrl = (
+    process.env.NEXT_PUBLIC_SUPABASE_URL || DEFAULT_SUPABASE_URL
+  ).replace(/\/$/, "");
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || "";
+  return { supabaseUrl, serviceKey };
+}
+
+function normalizeSupabaseSignedPath(
+  supabaseUrl: string,
+  rawSignedPath: string,
+): string {
+  if (rawSignedPath.startsWith("http://") || rawSignedPath.startsWith("https://")) {
+    return rawSignedPath;
+  }
+  if (rawSignedPath.startsWith("/storage/v1/")) {
+    return `${supabaseUrl}${rawSignedPath}`;
+  }
+  const cleanRel = rawSignedPath.startsWith("/")
+    ? rawSignedPath
+    : `/${rawSignedPath}`;
+  return `${supabaseUrl}/storage/v1${cleanRel}`;
+}
+
+/**
+ * Membuat Signed Upload URL sekali pakai untuk upload PDF Modul langsung dari browser ke Supabase Storage
+ * (melewati batas body 4,5 MB Vercel Serverless Function secara resmi & aman).
+ * Mengembalikan `null` bila `SUPABASE_SERVICE_ROLE_KEY` belum dikonfigurasi (mode lokal).
+ */
+export async function createSignedModulePdfUploadUrl(params: {
+  fileName: string;
+  fileSize: number;
+  headerHex: string;
+}): Promise<{
+  signedUploadUrl: string;
+  storedUrl: string;
+  fileName: string;
+} | null> {
+  if (params.fileSize <= 0 || params.fileSize > MAX_PDF_UPLOAD_BYTES) {
+    throw new StorageValidationError(
+      "Ukuran file PDF modul maksimal adalah 25 MB per file.",
+    );
+  }
+
+  // "%PDF-" dalam hex adalah 255044462d
+  if (params.headerHex.toLowerCase() !== "255044462d") {
+    throw new StorageValidationError(
+      "File harus berupa dokumen PDF asli yang valid.",
+    );
+  }
+
+  const { supabaseUrl, serviceKey } = getSupabaseCredentials();
+  if (!serviceKey) {
+    return null;
+  }
+
+  await ensureSupabaseBucket(
+    supabaseUrl,
+    serviceKey,
+    PRIVATE_MODULES_BUCKET,
+    false,
+  );
+
+  const safeStem = sanitizeFileStem(params.fileName || "modul");
+  const uniqueFileName = `${randomUUID()}-${safeStem}.pdf`;
+  const objectPath = `modules/${uniqueFileName}`;
+
+  const res = await fetch(
+    `${supabaseUrl}/storage/v1/object/upload/sign/${PRIVATE_MODULES_BUCKET}/${objectPath}`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${serviceKey}`,
+        apikey: serviceKey,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({}),
+    },
+  );
+
+  if (!res.ok) {
+    throw new StorageValidationError(
+      "Gagal membuat izin unggah PDF ke Supabase Storage. Periksa SUPABASE_SERVICE_ROLE_KEY Anda.",
+    );
+  }
+
+  const data = (await res.json()) as {
+    url?: string;
+    signedURL?: string;
+    signedUrl?: string;
+  };
+  const rawSigned = data.url || data.signedURL || data.signedUrl;
+  if (!rawSigned) {
+    throw new StorageValidationError(
+      "Respons Signed Upload URL dari Supabase tidak lengkap.",
+    );
+  }
+
+  return {
+    signedUploadUrl: normalizeSupabaseSignedPath(supabaseUrl, rawSigned),
+    storedUrl: `${supabaseUrl}/storage/v1/object/authenticated/${PRIVATE_MODULES_BUCKET}/${objectPath}`,
+    fileName: params.fileName,
+  };
+}
+
+/**
+ * Membuat Signed Read URL berumur pendek (default 60 detik) untuk membaca PDF Modul dari Supabase
+ * tanpa terbentur batas response 4,5 MB Vercel Serverless Function.
+ */
+export async function createSignedStorageReadUrl(
+  rawUrl: string,
+  expiresInSeconds = 60,
+): Promise<string | null> {
+  const url = rawUrl.trim();
+  if (!isTrustedStorageUrl(url) || url.startsWith("/uploads/")) {
+    return null;
+  }
+
+  const { supabaseUrl, serviceKey } = getSupabaseCredentials();
+  const publicPrefix = `${supabaseUrl}/storage/v1/object/public/${BUCKET_NAME}/`;
+  const privatePrefix = `${supabaseUrl}/storage/v1/object/authenticated/${PRIVATE_MODULES_BUCKET}/`;
+
+  let bucket = "";
+  let objectPath = "";
+
+  if (url.startsWith(privatePrefix)) {
+    bucket = PRIVATE_MODULES_BUCKET;
+    objectPath = url.slice(privatePrefix.length);
+  } else if (url.startsWith(publicPrefix)) {
+    bucket = BUCKET_NAME;
+    objectPath = url.slice(publicPrefix.length);
+  } else {
+    return null;
+  }
+
+  if (!objectPath || objectPath.includes("..")) {
+    return null;
+  }
+
+  if (!serviceKey) {
+    // Jika file lama berada di bucket public namun serviceKey lokal kosong
+    return bucket === BUCKET_NAME ? url : null;
+  }
+
+  try {
+    const res = await fetch(
+      `${supabaseUrl}/storage/v1/object/sign/${bucket}/${objectPath}`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${serviceKey}`,
+          apikey: serviceKey,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ expiresIn: expiresInSeconds }),
+      },
+    );
+
+    if (!res.ok) {
+      return bucket === BUCKET_NAME ? url : null;
+    }
+
+    const data = (await res.json()) as {
+      signedURL?: string;
+      signedUrl?: string;
+      url?: string;
+    };
+    const rawSigned = data.signedURL || data.signedUrl || data.url;
+    if (!rawSigned) {
+      return bucket === BUCKET_NAME ? url : null;
+    }
+
+    return normalizeSupabaseSignedPath(supabaseUrl, rawSigned);
+  } catch {
+    return bucket === BUCKET_NAME ? url : null;
   }
 }
 
@@ -264,17 +458,26 @@ export async function deleteFileFromStorage(
     }
   }
 
-  // 2. Penghapusan Objek di Bucket Supabase Storage (`tryout-files`)
+  // 2. Penghapusan Objek di Bucket Supabase Storage (`tryout-files` atau `tryout-modules-private`)
   const supabaseUrl = (
     process.env.NEXT_PUBLIC_SUPABASE_URL || DEFAULT_SUPABASE_URL
   ).replace(/\/$/, "");
   const publicPrefix = `${supabaseUrl}/storage/v1/object/public/${BUCKET_NAME}/`;
+  const privatePrefix = `${supabaseUrl}/storage/v1/object/authenticated/${PRIVATE_MODULES_BUCKET}/`;
 
-  if (!url.startsWith(publicPrefix)) {
+  let targetBucket = "";
+  let objectPath = "";
+
+  if (url.startsWith(privatePrefix)) {
+    targetBucket = PRIVATE_MODULES_BUCKET;
+    objectPath = url.slice(privatePrefix.length);
+  } else if (url.startsWith(publicPrefix)) {
+    targetBucket = BUCKET_NAME;
+    objectPath = url.slice(publicPrefix.length);
+  } else {
     return false;
   }
 
-  const objectPath = url.slice(publicPrefix.length);
   if (!objectPath || objectPath.includes("..")) {
     return false;
   }
@@ -289,7 +492,7 @@ export async function deleteFileFromStorage(
 
   try {
     const res = await fetch(
-      `${supabaseUrl}/storage/v1/object/${BUCKET_NAME}/${objectPath}`,
+      `${supabaseUrl}/storage/v1/object/${targetBucket}/${objectPath}`,
       {
         method: "DELETE",
         headers: {

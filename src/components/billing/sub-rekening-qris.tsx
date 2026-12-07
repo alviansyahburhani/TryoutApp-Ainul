@@ -2,6 +2,7 @@
 
 import { useState, type ChangeEvent, type FormEvent } from "react";
 import { ConfirmActionModal } from "@/components/confirm-action-modal";
+import { uploadFileClient } from "@/lib/client-upload";
 import {
   preventEnterSubmitOnInputs,
   type AdminPaymentMethodItem,
@@ -77,19 +78,11 @@ export function SubRekeningQris({
     setFormError("");
     setUploadingQris(true);
     try {
-      const fd = new FormData();
-      fd.append("file", file);
-      fd.append("folder", "banners");
-
-      const res = await fetch("/api/upload", {
-        method: "POST",
-        body: fd,
-      });
-      const data = await res.json();
-      if (!res.ok || !data?.url) {
-        setFormError(data?.error || "Gagal mengunggah gambar QRIS.");
+      const res = await uploadFileClient({ file, folder: "banners" });
+      if (!res.ok) {
+        setFormError(res.error);
       } else {
-        setQrisImageUrl(String(data.url));
+        setQrisImageUrl(res.url);
       }
     } catch {
       setFormError("Terjadi kesalahan jaringan saat mengunggah gambar QRIS.");

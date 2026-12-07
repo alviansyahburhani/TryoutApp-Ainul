@@ -12,6 +12,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { BrandLoadingOverlay } from "@/components/brand-loading-overlay";
 import { ConfirmActionModal } from "@/components/confirm-action-modal";
+import { uploadFileClient } from "@/lib/client-upload";
 import {
   createModuleAction,
   deleteChapterAction,
@@ -89,20 +90,11 @@ function getAuthorInitial(authorName?: string): string {
 }
 
 async function uploadModuleAsset(file: File): Promise<string> {
-  const uploadForm = new FormData();
-  uploadForm.append("file", file);
-  uploadForm.append("folder", "modules");
-
-  const response = await fetch("/api/upload", {
-    method: "POST",
-    body: uploadForm,
-  });
-
-  const data = await response.json();
-  if (!response.ok || !data?.url) {
-    throw new Error(data?.error || "Gagal mengunggah file.");
+  const res = await uploadFileClient({ file, folder: "modules" });
+  if (!res.ok) {
+    throw new Error(res.error);
   }
-  return String(data.url);
+  return res.url;
 }
 
 /**

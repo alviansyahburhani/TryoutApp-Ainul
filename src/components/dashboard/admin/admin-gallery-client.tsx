@@ -4,6 +4,7 @@ import { useState, type ChangeEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ConfirmActionModal } from "@/components/confirm-action-modal";
+import { uploadFileClient } from "@/lib/client-upload";
 import {
   resetLandingGalleryAction,
   saveLandingGalleryAction,
@@ -57,6 +58,7 @@ export function AdminGalleryClient({
     let failCount = 0;
 
     try {
+      let lastError = "";
       for (let i = 0; i < filesToUpload.length; i++) {
         const file = filesToUpload[i];
         if (!file.type.startsWith("image/")) {
@@ -64,23 +66,16 @@ export function AdminGalleryClient({
           continue;
         }
 
-        const fd = new FormData();
-        fd.append("file", file);
-        fd.append("folder", "banners");
-
-        const res = await fetch("/api/upload", {
-          method: "POST",
-          body: fd,
-        });
-        const data = await res.json();
-        if (!res.ok || !data?.url) {
+        const res = await uploadFileClient({ file, folder: "banners" });
+        if (!res.ok) {
           failCount++;
+          lastError = res.error;
           continue;
         }
 
         uploadedItems.push({
           id: `gallery-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`,
-          imageUrl: String(data.url),
+          imageUrl: res.url,
         });
       }
 
@@ -90,13 +85,15 @@ export function AdminGalleryClient({
           type: "success",
           text:
             failCount > 0
-              ? `${uploadedItems.length} foto berhasil diunggah (${failCount} gagal). Klik Simpan Perubahan untuk menerbitkan.`
+              ? `${uploadedItems.length} foto berhasil diunggah (${failCount} gagal: ${lastError || "melebihi 4 MB / format tidak valid"}). Klik Simpan Perubahan untuk menerbitkan.`
               : `${uploadedItems.length} foto berhasil ditambahkan. Klik Simpan Perubahan untuk menerbitkan ke halaman depan.`,
         });
       } else {
         setFeedback({
           type: "error",
-          text: "Gagal mengunggah foto. Pastikan format file JPG, PNG, atau WEBP.",
+          text:
+            lastError ||
+            "Gagal mengunggah foto. Pastikan format JPG, PNG, atau WEBP (maksimal 4 MB).",
         });
       }
     } catch {

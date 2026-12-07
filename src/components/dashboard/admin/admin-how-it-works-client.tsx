@@ -10,6 +10,7 @@ import {
   type LandingHowItWorksStep,
 } from "@/app/actions/landing-actions";
 import { HowItWorksInteractiveCard } from "@/components/landing/landing-how-it-works";
+import { uploadFileClient } from "@/lib/client-upload";
 
 export function AdminHowItWorksClient({
   initialConfig,
@@ -89,24 +90,16 @@ export function AdminHowItWorksClient({
     setFeedback(null);
     setUploadingStepId(stepId);
     try {
-      const fd = new FormData();
-      fd.append("file", file);
-      fd.append("folder", "banners");
-
-      const res = await fetch("/api/upload", {
-        method: "POST",
-        body: fd,
-      });
-      const data = await res.json();
-      if (!res.ok || !data?.url) {
+      const res = await uploadFileClient({ file, folder: "banners" });
+      if (!res.ok) {
         setFeedback({
           type: "error",
-          text: data?.error || `Gagal mengunggah gambar Step ${idx + 1}.`,
+          text: res.error || `Gagal mengunggah gambar Step ${idx + 1}.`,
         });
         return;
       }
 
-      updateStep(idx, { imageUrl: String(data.url) });
+      updateStep(idx, { imageUrl: res.url });
       setFeedback({
         type: "success",
         text: `Gambar Step ${idx + 1} berhasil diunggah! Jangan lupa klik Simpan Cara Kerja.`,

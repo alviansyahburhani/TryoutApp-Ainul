@@ -71,7 +71,7 @@ function PdfPageCanvas({
         canvas.width = viewport.width;
         canvas.height = viewport.height;
         canvas.style.width = `${Math.round(viewport.width / dpr)}px`;
-        canvas.style.height = `${Math.round(viewport.height / dpr)}px`;
+        canvas.style.height = "auto";
 
         renderTask = page.render({
           canvasContext: context,
@@ -106,11 +106,13 @@ function PdfPageCanvas({
       ref={containerRef}
       data-global-page={globalPageNumber}
       onContextMenu={(e) => e.preventDefault()}
-      className="relative mx-auto my-4 flex justify-center select-none"
+      className={`relative my-3 flex select-none sm:my-4 ${
+        zoom > 1 ? "w-max min-w-full justify-center" : "mx-auto justify-center"
+      }`}
     >
-      <div className="relative overflow-hidden rounded-lg border border-slate-300/90 bg-white shadow-md">
+      <div className="relative max-w-full overflow-hidden rounded-lg border border-slate-300/90 bg-white shadow-md">
         {!rendered && (
-          <div className="flex h-[680px] w-[540px] max-w-full items-center justify-center bg-white">
+          <div className="flex aspect-[1/1.414] w-[540px] max-w-full items-center justify-center bg-white">
             <BrandLoadingOverlay
               inline
               size="sm"
@@ -122,7 +124,9 @@ function PdfPageCanvas({
           ref={canvasRef}
           onContextMenu={(e) => e.preventDefault()}
           onDragStart={(e) => e.preventDefault()}
-          className="block max-w-full pointer-events-none select-none"
+          className={`block h-auto pointer-events-none select-none ${
+            zoom > 1 ? "max-w-none" : "max-w-full"
+          }`}
         />
         {/* Lapisan transparan anti-drag & anti-save gambar */}
         <div
@@ -484,14 +488,14 @@ export function ProtectedPdfViewer({
       ref={wrapperRef}
       onContextMenu={(e) => e.preventDefault()}
       aria-label={`Pembaca modul terproteksi: ${moduleTitle}`}
-      className="relative flex overflow-hidden rounded-2xl border border-slate-200 bg-[#eef1f6] shadow-inner select-none"
+      className="relative flex flex-col-reverse overflow-hidden rounded-2xl border border-slate-200 bg-[#eef1f6] shadow-inner select-none md:flex-row"
     >
-      {/* ==================== RAIL KONTROL KIRI ALA SCRIBD ==================== */}
-      <div className="z-20 flex w-13 shrink-0 flex-col items-center justify-between border-r border-slate-200/90 bg-white py-4 shadow-xs sm:w-14">
+      {/* ==================== RAIL KONTROL (BAWAH DI MOBILE, KIRI DI DESKTOP) ==================== */}
+      <div className="z-20 flex w-full shrink-0 flex-row items-center justify-between border-t border-slate-200/90 bg-white px-3 py-2.5 shadow-xs md:w-14 md:flex-col md:border-t-0 md:border-r md:px-0 md:py-4">
         {/* Ikon Proteksi Anti-Download */}
         <div
           title="Dokumen Terproteksi (Anti-Download)"
-          className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-50 text-[#072c4d]"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-[#072c4d] md:h-9 md:w-9"
         >
           <svg
             className="h-4 w-4"
@@ -503,8 +507,8 @@ export function ProtectedPdfViewer({
           </svg>
         </div>
 
-        {/* Navigasi Halaman Atas / Nomor Halaman / Bawah (Persis Scribd) */}
-        <div className="flex flex-col items-center gap-2">
+        {/* Navigasi Halaman (Horizontal di Mobile, Vertikal di Desktop) */}
+        <div className="flex flex-row items-center gap-1.5 md:flex-col md:gap-2">
           <button
             type="button"
             disabled={currentPage <= 1}
@@ -528,16 +532,19 @@ export function ProtectedPdfViewer({
             </svg>
           </button>
 
-          <div
-            title={`Halaman ${currentPage} dari ${totalUnlockedPages || 1}`}
-            className="flex h-8 min-w-8 items-center justify-center rounded-lg border border-slate-300 bg-white px-1.5 text-xs font-extrabold text-slate-900 shadow-2xs"
-          >
-            {currentPage}
-          </div>
+          <div className="flex flex-row items-center gap-1 md:flex-col md:gap-1.5">
+            <div
+              title={`Halaman ${currentPage} dari ${totalUnlockedPages || 1}`}
+              className="flex h-8 min-w-8 items-center justify-center rounded-lg border border-slate-300 bg-white px-1.5 text-xs font-extrabold text-slate-900 shadow-2xs"
+            >
+              {currentPage}
+            </div>
 
-          <span className="text-[11px] font-bold text-slate-500">
-            {totalUnlockedPages || "-"}
-          </span>
+            <span className="text-[11px] font-bold text-slate-500">
+              <span className="md:hidden">/ </span>
+              {totalUnlockedPages || "-"}
+            </span>
+          </div>
 
           <button
             type="button"
@@ -563,8 +570,8 @@ export function ProtectedPdfViewer({
           </button>
         </div>
 
-        {/* Kontrol Zoom In / Zoom Out / Reset */}
-        <div className="flex flex-col items-center gap-2">
+        {/* Kontrol Zoom In / Zoom Out / Reset (Horizontal di Mobile, Vertikal di Desktop) */}
+        <div className="flex flex-row items-center gap-1 md:flex-col md:gap-2">
           <button
             type="button"
             onClick={() =>
@@ -622,14 +629,14 @@ export function ProtectedPdfViewer({
       </div>
 
       {/* ==================== AREA BACA MENYAMBUNG KE BAWAH (CONTINUOUS SCROLL) ==================== */}
-      <div className="relative flex-1">
+      <div className="relative min-w-0 flex-1">
         {/* Tombol Layar Penuh di Pojok Kanan Atas (Persis Scribd) */}
         <button
           type="button"
           onClick={toggleFullscreen}
           title={isFullscreen ? "Keluar Layar Penuh" : "Layar Penuh"}
           aria-label={isFullscreen ? "Keluar Layar Penuh" : "Layar Penuh"}
-          className="absolute top-3 right-5 z-30 flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white/95 text-slate-700 shadow-sm backdrop-blur-xs transition hover:bg-white hover:text-[#072c4d]"
+          className="absolute top-3 right-3 z-30 flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white/95 text-slate-700 shadow-sm backdrop-blur-xs transition hover:bg-white hover:text-[#072c4d] sm:right-5"
         >
           {isFullscreen ? (
             <svg
@@ -665,8 +672,9 @@ export function ProtectedPdfViewer({
         {/* Scroll Container Seluruh Bab */}
         <div
           ref={scrollAreaRef}
-          className={`overflow-y-auto px-3 py-5 sm:px-8 ${isFullscreen ? "h-screen" : "h-[780px]"
-            }`}
+          className={`overflow-auto px-2 py-3 sm:px-6 sm:py-5 md:px-8 ${
+            isFullscreen ? "h-[calc(100vh-54px)] md:h-screen" : "h-[70vh] sm:h-[780px]"
+          }`}
         >
           {loading && (
             <div className="flex h-96 flex-col items-center justify-center text-center">

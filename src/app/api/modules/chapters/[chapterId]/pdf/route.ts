@@ -3,7 +3,10 @@ import path from "node:path";
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
-import { isTrustedStorageUrl } from "@/lib/storage";
+import {
+  createSignedStorageReadUrl,
+  isTrustedStorageUrl,
+} from "@/lib/storage";
 
 export async function GET(
   _request: Request,
@@ -93,29 +96,36 @@ export async function GET(
   }
 
   try {
-    let buffer: Buffer;
     if (chapter.pdfUrl.startsWith("/uploads/")) {
       const safeRelPath = chapter.pdfUrl.replace(/^\/+/, "");
       const fullPath = path.join(process.cwd(), "public", safeRelPath);
-      buffer = await readFile(fullPath);
-    } else {
-      const upstream = await fetch(chapter.pdfUrl, { cache: "no-store" });
-      if (!upstream.ok) {
-        return NextResponse.json(
-          { error: "Gagal mengambil file PDF materi." },
-          { status: 502 },
-        );
-      }
-      buffer = Buffer.from(await upstream.arrayBuffer());
+      const buffer = await readFile(fullPath);
+
+      return new NextResponse(new Uint8Array(buffer), {
+        status: 200,
+        headers: {
+          "Content-Type": "application/pdf",
+          "Content-Disposition": "inline",
+          "Cache-Control": "private, no-store",
+          "X-Content-Type-Options": "nosniff",
+        },
+      });
     }
 
-    return new NextResponse(new Uint8Array(buffer), {
-      status: 200,
+    // Untuk file PDF di Supabase Storage, arahkan ke Signed Read URL berumur 60 detik
+    // agar PDF besar (s/d 25 MB) dapat di-stream langsung ke pdf.js tanpa terkena batas response 4,5 MB Vercel
+    const signedReadUrl = await createSignedStorageReadUrl(chapter.pdfUrl, 60);
+    if (!signedReadUrl) {
+      return NextResponse.json(
+        { error: "Gagal mengambil akses sementara file PDF materi." },
+        { status: 502 },
+      );
+    }
+
+    return NextResponse.redirect(signedReadUrl, {
+      status: 307,
       headers: {
-        "Content-Type": "application/pdf",
-        "Content-Disposition": "inline",
         "Cache-Control": "private, no-store",
-        "X-Content-Type-Options": "nosniff",
       },
     });
   } catch {

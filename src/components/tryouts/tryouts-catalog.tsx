@@ -16,6 +16,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { BrandLoadingOverlay } from "@/components/brand-loading-overlay";
 import { ConfirmActionModal } from "@/components/confirm-action-modal";
+import { uploadFileClient } from "@/lib/client-upload";
 import {
   createTryoutAction,
   deleteQuestionAction,
@@ -81,19 +82,11 @@ function getAuthorInitial(authorName?: string): string {
 }
 
 async function uploadTryoutCover(file: File): Promise<string> {
-  const form = new FormData();
-  form.append("file", file);
-  form.append("folder", "modules");
-
-  const res = await fetch("/api/upload", {
-    method: "POST",
-    body: form,
-  });
-  const data = await res.json();
-  if (!res.ok || !data?.url) {
-    throw new Error(data?.error || "Gagal mengunggah gambar cover.");
+  const res = await uploadFileClient({ file, folder: "modules" });
+  if (!res.ok) {
+    throw new Error(res.error);
   }
-  return String(data.url);
+  return res.url;
 }
 
 function CoverImageField({

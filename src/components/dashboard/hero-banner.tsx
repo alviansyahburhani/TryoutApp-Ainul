@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useState, type ChangeEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { uploadFileClient } from "@/lib/client-upload";
 import {
   deleteBannerAction,
   saveBannerAction,
@@ -96,19 +97,11 @@ export function DashboardHeroBanner({
     setUploadError("");
     setUploadingImg(true);
     try {
-      const fd = new FormData();
-      fd.append("file", file);
-      fd.append("folder", "banners");
-
-      const res = await fetch("/api/upload", {
-        method: "POST",
-        body: fd,
-      });
-      const data = await res.json();
-      if (res.ok && data?.url) {
-        setImagePreview(String(data.url));
+      const res = await uploadFileClient({ file, folder: "banners" });
+      if (res.ok) {
+        setImagePreview(res.url);
       } else {
-        setUploadError(data?.error || "Gagal mengunggah gambar banner.");
+        setUploadError(res.error);
       }
     } catch {
       setUploadError("Terjadi kesalahan jaringan saat mengunggah gambar.");

@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useState, type ChangeEvent } from "react";
 import { useRouter } from "next/navigation";
 import { BrandLoadingOverlay } from "@/components/brand-loading-overlay";
+import { uploadFileClient } from "@/lib/client-upload";
 import {
   createChapterAction,
   deleteChapterAction,
@@ -64,21 +65,12 @@ export function ModuleReader({
     setPdfLoading(true);
 
     try {
-      const uploadForm = new FormData();
-      uploadForm.append("file", file);
-      uploadForm.append("folder", "modules");
-
-      const response = await fetch("/api/upload", {
-        method: "POST",
-        body: uploadForm,
-      });
-
-      const data = await response.json();
-      if (!response.ok || !data?.url) {
-        throw new Error(data?.error || "Gagal mengunggah file PDF.");
+      const res = await uploadFileClient({ file, folder: "modules" });
+      if (!res.ok) {
+        throw new Error(res.error);
       }
 
-      setPdfDataUrl(String(data.url));
+      setPdfDataUrl(res.url);
       setPdfLoading(false);
       setPdfInfo(
         `✓ ${file.name} berhasil diunggah (${Math.max(1, Math.round(file.size / 1024))} KB)`,

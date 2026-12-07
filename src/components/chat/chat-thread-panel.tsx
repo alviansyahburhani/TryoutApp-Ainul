@@ -14,6 +14,7 @@ import {
   getOrderStatusBadge,
   type AdminOrderItem,
 } from "@/components/billing/billing-types";
+import { uploadFileClient } from "@/lib/client-upload";
 import {
   formatChatDayDivider,
   formatChatTimeShort,
@@ -84,22 +85,12 @@ export function ChatThreadPanel({
     setComposerError(null);
     setUploadingImage(true);
     try {
-      const fd = new FormData();
-      fd.append("file", file);
-      fd.append("folder", "proofs");
-
-      const res = await fetch("/api/upload", {
-        method: "POST",
-        body: fd,
-      });
-      const data = await res.json();
-      if (!res.ok || !data?.url) {
-        setComposerError(
-          data?.error || "Gagal mengunggah gambar. Pastikan format JPG/PNG/WEBP.",
-        );
+      const res = await uploadFileClient({ file, folder: "proofs" });
+      if (!res.ok) {
+        setComposerError(res.error);
         return;
       }
-      setStagedImageUrl(String(data.url));
+      setStagedImageUrl(res.url);
       setStagedFileName(file.name || "lampiran-gambar.png");
     } catch {
       setComposerError(

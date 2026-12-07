@@ -2,6 +2,7 @@
 
 import { useState, type ChangeEvent } from "react";
 import { useRouter } from "next/navigation";
+import { uploadFileClient } from "@/lib/client-upload";
 import {
   resetLandingHeroImageAction,
   saveLandingHeroImageAction,
@@ -86,23 +87,15 @@ export function LandingSettingsForm({
     setFeedback(null);
     setUploading(true);
     try {
-      const fd = new FormData();
-      fd.append("file", file);
-      fd.append("folder", "banners");
-
-      const res = await fetch("/api/upload", {
-        method: "POST",
-        body: fd,
-      });
-      const data = await res.json();
-      if (!res.ok || !data?.url) {
+      const res = await uploadFileClient({ file, folder: "banners" });
+      if (!res.ok) {
         setFeedback({
           type: "error",
-          text: data?.error || "Gagal mengunggah gambar.",
+          text: res.error,
         });
         return;
       }
-      updateDraftUrl(String(data.url));
+      updateDraftUrl(res.url);
       setFeedback({
         type: "success",
         text: "Gambar berhasil diunggah! Klik Simpan Pengaturan untuk menerapkan.",

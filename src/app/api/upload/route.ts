@@ -3,6 +3,9 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { rateLimit } from "@/lib/rate-limit";
 import {
+  createSignedModulePdfUploadUrl,
+  MAX_IMAGE_UPLOAD_BYTES,
+  MAX_PDF_UPLOAD_BYTES,
   StorageValidationError,
   uploadFileToStorage,
 } from "@/lib/storage";
@@ -43,6 +46,52 @@ export async function POST(request: Request) {
       );
     }
 
+    const contentType = (request.headers.get("content-type") || "").toLowerCase();
+
+    // 1. Mode Presigned Direct Upload untuk PDF Modul Admin (s/d 25 MB langsung ke Supabase, melewati limit 4,5 MB Vercel)
+    if (contentType.includes("application/json")) {
+      const body = (await request.json()) as {
+        mode?: string;
+        folder?: string;
+        fileName?: string;
+        fileSize?: number;
+        headerHex?: string;
+      };
+
+      if (body.mode !== "presign-pdf" || body.folder !== "modules") {
+        return NextResponse.json(
+          { error: "Permintaan presign upload tidak valid." },
+          { status: 400 },
+        );
+      }
+
+      if (!isAdmin) {
+        return NextResponse.json(
+          { error: "Hanya Admin yang diizinkan mengunggah PDF modul." },
+          { status: 403 },
+        );
+      }
+
+      const signed = await createSignedModulePdfUploadUrl({
+        fileName: String(body.fileName || "modul.pdf"),
+        fileSize: Number(body.fileSize || 0),
+        headerHex: String(body.headerHex || ""),
+      });
+
+      if (!signed) {
+        // Mode development lokal tanpa SUPABASE_SERVICE_ROLE_KEY -> arahkan client memakai fallback FormData lokal
+        return NextResponse.json({ mode: "fallback-form" });
+      }
+
+      return NextResponse.json({
+        mode: "direct",
+        signedUploadUrl: signed.signedUploadUrl,
+        url: signed.storedUrl,
+        fileName: signed.fileName,
+      });
+    }
+
+    // 2. Mode Multipart FormData (Gambar maks 4 MB, atau fallback PDF lokal maks 25 MB)
     const formData = await request.formData();
     const file = formData.get("file");
     const rawFolder = String(formData.get("folder") || "modules").trim();
@@ -63,15 +112,6 @@ export async function POST(request: Request) {
       );
     }
 
-    // Validasi ukuran maksimal 25 MB per file PDF/Gambar
-    const MAX_BYTES = 25 * 1024 * 1024;
-    if (file.size > MAX_BYTES) {
-      return NextResponse.json(
-        { error: "Ukuran file maksimal adalah 25 MB per file." },
-        { status: 400 }
-      );
-    }
-
     // Hanya ADMIN yang boleh upload file modul & banner
     if ((folder === "modules" || folder === "banners") && !isAdmin) {
       return NextResponse.json(
@@ -80,8 +120,20 @@ export async function POST(request: Request) {
       );
     }
 
-    // Khusus lampiran chat / bukti bayar ("proofs") dan banner, batasi format gambar & ukuran
-    if (folder === "proofs" || folder === "banners") {
+    const mimeLower = file.type.toLowerCase();
+    const isPdf =
+      folder === "modules" &&
+      (mimeLower === "application/pdf" ||
+        file.name.toLowerCase().endsWith(".pdf"));
+
+    if (isPdf) {
+      if (file.size > MAX_PDF_UPLOAD_BYTES) {
+        return NextResponse.json(
+          { error: "Ukuran file PDF maksimal adalah 25 MB per file." },
+          { status: 400 }
+        );
+      }
+    } else {
       const allowedImageTypes = [
         "image/jpeg",
         "image/jpg",
@@ -89,20 +141,17 @@ export async function POST(request: Request) {
         "image/webp",
         "image/gif",
       ];
-      if (!allowedImageTypes.includes(file.type.toLowerCase())) {
+      if (!allowedImageTypes.includes(mimeLower)) {
         return NextResponse.json(
           { error: "Format gambar harus berupa JPG, PNG, WEBP, atau GIF." },
           { status: 400 }
         );
       }
-      if (folder === "proofs") {
-        const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
-        if (file.size > MAX_IMAGE_BYTES) {
-          return NextResponse.json(
-            { error: "Ukuran gambar maksimal adalah 10 MB." },
-            { status: 400 }
-          );
-        }
+      if (file.size > MAX_IMAGE_UPLOAD_BYTES) {
+        return NextResponse.json(
+          { error: "Ukuran gambar maksimal adalah 4 MB." },
+          { status: 400 }
+        );
       }
     }
 

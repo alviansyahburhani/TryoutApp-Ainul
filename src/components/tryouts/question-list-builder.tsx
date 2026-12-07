@@ -12,6 +12,7 @@ import type {
   QuestionOptionDraft,
 } from "@/app/actions/tryout-actions";
 import { MATH_QUICK_BUTTONS, MathText } from "@/components/tryouts/math-text";
+import { uploadFileClient } from "@/lib/client-upload";
 
 export function createEmptyQuestionDraft(
   defaultSection = "TWK",
@@ -35,19 +36,11 @@ export function createEmptyQuestionDraft(
 }
 
 async function uploadImageAsset(file: File): Promise<string> {
-  const form = new FormData();
-  form.append("file", file);
-  form.append("folder", "modules");
-
-  const res = await fetch("/api/upload", {
-    method: "POST",
-    body: form,
-  });
-  const data = await res.json();
-  if (!res.ok || !data?.url) {
-    throw new Error(data?.error || "Gagal mengunggah gambar.");
+  const res = await uploadFileClient({ file, folder: "modules" });
+  if (!res.ok) {
+    throw new Error(res.error);
   }
-  return String(data.url);
+  return res.url;
 }
 
 /**
