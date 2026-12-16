@@ -3,6 +3,7 @@ import Google from "next-auth/providers/google";
 import Credentials from "next-auth/providers/credentials";
 import { PrismaAdapter } from "@auth/prisma-adapter";
 import { prisma } from "@/lib/prisma";
+import { findUserByEmail } from "@/lib/email";
 import { verifyPassword } from "@/lib/password";
 import authConfig from "./auth.config";
 
@@ -17,9 +18,20 @@ const REFRESH_MS = 3 * 60 * 1000;
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCK_DURATION_MS = 15 * 60 * 1000; // 15 menit
 
+const baseAdapter = PrismaAdapter(prisma);
+const adapter: typeof baseAdapter = {
+  ...baseAdapter,
+  createUser: (data) =>
+    baseAdapter.createUser!({
+      ...data,
+      email: data.email.trim().toLowerCase(),
+    }),
+  getUserByEmail: (email) => findUserByEmail(email),
+};
+
 export const { handlers, auth, signIn, signOut } = NextAuth({
   ...authConfig,
-  adapter: PrismaAdapter(prisma),
+  adapter,
   providers: [
     Google({
       allowDangerousEmailAccountLinking: true,
@@ -40,9 +52,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
         if (!email || !password) return null;
 
-        const user = await prisma.user.findUnique({
-          where: { email },
-        });
+        const user = await findUserByEmail(email);
 
         if (!user || !user.passwordHash || user.isBanned) {
           return null;
@@ -161,10 +171,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       if (account?.provider === "google" && profile?.email_verified !== true) {
         return false;
       }
-      const existing = await prisma.user.findUnique({
-        where: { email: user.email.toLowerCase() },
-        select: { isBanned: true, lockedUntil: true },
-      });
+      const existing = await findUserByEmail(user.email);
       if (existing?.isBanned) return false;
       if (existing?.lockedUntil && existing.lockedUntil > new Date()) return false;
       return true;

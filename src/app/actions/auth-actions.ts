@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { AuthError } from "next-auth";
 import { z } from "zod";
 import { auth, signIn, signOut, ADMIN_EMAILS } from "@/auth";
+import { findUserByEmail } from "@/lib/email";
 import { prisma } from "@/lib/prisma";
 import {
   hashPassword,
@@ -141,16 +142,7 @@ export async function loginWithCredentialsAction(
     };
   }
 
-  const existingUser = await prisma.user.findUnique({
-    where: { email },
-    select: {
-      id: true,
-      passwordHash: true,
-      isBanned: true,
-      lockedUntil: true,
-      failedLoginAttempts: true,
-    },
-  });
+  const existingUser = await findUserByEmail(email);
 
   if (existingUser?.isBanned) {
     return {
@@ -255,10 +247,7 @@ export async function registerUserAction(
 
   const { name, email, password } = parsed.data;
 
-  const existing = await prisma.user.findUnique({
-    where: { email },
-    select: { id: true },
-  });
+  const existing = await findUserByEmail(email);
 
   // Cegah pengambilalihan akun Google / akun yang sudah terdaftar (wajib login dulu jika ingin tambah password di Profil)
   if (existing) {
@@ -334,10 +323,7 @@ export async function requestPasswordResetAction(
   const email = emailCheck.data;
   const emailActive = isEmailConfigured();
 
-  const user = await prisma.user.findUnique({
-    where: { email },
-    select: { id: true, name: true, email: true, isBanned: true },
-  });
+  const user = await findUserByEmail(email);
 
   const genericMessage = emailActive
     ? "Jika email terdaftar, tautan pengaturan ulang password telah dikirim ke kotak masuk email Anda (cek juga folder Spam)."
@@ -347,8 +333,10 @@ export async function requestPasswordResetAction(
     return { values, success: genericMessage };
   }
 
+  const targetEmail = user.email;
+
   await prisma.verificationToken.deleteMany({
-    where: { identifier: `reset:${email}` },
+    where: { identifier: `reset:${targetEmail}` },
   });
 
   const { rawToken, hashedToken } = generateSecureToken();
@@ -356,13 +344,13 @@ export async function requestPasswordResetAction(
 
   await prisma.verificationToken.create({
     data: {
-      identifier: `reset:${email}`,
+      identifier: `reset:${targetEmail}`,
       token: hashedToken,
       expires,
     },
   });
 
-  const resetPath = `/reset-password?email=${encodeURIComponent(email)}&token=${rawToken}`;
+  const resetPath = `/reset-password?email=${encodeURIComponent(targetEmail)}&token=${rawToken}`;
 
   if (emailActive) {
     const fullResetUrl = `${resolveAppBaseUrl(reqHeaders)}${resetPath}`;
