@@ -53,9 +53,6 @@ export default async function LandingHomePage() {
         items: {
           select: { moduleId: true, tryoutId: true },
         },
-        _count: {
-          select: { orders: true, subscriptions: true },
-        },
       },
     }),
     prisma.module.count({ where: { isPublished: true } }),
@@ -95,9 +92,9 @@ export default async function LandingHomePage() {
     price: p.price,
     durationDays: p.durationDays,
     coversAll: p.coversAll,
+    isPopular: p.isPopular,
     modulesIncluded: p.items.filter((it) => Boolean(it.moduleId)).length,
     tryoutsIncluded: p.items.filter((it) => Boolean(it.tryoutId)).length,
-    popularityCount: p._count.subscriptions + p._count.orders,
   }));
 
   return (

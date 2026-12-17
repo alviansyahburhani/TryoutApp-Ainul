@@ -21,6 +21,7 @@ export function SubKelolaPaket({
   plans,
   onSavePlan,
   onTogglePlan,
+  onTogglePopularPlan,
   onDeletePlan,
 }: {
   plans: AdminPlanItem[];
@@ -34,6 +35,7 @@ export function SubKelolaPaket({
     isActive: boolean;
   }) => Promise<boolean>;
   onTogglePlan: (planId: string) => Promise<void>;
+  onTogglePopularPlan: (planId: string) => Promise<void>;
   onDeletePlan: (planId: string) => Promise<void>;
 }) {
   const [modalOpen, setModalOpen] = useState(false);
@@ -155,22 +157,43 @@ export function SubKelolaPaket({
             {plans.map((p) => (
               <div
                 key={p.id}
-                className={`flex flex-col justify-between rounded-2xl border p-5 transition ${p.isActive
-                    ? "border-slate-200 bg-white shadow-2xs"
-                    : "border-slate-200 bg-slate-50/80 opacity-85"
-                  }`}
+                className={`relative flex flex-col justify-between overflow-hidden rounded-2xl border p-5 transition ${
+                  p.isPopular
+                    ? "border-2 border-[#C89B3C] bg-[linear-gradient(155deg,#FFFDF4_0%,#FEF3C7_60%,#FDE68A_100%)] shadow-sm"
+                    : p.isActive
+                      ? "border-slate-200 bg-white shadow-2xs"
+                      : "border-slate-200 bg-slate-50/80 opacity-85"
+                }`}
               >
+                {p.isPopular && (
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute top-0 right-0 h-24 w-24 overflow-hidden"
+                  >
+                    <div className="absolute top-[20px] -right-[38px] w-[144px] rotate-45 bg-[#04182b] py-1 text-center text-[8.5px] font-black tracking-[0.12em] text-[#F3D77D] uppercase shadow-sm">
+                      MOST POPULAR
+                    </div>
+                  </div>
+                )}
+
                 <div>
-                  <div className="flex items-start justify-between gap-2">
+                  <div className="flex flex-wrap items-start justify-between gap-2 pr-10">
                     <span
-                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase ${p.isActive
+                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase ${
+                        p.isActive
                           ? "bg-emerald-100 text-emerald-900"
                           : "bg-slate-200 text-slate-700"
-                        }`}
+                      }`}
                     >
                       {p.isActive ? "Aktif Ditampilkan" : "Nonaktif / Internal"}
                     </span>
-                    <span className="rounded-lg bg-sky-50 px-2.5 py-0.5 text-[11px] font-extrabold text-[#0c4f82]">
+                    <span
+                      className={`rounded-lg px-2.5 py-0.5 text-[11px] font-extrabold ${
+                        p.isPopular
+                          ? "bg-[#04182b] text-[#F3D77D]"
+                          : "bg-sky-50 text-[#0c4f82]"
+                      }`}
+                    >
                       {formatPlanDurationLabel(p.durationDays)}
                     </span>
                   </div>
@@ -194,28 +217,47 @@ export function SubKelolaPaket({
                     <span>{p.ordersCount} invoice</span>
                   </div>
 
-                  <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                  <div className="mt-3 space-y-1.5">
                     <button
                       type="button"
-                      onClick={() => openEditModal(p)}
-                      className="h-8 flex-1 cursor-pointer rounded-lg border border-[#072c4d] bg-white px-3 text-[11px] font-extrabold text-[#072c4d] hover:bg-sky-50"
+                      onClick={() => onTogglePopularPlan(p.id)}
+                      className={`flex h-8 w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-3 text-[11px] font-extrabold transition ${
+                        p.isPopular
+                          ? "border-[#04182b] bg-[#04182b] text-[#F3D77D] shadow-2xs hover:bg-[#072c4d]"
+                          : "border-[#C89B3C]/80 bg-amber-50/70 text-[#8A6418] hover:bg-[#F3D77D]/40"
+                      }`}
                     >
-                      Edit Paket
+                      <span>{p.isPopular ? "★" : "☆"}</span>
+                      <span>
+                        {p.isPopular
+                          ? "Most Popular Aktif (Klik Lepas)"
+                          : "Jadikan Most Popular"}
+                      </span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => onTogglePlan(p.id)}
-                      className="h-8 cursor-pointer rounded-lg border border-slate-300 bg-white px-3 text-[11px] font-bold text-slate-700 hover:bg-slate-50"
-                    >
-                      {p.isActive ? "Nonaktifkan" : "Aktifkan"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDeleteTarget(p)}
-                      className="h-8 cursor-pointer rounded-lg border border-red-200 bg-red-50 px-2.5 text-[11px] font-bold text-red-700 hover:bg-red-100"
-                    >
-                      Hapus
-                    </button>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(p)}
+                        className="h-8 flex-1 cursor-pointer rounded-lg border border-[#072c4d] bg-white px-3 text-[11px] font-extrabold text-[#072c4d] hover:bg-sky-50"
+                      >
+                        Edit Paket
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onTogglePlan(p.id)}
+                        className="h-8 cursor-pointer rounded-lg border border-slate-300 bg-white px-3 text-[11px] font-bold text-slate-700 hover:bg-slate-50"
+                      >
+                        {p.isActive ? "Nonaktifkan" : "Aktifkan"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteTarget(p)}
+                        className="h-8 cursor-pointer rounded-lg border border-red-200 bg-red-50 px-2.5 text-[11px] font-bold text-red-700 hover:bg-red-100"
+                      >
+                        Hapus
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>

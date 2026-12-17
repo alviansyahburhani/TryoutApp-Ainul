@@ -133,64 +133,117 @@ export function UserSubPilihanPaket({
           </div>
         ) : (
           <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
-            {plans.map((p, idx) => {
-              const isFeatured = idx === 0 || plans.length === 1;
+            {plans.map((p) => {
+              const isFeatured = p.isPopular;
               return (
                 <div
                   key={p.id}
-                  className={`relative flex flex-col justify-between rounded-3xl border p-6 transition ${
+                  className={`relative flex flex-col justify-between overflow-hidden rounded-3xl border p-6 transition ${
                     isFeatured
-                      ? "border-[#0c4f82] bg-gradient-to-b from-sky-50/60 to-white shadow-sm"
+                      ? "border-2 border-[#C89B3C] bg-[linear-gradient(145deg,#FFFDF4_0%,#FCE7A2_45%,#DFB448_100%)] shadow-[0_18px_42px_-14px_rgba(215,174,70,0.4)]"
                       : "border-slate-200 bg-white shadow-2xs"
                   }`}
                 >
+                  {/* Pita Sudut MOST POPULAR */}
+                  {isFeatured && (
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute top-0 right-0 h-28 w-28 overflow-hidden"
+                    >
+                      <div className="absolute top-[24px] -right-[44px] w-[164px] rotate-45 bg-[#04182b] py-1.5 text-center text-[9px] font-black tracking-[0.14em] text-[#F3D77D] uppercase shadow-md ring-1 ring-[#F3D77D]/45">
+                        MOST POPULAR
+                      </div>
+                    </div>
+                  )}
+
                   <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="rounded-full bg-[#072c4d] px-3 py-1 text-[11px] font-extrabold text-white">
+                    <div className="flex items-center justify-between gap-2 pr-14">
+                      <span
+                        className={`rounded-full px-3 py-1 text-[11px] font-extrabold ${
+                          isFeatured
+                            ? "bg-[#04182b] text-[#F3D77D]"
+                            : "bg-[#072c4d] text-white"
+                        }`}
+                      >
                         {isLifetimeDuration(p.durationDays)
                           ? "Lifetime Access"
                           : `Masa Aktif ${p.durationDays} Hari`}
                       </span>
-                      {isFeatured && (
-                        <span className="rounded-full bg-[#F3D77D]/30 px-2.5 py-0.5 text-[10px] font-extrabold text-[#8A6418] uppercase">
-                          Populer
-                        </span>
-                      )}
                     </div>
 
-                    <h2 className="mt-4 text-lg font-extrabold text-slate-900">
+                    <h2 className="mt-4 text-lg font-extrabold text-[#04182b]">
                       {p.name}
                     </h2>
-                    <p className="mt-1.5 text-3xl font-black text-[#072c4d]">
+                    <p
+                      className={`mt-1.5 text-3xl font-black ${
+                        isFeatured ? "text-[#04182b]" : "text-[#072c4d]"
+                      }`}
+                    >
                       {formatRupiah(p.price)}
                     </p>
 
-                    <p className="mt-3 text-xs leading-relaxed text-slate-600">
+                    <p
+                      className={`mt-3 text-xs leading-relaxed ${
+                        isFeatured
+                          ? "font-medium text-[#04182b]/85"
+                          : "text-slate-600"
+                      }`}
+                    >
                       {p.description ||
                         "Membuka akses penuh tanpa batas ke seluruh materi dan latihan evaluasi persiapan kedinasan."}
                     </p>
 
-                    <ul className="mt-4 space-y-2 border-t border-slate-200/80 pt-4 text-xs font-semibold text-slate-700">
+                    <ul
+                      className={`mt-4 space-y-2 border-t pt-4 text-xs font-semibold ${
+                        isFeatured
+                          ? "border-[#04182b]/15 text-[#04182b]"
+                          : "border-slate-200/80 text-slate-700"
+                      }`}
+                    >
                       <li className="flex items-center gap-2">
-                        <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-[10px] font-black text-emerald-800">
+                        <span
+                          className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-black ${
+                            isFeatured
+                              ? "bg-[#04182b] text-[#F3D77D]"
+                              : "bg-emerald-100 text-emerald-800"
+                          }`}
+                        >
                           ✓
                         </span>
                         <span>Buka seluruh bab Modul Materi PDF</span>
                       </li>
                       <li className="flex items-center gap-2">
-                        <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-[10px] font-black text-emerald-800">
+                        <span
+                          className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-black ${
+                            isFeatured
+                              ? "bg-[#04182b] text-[#F3D77D]"
+                              : "bg-emerald-100 text-emerald-800"
+                          }`}
+                        >
                           ✓
                         </span>
                         <span>Buka seluruh soal &amp; pembahasan CAT</span>
                       </li>
                       <li className="flex items-center gap-2">
-                        <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-[10px] font-black text-emerald-800">
+                        <span
+                          className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-black ${
+                            isFeatured
+                              ? "bg-[#04182b] text-[#F3D77D]"
+                              : "bg-emerald-100 text-emerald-800"
+                          }`}
+                        >
                           ✓
                         </span>
                         <span>Cetak ID Card Resmi Member Pro (PDF)</span>
                       </li>
                       <li className="flex items-center gap-2">
-                        <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-[10px] font-black text-emerald-800">
+                        <span
+                          className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-black ${
+                            isFeatured
+                              ? "bg-[#04182b] text-[#F3D77D]"
+                              : "bg-emerald-100 text-emerald-800"
+                          }`}
+                        >
                           ✓
                         </span>
                         <span>Akses penuh ruang Konsultasi Mentor</span>
@@ -202,7 +255,11 @@ export function UserSubPilihanPaket({
                     type="button"
                     disabled={Boolean(activeOngoingOrder) || isLifetimePro}
                     onClick={() => openCheckoutModal(p)}
-                    className="mt-6 h-11 w-full cursor-pointer rounded-xl bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] px-5 text-xs font-extrabold text-[#04182b] shadow-sm transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
+                    className={`mt-6 h-11 w-full cursor-pointer rounded-xl px-5 text-xs font-extrabold shadow-sm transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                      isFeatured
+                        ? "bg-[#04182b] text-[#F3D77D] hover:bg-[#072c4d] hover:text-white"
+                        : "bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] text-[#04182b] hover:brightness-105"
+                    }`}
                   >
                     {isLifetimePro
                       ? "Sudah Aktif Lifetime Access"

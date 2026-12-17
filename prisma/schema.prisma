@@ -170,16 +170,18 @@ model PaymentMethod {
 }
 
 model Plan {
-  id           String   @id @default(cuid())
-  name         String   // "Premium 30 Hari"
-  description  String?  @db.Text
-  price        Int      // dalam Rupiah
-  durationDays Int      // masa aktif
-  coversAll    Boolean  @default(true) // true = buka semua modul & tryout
-  isActive     Boolean  @default(true)
-  sortOrder    Int      @default(0)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id               String   @id @default(cuid())
+  name             String   // "Premium 30 Hari"
+  description      String?  @db.Text
+  requirementsText String?  @db.Text // syarat khusus dari Admin untuk paket gratis bersyarat
+  price            Int      // dalam Rupiah
+  durationDays     Int      // masa aktif
+  coversAll        Boolean  @default(true) // true = buka semua modul & tryout
+  isPopular        Boolean  @default(false) // dipilih manual oleh Admin sebagai Most Popular
+  isActive         Boolean  @default(true)
+  sortOrder        Int      @default(0)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
   items         PlanItem[]
   orders        Order[]

@@ -36,6 +36,7 @@ export function formatBriefDateId(date: Date): string {
  * Revalidasi terpusat seluruh route yang menampilkan status paket, invoice, pengguna, & chat.
  */
 export function revalidateBillingEcosystemPaths(): void {
+  revalidatePath("/");
   revalidatePath("/dashboard", "layout");
   revalidatePath("/dashboard/billing", "layout");
   revalidatePath("/dashboard/users");

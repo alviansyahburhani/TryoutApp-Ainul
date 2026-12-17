@@ -13,6 +13,7 @@ import {
   savePlanAction,
   togglePaymentMethodActiveAction,
   togglePlanActiveAction,
+  togglePopularPlanAction,
 } from "@/app/actions/billing-admin-actions";
 import {
   createClientIdempotencyKey,
@@ -201,6 +202,11 @@ export function AdminBillingShell({
           }
           onTogglePlan={async (planId) => {
             await executeBillingAction(() => togglePlanActiveAction({ planId }));
+          }}
+          onTogglePopularPlan={async (planId) => {
+            await executeBillingAction(() =>
+              togglePopularPlanAction({ planId }),
+            );
           }}
           onDeletePlan={async (planId) => {
             await executeBillingAction(() => deletePlanAction({ planId }));

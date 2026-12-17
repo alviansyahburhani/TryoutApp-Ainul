@@ -21,6 +21,7 @@ export type AdminPlanItem = {
   price: number;
   durationDays: number;
   coversAll: boolean;
+  isPopular: boolean;
   isActive: boolean;
   sortOrder: number;
   ordersCount: number;

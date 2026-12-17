@@ -1,7 +1,7 @@
 import { PrismaClient } from "@/generated/prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 
-const PRISMA_SCHEMA_VERSION = "2026-12-06-plan-snapshot-v1";
+const PRISMA_SCHEMA_VERSION = "2026-12-17-popular-free-plan-v1";
 
 const globalForPrisma = globalThis as unknown as {
   prisma?: PrismaClient;

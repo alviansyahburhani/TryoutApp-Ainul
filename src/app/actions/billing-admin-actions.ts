@@ -117,6 +117,50 @@ export async function savePlanAction(input: {
   }
 }
 
+export async function togglePopularPlanAction(input: {
+  planId: string;
+}): Promise<BillingActionResult> {
+  try {
+    const admin = await requireAdminUser();
+    const plan = await prisma.plan.findUnique({ where: { id: input.planId } });
+    if (!plan) return { ok: false, error: "Paket tidak ditemukan." };
+
+    const nextPopular = !plan.isPopular;
+
+    await prisma.$transaction(async (tx) => {
+      if (nextPopular) {
+        await tx.plan.updateMany({
+          where: { id: { not: plan.id }, isPopular: true },
+          data: { isPopular: false },
+        });
+      }
+      await tx.plan.update({
+        where: { id: plan.id },
+        data: { isPopular: nextPopular },
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId: admin.id,
+          action: nextPopular ? "PLAN_POPULAR_SET" : "PLAN_POPULAR_UNSET",
+          targetType: "Plan",
+          targetId: plan.id,
+          meta: { name: plan.name, isPopular: nextPopular },
+        },
+      });
+    });
+
+    revalidateBillingEcosystemPaths();
+    return {
+      ok: true,
+      message: nextPopular
+        ? `Paket "${plan.name}" ditetapkan sebagai Most Popular (Kartu Emas Berpita).`
+        : `Label Most Popular pada paket "${plan.name}" dilepas.`,
+    };
+  } catch {
+    return { ok: false, error: "Gagal mengubah status Most Popular paket." };
+  }
+}
+
 export async function togglePlanActiveAction(input: {
   planId: string;
 }): Promise<BillingActionResult> {

@@ -15,9 +15,9 @@ export type LandingPricingPlanItem = {
   price: number;
   durationDays: number;
   coversAll: boolean;
+  isPopular: boolean;
   modulesIncluded: number;
   tryoutsIncluded: number;
-  popularityCount: number;
 };
 
 function formatRupiahLanding(amount: number): string {
@@ -73,33 +73,25 @@ export function LandingPricingSection({
 }) {
   const sectionRef = useRef<HTMLElement>(null);
 
-  // Tentukan kartu unggulan berdasarkan jumlah transaksi/langganan real tertinggi,
-  // lalu posisikan di tengah bila terdapat minimal 3 paket agar persis seperti layout referensi.
+  // Kartu unggulan murni mengikuti pilihan tombol "Most Popular" dari Admin,
+  // lalu diposisikan di tengah bila terdapat minimal 3 paket aktif.
   const { arrangedPlans, featuredPlanId } = useMemo(() => {
     if (plans.length === 0) {
       return { arrangedPlans: [] as LandingPricingPlanItem[], featuredPlanId: "" };
     }
 
-    let bestIdx = plans.length >= 2 ? 1 : 0;
-    let maxPop = -1;
-    plans.forEach((p, idx) => {
-      if (p.popularityCount > maxPop) {
-        maxPop = p.popularityCount;
-        bestIdx = idx;
-      }
-    });
-    // Bila semua paket belum memiliki transaksi (0), utamakan kartu tengah (index 1) saat ada >=2 paket
-    if (maxPop === 0 && plans.length >= 2) {
-      bestIdx = 1;
+    const popularIdx = plans.findIndex((p) => p.isPopular);
+    if (popularIdx === -1) {
+      return { arrangedPlans: plans, featuredPlanId: "" };
     }
 
-    const chosenFeaturedId = plans[bestIdx].id;
+    const popularPlan = plans[popularIdx];
+    const chosenFeaturedId = popularPlan.id;
 
-    if (plans.length >= 3 && bestIdx !== 1) {
-      const copy = [...plans];
-      const [featuredItem] = copy.splice(bestIdx, 1);
-      copy.splice(1, 0, featuredItem);
-      return { arrangedPlans: copy, featuredPlanId: chosenFeaturedId };
+    if (plans.length >= 3 && popularIdx !== 1) {
+      const others = plans.filter((_, idx) => idx !== popularIdx);
+      const arranged = [others[0], popularPlan, ...others.slice(1)];
+      return { arrangedPlans: arranged, featuredPlanId: chosenFeaturedId };
     }
 
     return { arrangedPlans: plans, featuredPlanId: chosenFeaturedId };
@@ -184,41 +176,52 @@ export function LandingPricingSection({
                 <article
                   key={plan.id}
                   data-gsap="pricing-card"
-                  className={`flex flex-col justify-between transition-transform duration-300 hover:-translate-y-1.5 ${
+                  className={`relative flex flex-col justify-between overflow-hidden transition-transform duration-300 hover:-translate-y-1.5 ${
                     isFeatured
-                      ? "rounded-[28px] border border-slate-300/90 bg-white px-7 py-9 text-slate-900 shadow-[0_26px_60px_-18px_rgba(7,44,77,0.18)] sm:px-9 sm:py-11"
+                      ? "rounded-[28px] border-2 border-[#C89B3C] bg-[linear-gradient(145deg,#FFFDF4_0%,#FCE7A2_44%,#DFB448_100%)] px-7 py-9 text-[#04182b] shadow-[0_26px_60px_-15px_rgba(215,174,70,0.45)] sm:px-9 sm:py-11"
                       : "rounded-[24px] border border-white/12 bg-[linear-gradient(160deg,#051e36_0%,#083156_58%,#0c4678_100%)] px-6 py-7 text-white shadow-[0_18px_42px_-15px_rgba(4,24,43,0.3)] sm:px-7 sm:py-8"
                   }`}
                 >
+                  {/* Pita Sudut MOST POPULAR pada Kartu Emas */}
+                  {isFeatured && (
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute top-0 right-0 h-28 w-28 overflow-hidden"
+                    >
+                      <div className="absolute top-[26px] -right-[44px] w-[164px] rotate-45 bg-[#04182b] py-1.5 text-center text-[9.5px] font-black tracking-[0.14em] text-[#F3D77D] uppercase shadow-md ring-1 ring-[#F3D77D]/45">
+                        MOST POPULAR
+                      </div>
+                    </div>
+                  )}
+
                   <div>
                     {/* Harga Besar di Atas */}
                     <p
                       className={`font-black tracking-tight ${
                         isFeatured
-                          ? "text-3xl text-[#072c4d] sm:text-[42px] sm:leading-none"
+                          ? "pr-12 text-3xl text-[#04182b] sm:text-[42px] sm:leading-none"
                           : "text-2xl text-white sm:text-3xl"
                       }`}
                     >
                       {formatRupiahLanding(plan.price)}
                     </p>
 
-                    {/* Nama Paket + Penanda Populer */}
+                    {/* Nama Paket */}
                     <h3
                       className={`mt-2.5 font-extrabold ${
                         isFeatured
-                          ? "text-sm text-slate-900 sm:text-base"
+                          ? "text-sm text-[#072c4d] sm:text-base"
                           : "text-xs text-sky-100 sm:text-sm"
                       }`}
                     >
                       {plan.name}
-                      {isFeatured ? " (Paling Populer)" : ""}
                     </h3>
 
                     {/* Daftar Poin Manfaat Paket */}
                     <ul
                       className={`mt-6 space-y-2.5 text-xs leading-relaxed ${
                         isFeatured
-                          ? "font-medium text-slate-600 sm:text-[13px]"
+                          ? "font-semibold text-[#04182b]/90 sm:text-[13px]"
                           : "font-medium text-sky-100/85"
                       }`}
                     >
@@ -227,7 +230,7 @@ export function LandingPricingSection({
                           <span
                             aria-hidden="true"
                             className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${
-                              isFeatured ? "bg-[#072c4d]" : "bg-[#38bdf8]"
+                              isFeatured ? "bg-[#04182b]" : "bg-[#38bdf8]"
                             }`}
                           />
                           <span>{item}</span>
@@ -236,12 +239,12 @@ export function LandingPricingSection({
                     </ul>
                   </div>
 
-                  {/* Tombol Bawah (Gelap pada Kartu Tengah Putih, Putih pada Kartu Samping Biru) */}
+                  {/* Tombol Bawah (Navy Kontras pada Kartu Emas, Putih pada Kartu Samping Biru) */}
                   <Link
                     href="/register"
                     className={`mt-8 flex w-full items-center justify-center rounded-xl text-xs font-extrabold transition duration-200 ${
                       isFeatured
-                        ? "h-12 bg-[#072c4d] text-white shadow-sm hover:bg-[#D7AE46] hover:text-[#04182b]"
+                        ? "h-12 bg-[#04182b] text-[#F3D77D] shadow-md hover:bg-[#072c4d] hover:text-white"
                         : "h-10 bg-white text-[#072c4d] shadow-xs hover:bg-[#D7AE46] hover:text-[#04182b]"
                     }`}
                   >
