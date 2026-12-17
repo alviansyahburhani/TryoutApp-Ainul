@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireAdminUser, requireAuthUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/prisma";
 import { rateLimit } from "@/lib/rate-limit";
-import { isTrustedStorageUrl } from "@/lib/storage";
+import { deleteFilesFromStorage, isTrustedStorageUrl } from "@/lib/storage";
 import {
   mapDbOrderToAdminOrderItem,
   markConversationMessagesRead,
@@ -274,17 +274,59 @@ export async function deleteAdminChatInboxAction(input: {
 
   const conversation = await prisma.conversation.findUnique({
     where: { userId: participantUserId },
-    select: { id: true },
+    select: {
+      id: true,
+      messages: {
+        where: { attachmentUrl: { not: null } },
+        select: { attachmentUrl: true },
+      },
+    },
   });
 
   if (!conversation) {
     return { ok: true };
   }
 
-  // Hapus percakapan dari Inbox (beserta pesan-pesannya), sementara data Order & proofUrl tetap aman di tabel Order
+  // Lindungi file bukti bayar pada Order yang lunas / sedang diproses agar histori invoice tetap utuh
+  const protectedOrders = await prisma.order.findMany({
+    where: {
+      userId: participantUserId,
+      proofUrl: { not: null },
+      status: { in: ["PAID", "WAITING_VERIFICATION", "PENDING"] },
+    },
+    select: { proofUrl: true },
+  });
+
+  const protectedUrls = new Set(
+    protectedOrders
+      .map((o) => (o.proofUrl ?? "").trim())
+      .filter(Boolean),
+  );
+
+  const deletableAttachments = conversation.messages
+    .map((m) => (m.attachmentUrl ?? "").trim())
+    .filter((url) => Boolean(url) && !protectedUrls.has(url));
+
+  // Kosongkan referensi proofUrl pada order lama yang sudah ditolak/batal/kedaluwarsa bila filenya ikut dibersihkan
+  if (deletableAttachments.length > 0) {
+    await prisma.order.updateMany({
+      where: {
+        userId: participantUserId,
+        status: { in: ["REJECTED", "CANCELLED", "EXPIRED"] },
+        proofUrl: { in: deletableAttachments },
+      },
+      data: { proofUrl: null },
+    });
+  }
+
+  // Hapus percakapan dari Inbox beserta file fisik lampiran non-invoice di storage VPS
   await prisma.conversation.delete({
     where: { id: conversation.id },
   });
+
+  if (deletableAttachments.length > 0) {
+    await deleteFilesFromStorage(deletableAttachments);
+  }
 
   revalidatePath("/dashboard/chat");
   revalidatePath("/dashboard/chat/konsultasi");

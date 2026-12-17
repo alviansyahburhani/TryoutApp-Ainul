@@ -1,10 +1,61 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, unlink, writeFile } from "node:fs/promises";
+import { access, mkdir, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 const DEFAULT_SUPABASE_URL = "https://ogmnxetftuzfbzfhbbhf.supabase.co";
 const BUCKET_NAME = "tryout-files";
 const PRIVATE_MODULES_BUCKET = "tryout-modules-private";
+
+/**
+ * Direktori penyimpanan file lokal persisten (di luar `public/` agar PDF modul 100% privat
+ * dan aman dipasang ke Docker Volume `/app/storage_uploads` di VPS).
+ */
+export function getLocalUploadsRoot(): string {
+  const configured = process.env.STORAGE_LOCAL_DIR?.trim();
+  if (configured) {
+    return path.resolve(configured);
+  }
+  return path.resolve(process.cwd(), "storage_uploads");
+}
+
+/**
+ * Mencari lokasi fisik file lokal `/uploads/<folder>/<filename>` di `STORAGE_LOCAL_DIR`
+ * (dengan fallback baca ke `public/uploads` lama bila ada file development terdahulu).
+ */
+export async function resolveExistingLocalUploadPath(
+  relativeUploadUrl: string,
+): Promise<string | null> {
+  const cleanUrl = relativeUploadUrl.trim();
+  if (
+    !cleanUrl.startsWith("/uploads/") ||
+    cleanUrl.includes("..") ||
+    cleanUrl.includes("\\") ||
+    !/^\/uploads\/(modules|banners|proofs)\/[a-zA-Z0-9._-]+$/.test(cleanUrl)
+  ) {
+    return null;
+  }
+
+  const relativeSubpath = cleanUrl.replace(/^\/uploads\//, "");
+  const primaryRoot = getLocalUploadsRoot();
+  const legacyRoot = path.resolve(process.cwd(), "public", "uploads");
+
+  for (const rootDir of [primaryRoot, legacyRoot]) {
+    const candidate = path.resolve(rootDir, relativeSubpath);
+    if (
+      candidate.startsWith(rootDir + path.sep) &&
+      candidate !== rootDir
+    ) {
+      try {
+        await access(candidate);
+        return candidate;
+      } catch {
+        // Lanjut cek lokasi fallback berikutnya
+      }
+    }
+  }
+
+  return null;
+}
 
 export const MAX_IMAGE_UPLOAD_BYTES = 4 * 1024 * 1024; // 4 MB
 export const MAX_PDF_UPLOAD_BYTES = 25 * 1024 * 1024; // 25 MB
@@ -409,9 +460,8 @@ export async function uploadFileToStorage(
     }
   }
 
-  // 2. Fallback Otomatis ke Local Public Directory (`public/uploads/<folder>/...`)
-  // agar di localhost tetap berjalan 100% tanpa error meski key Supabase belum ditempel
-  const uploadDir = path.join(process.cwd(), "public", "uploads", folder);
+  // 2. Penyimpanan Lokal Persisten (`STORAGE_LOCAL_DIR/<folder>/...` di VPS atau `storage_uploads/` di lokal)
+  const uploadDir = path.join(getLocalUploadsRoot(), folder);
   await mkdir(uploadDir, { recursive: true });
 
   const localFilePath = path.join(uploadDir, uniqueFileName);
@@ -425,7 +475,7 @@ export async function uploadFileToStorage(
 }
 
 /**
- * Menghapus 1 file lama dari Supabase Storage (`tryout-files`) atau folder lokal (`public/uploads/...`).
+ * Menghapus 1 file lama dari storage lokal VPS (`STORAGE_LOCAL_DIR`) atau Supabase Storage.
  * Hanya mengeksekusi penghapusan bila URL terverifikasi milik storage aplikasi sendiri (`isTrustedStorageUrl`),
  * dan dibungkus aman agar kegagalan jaringan tidak pernah menggagalkan transaksi database utama.
  */
@@ -437,25 +487,32 @@ export async function deleteFileFromStorage(
     return false;
   }
 
-  // 1. Penghapusan File Lokal (`/uploads/<folder>/<filename>`)
+  // 1. Penghapusan File Lokal (`/uploads/<folder>/<filename>`) di direktori utama maupun legacy
   if (url.startsWith("/uploads/")) {
-    try {
-      const uploadsRoot = path.resolve(process.cwd(), "public", "uploads");
-      const relativeSubpath = url.replace(/^\/uploads\//, "");
+    const relativeSubpath = url.replace(/^\/uploads\//, "");
+    const roots = [
+      getLocalUploadsRoot(),
+      path.resolve(process.cwd(), "public", "uploads"),
+    ];
+    let deletedAny = false;
+
+    for (const uploadsRoot of roots) {
       const targetPath = path.resolve(uploadsRoot, relativeSubpath);
-
       if (
-        !targetPath.startsWith(uploadsRoot + path.sep) &&
-        targetPath !== uploadsRoot
+        !targetPath.startsWith(uploadsRoot + path.sep) ||
+        targetPath === uploadsRoot
       ) {
-        return false;
+        continue;
       }
-
-      await unlink(targetPath);
-      return true;
-    } catch {
-      return false;
+      try {
+        await unlink(targetPath);
+        deletedAny = true;
+      } catch {
+        // File tidak ada di root ini
+      }
     }
+
+    return deletedAny;
   }
 
   // 2. Penghapusan Objek di Bucket Supabase Storage (`tryout-files` atau `tryout-modules-private`)

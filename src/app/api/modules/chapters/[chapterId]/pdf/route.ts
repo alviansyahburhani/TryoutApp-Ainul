@@ -1,12 +1,36 @@
-import { readFile } from "node:fs/promises";
-import path from "node:path";
+import { createReadStream } from "node:fs";
+import { open, stat } from "node:fs/promises";
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import {
   createSignedStorageReadUrl,
   isTrustedStorageUrl,
+  resolveExistingLocalUploadPath,
 } from "@/lib/storage";
+
+const MAX_RANGE_CHUNK_BYTES = 2 * 1024 * 1024; // 2 MB maks per chunk agar hemat RAM VPS
+
+function createSafePdfStream(filePath: string): ReadableStream<Uint8Array> {
+  let fileStream: ReturnType<typeof createReadStream> | null = null;
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      fileStream = createReadStream(filePath);
+      fileStream.on("data", (chunk: Buffer | string) => {
+        const bytes =
+          typeof chunk === "string"
+            ? new Uint8Array(Buffer.from(chunk))
+            : new Uint8Array(chunk);
+        controller.enqueue(bytes);
+      });
+      fileStream.on("end", () => controller.close());
+      fileStream.on("error", (err) => controller.error(err));
+    },
+    cancel() {
+      fileStream?.destroy();
+    },
+  });
+}
 
 export async function GET(
   request: Request,
@@ -99,6 +123,14 @@ export async function GET(
 
   try {
     if (chapter.pdfUrl.startsWith("/uploads/")) {
+      const fullPath = await resolveExistingLocalUploadPath(chapter.pdfUrl);
+      if (!fullPath) {
+        return NextResponse.json(
+          { error: "File PDF materi tidak ditemukan di penyimpanan server." },
+          { status: 404 },
+        );
+      }
+
       if (resolveJson) {
         return NextResponse.json(
           { url: `/api/modules/chapters/${chapterId}/pdf` },
@@ -106,23 +138,81 @@ export async function GET(
         );
       }
 
-      const safeRelPath = chapter.pdfUrl.replace(/^\/+/, "");
-      const fullPath = path.join(process.cwd(), "public", safeRelPath);
-      const buffer = await readFile(fullPath);
+      const fileStat = await stat(fullPath);
+      const totalSize = fileStat.size;
+      const rangeHeader = request.headers.get("range");
 
-      return new NextResponse(new Uint8Array(buffer), {
+      // Dukungan HTTP Byte-Range (206 Partial Content) agar PDF.js menarik per 64 KB langsung dari disk VPS
+      if (rangeHeader && rangeHeader.startsWith("bytes=")) {
+        const [rawStart, rawEnd] = rangeHeader.replace(/^bytes=/, "").split("-");
+        const start = Number.parseInt(rawStart || "0", 10);
+        const parsedEnd = rawEnd ? Number.parseInt(rawEnd, 10) : totalSize - 1;
+
+        if (
+          !Number.isFinite(start) ||
+          start < 0 ||
+          start >= totalSize ||
+          (rawEnd && (!Number.isFinite(parsedEnd) || parsedEnd < start))
+        ) {
+          return new NextResponse(null, {
+            status: 416,
+            headers: { "Content-Range": `bytes */${totalSize}` },
+          });
+        }
+
+        const end = Math.min(
+          totalSize - 1,
+          parsedEnd,
+          start + MAX_RANGE_CHUNK_BYTES - 1,
+        );
+        const chunkLength = end - start + 1;
+
+        const handle = await open(fullPath, "r");
+        try {
+          const chunkBuffer = Buffer.allocUnsafe(chunkLength);
+          const { bytesRead } = await handle.read(
+            chunkBuffer,
+            0,
+            chunkLength,
+            start,
+          );
+          const bodySlice = new Uint8Array(
+            chunkBuffer.buffer,
+            chunkBuffer.byteOffset,
+            bytesRead,
+          );
+
+          return new NextResponse(bodySlice, {
+            status: 206,
+            headers: {
+              "Content-Type": "application/pdf",
+              "Content-Disposition": "inline",
+              "Accept-Ranges": "bytes",
+              "Content-Range": `bytes ${start}-${start + bytesRead - 1}/${totalSize}`,
+              "Content-Length": String(bytesRead),
+              "Cache-Control": "private, no-store",
+              "X-Content-Type-Options": "nosniff",
+            },
+          });
+        } finally {
+          await handle.close();
+        }
+      }
+
+      return new NextResponse(createSafePdfStream(fullPath), {
         status: 200,
         headers: {
           "Content-Type": "application/pdf",
           "Content-Disposition": "inline",
+          "Accept-Ranges": "bytes",
+          "Content-Length": String(totalSize),
           "Cache-Control": "private, no-store",
           "X-Content-Type-Options": "nosniff",
         },
       });
     }
 
-    // Signed Read URL berumur pendek (300 detik) agar PDF.js dapat menarik potongan
-    // per halaman (HTTP Byte-Range 64 KB) langsung tanpa mengunduh 25 MB penuh di awal
+    // Fallback untuk file lama yang masih menunjuk URL Supabase sebelum skrip migrasi dijalankan
     const signedReadUrl = await createSignedStorageReadUrl(chapter.pdfUrl, 300);
     if (!signedReadUrl) {
       return NextResponse.json(

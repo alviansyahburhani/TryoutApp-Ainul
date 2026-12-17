@@ -67,9 +67,12 @@ ENV PORT=3000
 ENV HOSTNAME="0.0.0.0"
 ENV AUTH_TRUST_HOST=true
 ENV HOME=/home/nextjs
+ENV STORAGE_LOCAL_DIR=/app/storage_uploads
 
 RUN addgroup --system --gid 1001 nodejs \
-  && adduser --system --uid 1001 --ingroup nodejs --home /home/nextjs nextjs
+  && adduser --system --uid 1001 --ingroup nodejs --home /home/nextjs nextjs \
+  && mkdir -p /app/storage_uploads/modules /app/storage_uploads/banners /app/storage_uploads/proofs \
+  && chown -R nextjs:nodejs /app/storage_uploads
 
 # Letakkan Prisma CLI di /node_modules agar terpisah bersih dari standalone bundle
 COPY --from=prisma-cli /prisma-cli/node_modules /node_modules

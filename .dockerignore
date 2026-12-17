@@ -12,6 +12,8 @@ src/generated/prisma
 
 # Local uploads & editor/agent folders
 public/uploads/*
+storage_uploads
+fiturtyoutfree.md
 .git
 .gitignore
 .vercel

@@ -44,4 +44,5 @@ next-env.d.ts
 
 # local uploaded files (payment proofs, modules, banners) & local agent configs
 /public/uploads/
+/storage_uploads/
 /.agents/
