@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import Link from "next/link";
 import { BrandLoadingOverlay } from "@/components/brand-loading-overlay";
 import type { ReaderChapterItem } from "@/components/modules/module-reader";
@@ -11,6 +11,7 @@ interface PdfPageCanvasProps {
   pageNumber: number;
   globalPageNumber: number;
   zoom: number;
+  scrollRootRef: RefObject<HTMLDivElement | null>;
   onInView: (globalPage: number) => void;
 }
 
@@ -19,18 +20,24 @@ function PdfPageCanvas({
   pageNumber,
   globalPageNumber,
   zoom,
+  scrollRootRef,
   onInView,
 }: PdfPageCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [rendered, setRendered] = useState(false);
+  const [renderedZoom, setRenderedZoom] = useState<number | null>(null);
+  const rendered = renderedZoom === zoom;
+  // Render langsung 2 halaman pertama tanpa menunggu observer; halaman berikutnya lazy-load saat mendekati layar
+  const [isNearViewport, setIsNearViewport] = useState(
+    () => globalPageNumber <= 2,
+  );
 
-  // Deteksi nomor halaman gabungan yang sedang dilihat peserta
+  // Deteksi nomor halaman aktif & pre-load halaman yang berjarak <= 900px dari area baca
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
 
-    const observer = new IntersectionObserver(
+    const activePageObserver = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
           if (entry.isIntersecting && entry.intersectionRatio >= 0.4) {
@@ -38,15 +45,31 @@ function PdfPageCanvas({
           }
         }
       },
-      { threshold: [0.4, 0.7] },
+      { root: scrollRootRef.current, threshold: [0.4, 0.7] },
     );
 
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [globalPageNumber, onInView]);
+    const preloadObserver = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          setIsNearViewport(entry.isIntersecting);
+        }
+      },
+      { root: scrollRootRef.current, rootMargin: "900px 0px" },
+    );
 
-  // Render halaman PDF ke <canvas> (anti-save & anti-download seperti Scribd)
+    activePageObserver.observe(el);
+    preloadObserver.observe(el);
+    return () => {
+      activePageObserver.disconnect();
+      preloadObserver.disconnect();
+    };
+  }, [globalPageNumber, onInView, scrollRootRef]);
+
+  // Render halaman PDF ke <canvas> hanya ketika dekat viewport (anti-save & sangat ringan untuk modul ratusan halaman)
   useEffect(() => {
+    if (!isNearViewport && globalPageNumber > 2) return;
+    if (rendered) return;
+
     let cancelled = false;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let renderTask: any = null;
@@ -80,7 +103,7 @@ function PdfPageCanvas({
 
         await renderTask.promise;
         if (!cancelled) {
-          setRendered(true);
+          setRenderedZoom(zoom);
         }
       } catch {
         // Ignore cancelled render task
@@ -99,7 +122,7 @@ function PdfPageCanvas({
         }
       }
     };
-  }, [pdfDoc, pageNumber, zoom]);
+  }, [pdfDoc, pageNumber, globalPageNumber, zoom, isNearViewport, rendered]);
 
   return (
     <div
@@ -125,8 +148,8 @@ function PdfPageCanvas({
           onContextMenu={(e) => e.preventDefault()}
           onDragStart={(e) => e.preventDefault()}
           className={`block h-auto pointer-events-none select-none ${
-            zoom > 1 ? "max-w-none" : "max-w-full"
-          }`}
+            rendered ? "" : "hidden"
+          } ${zoom > 1 ? "max-w-none" : "max-w-full"}`}
         />
         {/* Lapisan transparan anti-drag & anti-save gambar */}
         <div
@@ -321,12 +344,49 @@ function loadPdfJs(): Promise<any> {
   return pdfJsPromise;
 }
 
+async function resolveDirectPdfUrl(pdfEndpointUrl: string): Promise<string> {
+  try {
+    const sep = pdfEndpointUrl.includes("?") ? "&" : "?";
+    const res = await fetch(`${pdfEndpointUrl}${sep}resolve=1`, {
+      cache: "no-store",
+      credentials: "same-origin",
+    });
+    if (!res.ok) return pdfEndpointUrl;
+    const data = (await res.json()) as { url?: string };
+    return typeof data.url === "string" && data.url ? data.url : pdfEndpointUrl;
+  } catch {
+    return pdfEndpointUrl;
+  }
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function openStreamingPdfDoc(pdfjsLib: any, pdfEndpointUrl: string, preResolvedUrl?: Promise<string>) {
+  const directUrl = preResolvedUrl
+    ? await preResolvedUrl
+    : await resolveDirectPdfUrl(pdfEndpointUrl);
+
+  try {
+    const task = pdfjsLib.getDocument({
+      url: directUrl,
+      rangeChunkSize: 65536,
+      disableAutoFetch: true,
+      disableStream: false,
+    });
+    return await task.promise;
+  } catch {
+    if (directUrl !== pdfEndpointUrl) {
+      return await pdfjsLib.getDocument(pdfEndpointUrl).promise;
+    }
+    throw new Error("Gagal membuka berkas PDF bab.");
+  }
+}
+
 interface LoadedChapterDoc {
   chapter: ReaderChapterItem;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   pdfDoc: any | null;
   numPages: number;
-  startGlobalPage: number;
+  isChapterLoading: boolean;
 }
 
 export function ProtectedPdfViewer({
@@ -346,7 +406,6 @@ export function ProtectedPdfViewer({
   const scrollAreaRef = useRef<HTMLDivElement>(null);
 
   const [chapterDocs, setChapterDocs] = useState<LoadedChapterDoc[]>([]);
-  const [totalUnlockedPages, setTotalUnlockedPages] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
   const [zoom, setZoom] = useState(1);
   const [loading, setLoading] = useState(true);
@@ -376,85 +435,174 @@ export function ProtectedPdfViewer({
     return () => document.removeEventListener("fullscreenchange", onFsChange);
   }, []);
 
-  // Muat seluruh bab yang terbuka secara berurutan agar tersambung ke bawah (Continuous Scroll)
+  // Hitung nomor halaman gabungan secara dinamis seiring bab selesai dimuat
+  const { itemsWithOffsets, totalUnlockedPages } = useMemo(() => {
+    const acc = chapterDocs.reduce<{
+      nextPage: number;
+      items: Array<LoadedChapterDoc & { startGlobalPage: number }>;
+    }>(
+      (state, item) => {
+        const startGlobalPage = state.nextPage;
+        const addedPages =
+          !item.chapter.isLocked && !item.isChapterLoading
+            ? Math.max(1, item.numPages)
+            : 0;
+        return {
+          nextPage: state.nextPage + addedPages,
+          items: [...state.items, { ...item, startGlobalPage }],
+        };
+      },
+      { nextPage: 1, items: [] },
+    );
+
+    return {
+      itemsWithOffsets: acc.items,
+      totalUnlockedPages: Math.max(1, acc.nextPage - 1),
+    };
+  }, [chapterDocs]);
+
+  // Muat Bab 1 seketika (paralel dengan PDF.js), lalu muat Bab 2..N di latar belakang tanpa menahan layar baca
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setError("");
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const openedDocs: any[] = [];
 
-    async function loadAllUnlockedChapters() {
+    async function loadChaptersProgressively() {
+      await Promise.resolve();
+      if (!active) return;
+
+      const initialSlots: LoadedChapterDoc[] = chapters.map((ch) => ({
+        chapter: ch,
+        pdfDoc: null,
+        numPages: ch.isLocked ? 0 : 1,
+        isChapterLoading: !ch.isLocked && Boolean(ch.pdfUrl),
+      }));
+
+      const unlockedPdfIndices = chapters
+        .map((ch, idx) => (!ch.isLocked && ch.pdfUrl ? idx : -1))
+        .filter((idx) => idx >= 0);
+
+      setChapterDocs(initialSlots);
+      setCurrentPage(1);
+      setError("");
+
+      if (unlockedPdfIndices.length === 0) {
+        setLoading(false);
+        return;
+      }
+
+      setLoading(true);
+
       try {
-        const hasAnyPdf = chapters.some((c) => !c.isLocked && c.pdfUrl);
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        let pdfjsLib: any = null;
-        if (hasAnyPdf) {
-          pdfjsLib = await loadPdfJs();
-        }
+        const firstIdx = unlockedPdfIndices[0]!;
+        const firstPdfUrl = chapters[firstIdx]!.pdfUrl!;
 
-        let runningPageCounter = 1;
-        const results: LoadedChapterDoc[] = [];
+        // Jalankan unduhan script PDF.js & pengambilan Signed URL Bab pertama secara BERSAMAAN
+        const firstUrlPromise = resolveDirectPdfUrl(firstPdfUrl);
+        const pdfjsLib = await loadPdfJs();
 
-        for (const ch of chapters) {
-          if (ch.isLocked) {
-            results.push({
-              chapter: ch,
-              pdfDoc: null,
-              numPages: 0,
-              startGlobalPage: runningPageCounter,
-            });
-            continue;
+        // 1. Prioritaskan Bab terbuka pertama -> langsung tampilkan begitu siap!
+        try {
+          const firstDoc = await openStreamingPdfDoc(
+            pdfjsLib,
+            firstPdfUrl,
+            firstUrlPromise,
+          );
+          if (!active) {
+            firstDoc?.destroy?.();
+            return;
           }
-
-          if (ch.pdfUrl && pdfjsLib) {
-            try {
-              const loadingTask = pdfjsLib.getDocument(ch.pdfUrl);
-              const doc = await loadingTask.promise;
-              const count = doc.numPages || 1;
-              results.push({
-                chapter: ch,
-                pdfDoc: doc,
-                numPages: count,
-                startGlobalPage: runningPageCounter,
-              });
-              runningPageCounter += count;
-            } catch {
-              results.push({
-                chapter: ch,
-                pdfDoc: null,
-                numPages: 1,
-                startGlobalPage: runningPageCounter,
-              });
-              runningPageCounter += 1;
-            }
-          } else {
-            results.push({
-              chapter: ch,
-              pdfDoc: null,
-              numPages: 1,
-              startGlobalPage: runningPageCounter,
-            });
-            runningPageCounter += 1;
-          }
+          openedDocs.push(firstDoc);
+          const count = firstDoc.numPages || 1;
+          setChapterDocs((prev) =>
+            prev.map((slot, i) =>
+              i === firstIdx
+                ? {
+                    ...slot,
+                    pdfDoc: firstDoc,
+                    numPages: count,
+                    isChapterLoading: false,
+                  }
+                : slot,
+            ),
+          );
+        } catch {
+          if (!active) return;
+          setChapterDocs((prev) =>
+            prev.map((slot, i) =>
+              i === firstIdx ? { ...slot, isChapterLoading: false } : slot,
+            ),
+          );
         }
 
         if (!active) return;
-        setChapterDocs(results);
-        setTotalUnlockedPages(Math.max(1, runningPageCounter - 1));
+        // Buka layar baca SEKARANG tanpa menunggu Bab 2, 3, dst.!
         setLoading(false);
+
+        // 2. Muat sisa bab (Bab 2..N) secara bertahap di latar belakang (2 bab paralel)
+        const remainingIndices = unlockedPdfIndices.slice(1);
+        const CONCURRENCY = 2;
+
+        for (let offset = 0; offset < remainingIndices.length; offset += CONCURRENCY) {
+          if (!active) return;
+          const batch = remainingIndices.slice(offset, offset + CONCURRENCY);
+
+          await Promise.all(
+            batch.map(async (chapterIdx) => {
+              const url = chapters[chapterIdx]!.pdfUrl!;
+              try {
+                const doc = await openStreamingPdfDoc(pdfjsLib, url);
+                if (!active) {
+                  doc?.destroy?.();
+                  return;
+                }
+                openedDocs.push(doc);
+                const count = doc.numPages || 1;
+                setChapterDocs((prev) =>
+                  prev.map((slot, i) =>
+                    i === chapterIdx
+                      ? {
+                          ...slot,
+                          pdfDoc: doc,
+                          numPages: count,
+                          isChapterLoading: false,
+                        }
+                      : slot,
+                  ),
+                );
+              } catch {
+                if (!active) return;
+                setChapterDocs((prev) =>
+                  prev.map((slot, i) =>
+                    i === chapterIdx
+                      ? { ...slot, isChapterLoading: false }
+                      : slot,
+                  ),
+                );
+              }
+            }),
+          );
+        }
       } catch (err) {
         if (!active) return;
         setLoading(false);
         setError(
-          err instanceof Error
-            ? err.message
-            : "Gagal memuat dokumen modul.",
+          err instanceof Error ? err.message : "Gagal memuat dokumen modul.",
         );
       }
     }
 
-    loadAllUnlockedChapters();
+    loadChaptersProgressively();
+
     return () => {
       active = false;
+      for (const d of openedDocs) {
+        try {
+          d?.destroy?.();
+        } catch {
+          // ignore
+        }
+      }
     };
   }, [chapters]);
 
@@ -681,7 +829,7 @@ export function ProtectedPdfViewer({
               <BrandLoadingOverlay
                 inline
                 size="sm"
-                label="Menyiapkan seluruh bab modul terproteksi..."
+                label="Menyiapkan halaman pertama modul..."
               />
             </div>
           )}
@@ -694,8 +842,14 @@ export function ProtectedPdfViewer({
 
           {!loading &&
             !error &&
-            chapterDocs.map((item) => {
-              const { chapter, pdfDoc, numPages, startGlobalPage } = item;
+            itemsWithOffsets.map((item) => {
+              const {
+                chapter,
+                pdfDoc,
+                numPages,
+                startGlobalPage,
+                isChapterLoading,
+              } = item;
 
               // 1. JIKA BAB TERKUNCI (DI ATAS BATAS GRATIS) -> TAMPILKAN LEMBAR BLUR INSPECT-PROOF
               if (chapter.isLocked) {
@@ -736,8 +890,16 @@ export function ProtectedPdfViewer({
                     )}
                   </div>
 
-                  {/* Render setiap halaman PDF di dalam Bab ini ke <canvas> */}
-                  {pdfDoc ? (
+                  {/* Render halaman PDF secara lazy saat mendekati viewport */}
+                  {isChapterLoading ? (
+                    <div className="mx-auto my-4 flex h-64 max-w-[680px] items-center justify-center rounded-xl border border-slate-300 bg-white shadow-sm">
+                      <BrandLoadingOverlay
+                        inline
+                        size="sm"
+                        label={`Memuat Bab ${chapter.sortOrder}...`}
+                      />
+                    </div>
+                  ) : pdfDoc ? (
                     Array.from({ length: numPages }, (_, index) => (
                       <PdfPageCanvas
                         key={`${chapter.id}-p-${index + 1}`}
@@ -745,6 +907,7 @@ export function ProtectedPdfViewer({
                         pageNumber={index + 1}
                         globalPageNumber={startGlobalPage + index}
                         zoom={zoom}
+                        scrollRootRef={scrollAreaRef}
                         onInView={setCurrentPage}
                       />
                     ))

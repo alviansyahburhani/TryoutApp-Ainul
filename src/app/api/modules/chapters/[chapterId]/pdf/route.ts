@@ -9,10 +9,12 @@ import {
 } from "@/lib/storage";
 
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ chapterId: string }> },
 ) {
   const { chapterId } = await context.params;
+  const resolveJson =
+    new URL(request.url).searchParams.get("resolve") === "1";
 
   const session = await auth();
   if (!session?.user?.id) {
@@ -97,6 +99,13 @@ export async function GET(
 
   try {
     if (chapter.pdfUrl.startsWith("/uploads/")) {
+      if (resolveJson) {
+        return NextResponse.json(
+          { url: `/api/modules/chapters/${chapterId}/pdf` },
+          { headers: { "Cache-Control": "private, no-store" } },
+        );
+      }
+
       const safeRelPath = chapter.pdfUrl.replace(/^\/+/, "");
       const fullPath = path.join(process.cwd(), "public", safeRelPath);
       const buffer = await readFile(fullPath);
@@ -112,13 +121,20 @@ export async function GET(
       });
     }
 
-    // Untuk file PDF di Supabase Storage, arahkan ke Signed Read URL berumur 60 detik
-    // agar PDF besar (s/d 25 MB) dapat di-stream langsung ke pdf.js tanpa terkena batas response 4,5 MB Vercel
-    const signedReadUrl = await createSignedStorageReadUrl(chapter.pdfUrl, 60);
+    // Signed Read URL berumur pendek (300 detik) agar PDF.js dapat menarik potongan
+    // per halaman (HTTP Byte-Range 64 KB) langsung tanpa mengunduh 25 MB penuh di awal
+    const signedReadUrl = await createSignedStorageReadUrl(chapter.pdfUrl, 300);
     if (!signedReadUrl) {
       return NextResponse.json(
         { error: "Gagal mengambil akses sementara file PDF materi." },
         { status: 502 },
+      );
+    }
+
+    if (resolveJson) {
+      return NextResponse.json(
+        { url: signedReadUrl },
+        { headers: { "Cache-Control": "private, no-store" } },
       );
     }
 
