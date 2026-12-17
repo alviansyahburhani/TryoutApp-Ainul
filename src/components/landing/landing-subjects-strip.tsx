@@ -10,6 +10,7 @@ const SUBJECT_ITEMS = [
   {
     code: "TWK",
     subtitle: "Wawasan Kebangsaan",
+    detail: "Nasionalisme, Integritas, Bela Negara & Pilar Negara",
     icon: (
       <svg
         className="h-6 w-6 shrink-0"
@@ -29,6 +30,7 @@ const SUBJECT_ITEMS = [
   {
     code: "TIU",
     subtitle: "Intelegensia Umum",
+    detail: "Kemampuan Verbal, Numerik, Silogisme & Figural",
     icon: (
       <svg
         className="h-6 w-6 shrink-0"
@@ -40,16 +42,15 @@ const SUBJECT_ITEMS = [
         strokeLinejoin="round"
         aria-hidden="true"
       >
-        <rect x="3" y="3" width="7" height="7" rx="1.5" />
-        <rect x="14" y="3" width="7" height="7" rx="1.5" />
-        <rect x="14" y="14" width="7" height="7" rx="1.5" />
-        <rect x="3" y="14" width="7" height="7" rx="1.5" />
+        <path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 4.44-2.04Z" />
+        <path d="M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96.44 2.5 2.5 0 0 0 2.96-3.08 3 3 0 0 0 .34-5.58 2.5 2.5 0 0 0-1.32-4.24A2.5 2.5 0 0 0 14.5 2Z" />
       </svg>
     ),
   },
   {
     code: "TKP",
     subtitle: "Karakteristik Pribadi",
+    detail: "Pelayanan Publik, Profesionalisme & Jejaring Kerja",
     icon: (
       <svg
         className="h-6 w-6 shrink-0"
@@ -63,66 +64,8 @@ const SUBJECT_ITEMS = [
       >
         <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
         <circle cx="9" cy="7" r="4" />
-        <polyline points="16 11 18 13 22 9" />
-      </svg>
-    ),
-  },
-  {
-    code: "TPA",
-    subtitle: "Potensi Akademik",
-    icon: (
-      <svg
-        className="h-6 w-6 shrink-0"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        <polygon points="12 2 2 7 12 12 22 7 12 2" />
-        <polyline points="2 17 12 22 22 17" />
-        <polyline points="2 12 12 17 22 12" />
-      </svg>
-    ),
-  },
-  {
-    code: "TBI",
-    subtitle: "Bahasa Inggris",
-    icon: (
-      <svg
-        className="h-6 w-6 shrink-0"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        <circle cx="12" cy="12" r="10" />
-        <line x1="2" y1="12" x2="22" y2="12" />
-        <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
-      </svg>
-    ),
-  },
-  {
-    code: "SKB",
-    subtitle: "Kompetensi & Psikotes",
-    icon: (
-      <svg
-        className="h-6 w-6 shrink-0"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        <circle cx="12" cy="8" r="6" />
-        <path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11" />
+        <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+        <path d="M16 3.13a4 4 0 0 1 0 7.75" />
       </svg>
     ),
   },
@@ -168,7 +111,7 @@ export function LandingSubjectsStrip() {
             y: 14,
             opacity: 0,
             duration: 0.5,
-            stagger: 0.065,
+            stagger: 0.08,
             clearProps: "transform,opacity",
           },
           "-=0.32",
@@ -187,32 +130,37 @@ export function LandingSubjectsStrip() {
     >
       <div
         data-gsap="subjects-card"
-        className="mx-auto max-w-6xl rounded-[28px] border border-slate-200/80 bg-white px-6 py-6 shadow-[0_20px_50px_-15px_rgba(7,44,77,0.12)] sm:px-10 sm:py-8"
+        className="mx-auto max-w-6xl rounded-[28px] border border-slate-200/80 bg-white px-5 py-6 shadow-[0_20px_50px_-15px_rgba(7,44,77,0.12)] sm:px-10 sm:py-8"
       >
         <p
           data-gsap="subjects-heading"
           className="text-center text-xs font-extrabold tracking-wide text-slate-800 sm:text-[13px]"
         >
-          Cakupan Materi &amp; Simulasi Ujian Sesuai Kisi-Kisi Resmi
+          Cakupan Materi &amp; Simulasi Ujian SKD Sesuai Kisi-Kisi Resmi
         </p>
 
-        <div className="mt-6 grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-3 lg:grid-cols-6">
+        <div className="mt-5 grid grid-cols-1 gap-3.5 sm:mt-6 sm:grid-cols-3 sm:gap-5">
           {SUBJECT_ITEMS.map((item) => (
             <div
               key={item.code}
               data-gsap="subject-item"
-              className="group flex items-center justify-center gap-2.5 rounded-2xl px-2 py-1.5 text-slate-500 transition duration-200 hover:-translate-y-0.5 hover:text-[#072c4d]"
+              className="group flex items-start gap-3.5 rounded-2xl border border-slate-200/75 bg-slate-50/70 px-4 py-3.5 transition duration-200 hover:-translate-y-0.5 hover:border-sky-200 hover:bg-white hover:shadow-md"
             >
-              <span className="text-slate-400 transition-colors duration-200 group-hover:text-[#0c4f82]">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#072c4d]/10 text-[#072c4d] transition-colors duration-200 group-hover:bg-[#072c4d] group-hover:text-[#F3D77D]">
                 {item.icon}
               </span>
-              <div className="leading-tight">
-                <span className="block text-base font-black tracking-tight text-slate-600 transition-colors duration-200 group-hover:text-[#072c4d] sm:text-lg">
-                  {item.code}
-                </span>
-                <span className="block text-[10px] font-semibold text-slate-400 transition-colors duration-200 group-hover:text-slate-600">
-                  {item.subtitle}
-                </span>
+              <div className="min-w-0 leading-snug">
+                <div className="flex items-baseline gap-2">
+                  <span className="text-base font-black tracking-tight text-[#072c4d] sm:text-lg">
+                    {item.code}
+                  </span>
+                  <span className="truncate text-xs font-extrabold text-slate-700">
+                    {item.subtitle}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-[11px] font-medium text-slate-500">
+                  {item.detail}
+                </p>
               </div>
             </div>
           ))}

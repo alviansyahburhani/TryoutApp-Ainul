@@ -6,13 +6,20 @@ import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { LandingHeroImage } from "@/components/landing/landing-hero-image";
 import { LandingSlidePillButton } from "@/components/landing/landing-slide-pill-button";
+import {
+  DEFAULT_HERO_TEXT,
+  sanitizeHeroLine1,
+  type LandingHeroTextConfig,
+} from "@/lib/landing-defaults";
 
 gsap.registerPlugin(ScrollTrigger);
 
 export function LandingHero({
   heroImageUrl = "",
+  heroText = DEFAULT_HERO_TEXT,
 }: {
   heroImageUrl?: string;
+  heroText?: LandingHeroTextConfig;
 }) {
   const heroRef = useRef<HTMLElement>(null);
   const hasHeroImage = Boolean(heroImageUrl.trim());
@@ -168,17 +175,25 @@ export function LandingHero({
       >
         <div className="max-w-xl space-y-6">
 
-          {/* Headline Tegas Bergaya Inspirasi */}
+          {/* Headline Tegas Bergaya Inspirasi (Dapat Dikustomisasi dari Kelola Hero) */}
           <h1 className="text-3xl leading-[1.1] font-black tracking-tight text-white uppercase sm:text-5xl lg:text-[54px]">
             <span data-gsap="hero-title-line" className="block">
-              PERSIAPAN <span className="text-sky-300/70">&mdash;</span>
+              {sanitizeHeroLine1(heroText.line1) || DEFAULT_HERO_TEXT.line1}{" "}
+              <span className="text-sky-300/70">&mdash;</span>
             </span>
             <span data-gsap="hero-title-line" className="block">
-              TERBAIK{" "}
-              <span className="text-[#38bdf8]">KEDINASAN</span>
+              {heroText.line2Prefix.trim()}
+              {heroText.line2Prefix.trim() && heroText.line2Highlight.trim()
+                ? " "
+                : ""}
+              {heroText.line2Highlight.trim() && (
+                <span className="text-[#38bdf8]">
+                  {heroText.line2Highlight.trim()}
+                </span>
+              )}
             </span>
             <span data-gsap="hero-title-line" className="block">
-              &amp; CPNS IMPIAN
+              {heroText.line3.trim() || DEFAULT_HERO_TEXT.line3}
             </span>
           </h1>
 
@@ -187,9 +202,7 @@ export function LandingHero({
             data-gsap="hero-subtitle"
             className="max-w-lg text-sm leading-relaxed font-medium text-sky-100/85 sm:text-base"
           >
-            Kuasai materi TWK, TIU, dan TKP lewat modul interaktif, simulasi
-            ujian CAT berbasis waktu nyata, dan bimbingan langsung bersama admin
-            serta mentor dalam satu platform.
+            {heroText.subtitle.trim() || DEFAULT_HERO_TEXT.subtitle}
           </p>
 
           {/* Baris Aksi Bawah: Outer Pill Emas Logo + Inner Pill Biru yang Bergeser ke Kanan Saat Diklik */}

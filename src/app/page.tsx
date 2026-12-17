@@ -105,7 +105,10 @@ export default async function LandingHomePage() {
       <LandingNavbar announcementText={announcementText} />
 
       <main id="main-content">
-        <LandingHero heroImageUrl={landingConfig.imageUrl} />
+        <LandingHero
+          heroImageUrl={landingConfig.imageUrl}
+          heroText={landingConfig.heroText}
+        />
 
         <LandingSubjectsStrip />
 

@@ -7,6 +7,13 @@ import {
   deleteFileFromStorage,
   deleteFilesFromStorage,
 } from "@/lib/storage";
+import {
+  DEFAULT_ANNOUNCEMENT_TEXT,
+  DEFAULT_HERO_TEXT,
+  isCustomHeroTextConfig,
+  sanitizeHeroLine1,
+  type LandingHeroTextConfig,
+} from "@/lib/landing-defaults";
 
 /* ============================================================================
  * REPOSITORY INTERNAL TABEL `landing_configs` (UPSERT O(1) + MIGRASI OTOMATIS)
@@ -230,8 +237,8 @@ function sanitizePositiveIntOrNull(raw: unknown): number | null {
  * ============================================================================ */
 
 const LEGACY_DUMMY_HERO_IMAGE = "/images/hero-mentor.jpg";
-const DEFAULT_ANNOUNCEMENT_TEXT =
-  "Persiapan SKD Kedinasan & Simulasi CAT Terpadu — Daftar Gratis Sekarang";
+
+export type { LandingHeroTextConfig };
 
 export type LandingStatsOverride = {
   modulesCount?: number | null;
@@ -244,6 +251,7 @@ export type LandingHeroImageActionResult = {
   ok: boolean;
   imageUrl?: string;
   announcementText?: string;
+  heroText?: LandingHeroTextConfig;
   statsOverride?: LandingStatsOverride;
   message?: string;
   error?: string;
@@ -252,10 +260,49 @@ export type LandingHeroImageActionResult = {
 export type LandingHeroConfigData = {
   imageUrl: string;
   announcementText: string;
+  heroText: LandingHeroTextConfig;
   statsOverride: LandingStatsOverride;
   isCustomImage: boolean;
   isCustomAnnouncement: boolean;
+  isCustomHeroText: boolean;
 };
+
+function parseHeroTextConfig(raw: unknown): LandingHeroTextConfig {
+  if (!raw || typeof raw !== "object") {
+    return { ...DEFAULT_HERO_TEXT };
+  }
+  const obj = raw as Record<string, unknown>;
+  const line1 =
+    typeof obj.line1 === "string"
+      ? sanitizeHeroLine1(obj.line1).slice(0, 40) || DEFAULT_HERO_TEXT.line1
+      : DEFAULT_HERO_TEXT.line1;
+
+  const hasPrefix = typeof obj.line2Prefix === "string";
+  const hasHighlight = typeof obj.line2Highlight === "string";
+  let line2Prefix = hasPrefix
+    ? (obj.line2Prefix as string).trim().slice(0, 40)
+    : DEFAULT_HERO_TEXT.line2Prefix;
+  let line2Highlight = hasHighlight
+    ? (obj.line2Highlight as string).trim().slice(0, 40)
+    : DEFAULT_HERO_TEXT.line2Highlight;
+
+  if (!line2Prefix && !line2Highlight) {
+    line2Prefix = DEFAULT_HERO_TEXT.line2Prefix;
+    line2Highlight = DEFAULT_HERO_TEXT.line2Highlight;
+  }
+
+  const line3 =
+    typeof obj.line3 === "string"
+      ? obj.line3.trim().slice(0, 50) || DEFAULT_HERO_TEXT.line3
+      : DEFAULT_HERO_TEXT.line3;
+
+  const subtitle =
+    typeof obj.subtitle === "string"
+      ? obj.subtitle.trim().slice(0, 280) || DEFAULT_HERO_TEXT.subtitle
+      : DEFAULT_HERO_TEXT.subtitle;
+
+  return { line1, line2Prefix, line2Highlight, line3, subtitle };
+}
 
 export async function getLandingHeroConfig(): Promise<LandingHeroConfigData> {
   try {
@@ -269,6 +316,7 @@ export async function getLandingHeroConfig(): Promise<LandingHeroConfigData> {
       typeof meta?.announcementText === "string"
         ? meta.announcementText.trim()
         : "";
+    const heroText = parseHeroTextConfig(meta?.heroText);
     const rawStats =
       meta?.statsOverride && typeof meta.statsOverride === "object"
         ? (meta.statsOverride as Record<string, unknown>)
@@ -284,19 +332,23 @@ export async function getLandingHeroConfig(): Promise<LandingHeroConfigData> {
     return {
       imageUrl: savedUrl,
       announcementText: savedAnnouncement || DEFAULT_ANNOUNCEMENT_TEXT,
+      heroText,
       statsOverride,
       isCustomImage: Boolean(savedUrl),
       isCustomAnnouncement:
         Boolean(savedAnnouncement) &&
         savedAnnouncement !== DEFAULT_ANNOUNCEMENT_TEXT,
+      isCustomHeroText: isCustomHeroTextConfig(heroText),
     };
   } catch {
     return {
       imageUrl: "",
       announcementText: DEFAULT_ANNOUNCEMENT_TEXT,
+      heroText: { ...DEFAULT_HERO_TEXT },
       statsOverride: {},
       isCustomImage: false,
       isCustomAnnouncement: false,
+      isCustomHeroText: false,
     };
   }
 }
@@ -309,6 +361,7 @@ export async function getLandingHeroImageUrl(): Promise<string> {
 export async function saveLandingHeroImageAction(input: {
   imageUrl: string;
   announcementText?: string;
+  heroText?: Partial<LandingHeroTextConfig>;
   statsOverride?: LandingStatsOverride;
 }): Promise<LandingHeroImageActionResult> {
   try {
@@ -347,11 +400,16 @@ export async function saveLandingHeroImageAction(input: {
       }
       : current.statsOverride;
 
+    const nextHeroText = input.heroText
+      ? parseHeroTextConfig({ ...current.heroText, ...input.heroText })
+      : current.heroText;
+
     await upsertLandingSectionData(
       "hero",
       {
         imageUrl: cleanUrl,
         announcementText: nextAnnouncement,
+        heroText: nextHeroText,
         statsOverride: nextStatsOverride,
       },
       admin.id,
@@ -369,6 +427,7 @@ export async function saveLandingHeroImageAction(input: {
       ok: true,
       imageUrl: cleanUrl,
       announcementText: nextAnnouncement,
+      heroText: nextHeroText,
       statsOverride: nextStatsOverride,
       message: "Pengaturan Landing Page berhasil diperbarui.",
     };
@@ -401,6 +460,7 @@ export async function resetLandingHeroImageAction(): Promise<LandingHeroImageAct
       ok: true,
       imageUrl: "",
       announcementText: DEFAULT_ANNOUNCEMENT_TEXT,
+      heroText: { ...DEFAULT_HERO_TEXT },
       statsOverride: {
         modulesCount: null,
         tryoutsCount: null,

@@ -8,37 +8,51 @@ import {
   saveLandingHeroImageAction,
   type LandingStatsOverride,
 } from "@/app/actions/landing-actions";
-
-const DEFAULT_ANNOUNCEMENT_TEXT =
-  "Persiapan SKD Kedinasan & Simulasi CAT Terpadu — Daftar Gratis Sekarang";
+import {
+  DEFAULT_ANNOUNCEMENT_TEXT,
+  DEFAULT_HERO_TEXT,
+  type LandingHeroTextConfig,
+} from "@/lib/landing-defaults";
 
 export function LandingSettingsForm({
   initialImageUrl,
   initialAnnouncementText,
+  initialHeroText,
   initialStatsOverride,
   onSaved,
   onCancel,
   onDraftChange,
   showInlinePreview = true,
+  showHeroTextControls = false,
   showStatsControls = false,
 }: {
   initialImageUrl: string;
   initialAnnouncementText: string;
+  initialHeroText?: LandingHeroTextConfig;
   initialStatsOverride?: LandingStatsOverride;
   onSaved?: (next: {
     imageUrl: string;
     announcementText: string;
+    heroText: LandingHeroTextConfig;
     statsOverride?: LandingStatsOverride;
   }) => void;
   onCancel?: () => void;
-  onDraftChange?: (draft: { imageUrl: string; announcementText: string }) => void;
+  onDraftChange?: (draft: {
+    imageUrl: string;
+    announcementText: string;
+    heroText: LandingHeroTextConfig;
+  }) => void;
   showInlinePreview?: boolean;
+  showHeroTextControls?: boolean;
   showStatsControls?: boolean;
 }) {
   const router = useRouter();
   const [draftUrl, setDraftUrl] = useState(initialImageUrl);
   const [draftAnnouncement, setDraftAnnouncement] = useState(
     initialAnnouncementText || DEFAULT_ANNOUNCEMENT_TEXT,
+  );
+  const [heroTextDraft, setHeroTextDraft] = useState<LandingHeroTextConfig>(
+    initialHeroText ?? { ...DEFAULT_HERO_TEXT },
   );
   const [statsDraft, setStatsDraft] = useState({
     modulesCount: initialStatsOverride?.modulesCount
@@ -63,12 +77,33 @@ export function LandingSettingsForm({
 
   function updateDraftUrl(nextUrl: string) {
     setDraftUrl(nextUrl);
-    onDraftChange?.({ imageUrl: nextUrl, announcementText: draftAnnouncement });
+    onDraftChange?.({
+      imageUrl: nextUrl,
+      announcementText: draftAnnouncement,
+      heroText: heroTextDraft,
+    });
   }
 
   function updateDraftAnnouncement(nextText: string) {
     setDraftAnnouncement(nextText);
-    onDraftChange?.({ imageUrl: draftUrl, announcementText: nextText });
+    onDraftChange?.({
+      imageUrl: draftUrl,
+      announcementText: nextText,
+      heroText: heroTextDraft,
+    });
+  }
+
+  function updateHeroTextField(
+    field: keyof LandingHeroTextConfig,
+    value: string,
+  ) {
+    const nextHeroText = { ...heroTextDraft, [field]: value };
+    setHeroTextDraft(nextHeroText);
+    onDraftChange?.({
+      imageUrl: draftUrl,
+      announcementText: draftAnnouncement,
+      heroText: nextHeroText,
+    });
   }
 
   async function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
@@ -134,6 +169,7 @@ export function LandingSettingsForm({
       const res = await saveLandingHeroImageAction({
         imageUrl: draftUrl,
         announcementText: draftAnnouncement,
+        ...(showHeroTextControls ? { heroText: heroTextDraft } : {}),
         ...(parsedStats ? { statsOverride: parsedStats } : {}),
       });
       if (!res.ok) {
@@ -146,10 +182,12 @@ export function LandingSettingsForm({
       const next = {
         imageUrl: res.imageUrl ?? "",
         announcementText: res.announcementText || draftAnnouncement,
+        heroText: res.heroText ?? heroTextDraft,
         statsOverride: res.statsOverride,
       };
       setDraftUrl(next.imageUrl);
       setDraftAnnouncement(next.announcementText);
+      setHeroTextDraft(next.heroText);
       onDraftChange?.(next);
       setFeedback({
         type: "success",
@@ -172,10 +210,12 @@ export function LandingSettingsForm({
           imageUrl: res.imageUrl ?? "",
           announcementText:
             res.announcementText || DEFAULT_ANNOUNCEMENT_TEXT,
+          heroText: res.heroText ?? { ...DEFAULT_HERO_TEXT },
           statsOverride: {},
         };
         setDraftUrl(next.imageUrl);
         setDraftAnnouncement(next.announcementText);
+        setHeroTextDraft(next.heroText);
         setStatsDraft({
           modulesCount: "",
           tryoutsCount: "",
@@ -301,6 +341,115 @@ export function LandingSettingsForm({
           Otomatis tampil pada bilah biru muda di atas navbar transparan saat pengunjung membuka halaman depan.
         </p>
       </div>
+
+      {showHeroTextControls && (
+        <div className="space-y-3 rounded-2xl border border-slate-200/90 bg-slate-50/70 p-3.5">
+          <div>
+            <p className="text-xs font-extrabold text-slate-800">
+              Judul &amp; Subjudul Hero Section
+            </p>
+            <p className="text-[11px] text-slate-500">
+              Sesuaikan 3 baris judul utama Hero beserta kata sorotan berwarna biru muda.
+            </p>
+          </div>
+
+          <div>
+            <label
+              htmlFor="hero-line-1"
+              className="mb-1 block text-[11px] font-bold text-slate-700"
+            >
+              Baris 1 (Otomatis diikuti garis &mdash;)
+            </label>
+            <input
+              id="hero-line-1"
+              type="text"
+              maxLength={40}
+              value={heroTextDraft.line1}
+              onChange={(e) => updateHeroTextField("line1", e.target.value)}
+              placeholder={DEFAULT_HERO_TEXT.line1}
+              className="h-9 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold uppercase text-slate-900 focus:border-[#072c4d] focus:outline-none"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="hero-line-2-prefix"
+                className="mb-1 block text-[11px] font-bold text-slate-700"
+              >
+                Baris 2 — Awal (Putih)
+              </label>
+              <input
+                id="hero-line-2-prefix"
+                type="text"
+                maxLength={40}
+                value={heroTextDraft.line2Prefix}
+                onChange={(e) =>
+                  updateHeroTextField("line2Prefix", e.target.value)
+                }
+                placeholder={DEFAULT_HERO_TEXT.line2Prefix}
+                className="h-9 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold uppercase text-slate-900 focus:border-[#072c4d] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="hero-line-2-highlight"
+                className="mb-1 block text-[11px] font-bold text-sky-700"
+              >
+                Baris 2 — Sorotan (Biru Muda)
+              </label>
+              <input
+                id="hero-line-2-highlight"
+                type="text"
+                maxLength={40}
+                value={heroTextDraft.line2Highlight}
+                onChange={(e) =>
+                  updateHeroTextField("line2Highlight", e.target.value)
+                }
+                placeholder={DEFAULT_HERO_TEXT.line2Highlight}
+                className="h-9 w-full rounded-xl border border-sky-200 bg-white px-3 text-xs font-bold uppercase text-sky-700 focus:border-[#072c4d] focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="hero-line-3"
+              className="mb-1 block text-[11px] font-bold text-slate-700"
+            >
+              Baris 3
+            </label>
+            <input
+              id="hero-line-3"
+              type="text"
+              maxLength={50}
+              value={heroTextDraft.line3}
+              onChange={(e) => updateHeroTextField("line3", e.target.value)}
+              placeholder={DEFAULT_HERO_TEXT.line3}
+              className="h-9 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold uppercase text-slate-900 focus:border-[#072c4d] focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="hero-subtitle-text"
+              className="mb-1 block text-[11px] font-bold text-slate-700"
+            >
+              Deskripsi / Subjudul di Bawah Judul
+            </label>
+            <textarea
+              id="hero-subtitle-text"
+              rows={2}
+              maxLength={280}
+              value={heroTextDraft.subtitle}
+              onChange={(e) => updateHeroTextField("subtitle", e.target.value)}
+              placeholder={DEFAULT_HERO_TEXT.subtitle}
+              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-900 focus:border-[#072c4d] focus:outline-none"
+            />
+          </div>
+        </div>
+      )}
 
       {showStatsControls && (
         <div className="rounded-2xl border border-slate-200/90 bg-slate-50/70 p-3.5">

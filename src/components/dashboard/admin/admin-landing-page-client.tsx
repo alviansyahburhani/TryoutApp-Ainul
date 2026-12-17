@@ -5,6 +5,12 @@ import Link from "next/link";
 import type { LandingHeroConfigData } from "@/app/actions/landing-actions";
 import { LandingHeroImage } from "@/components/landing/landing-hero-image";
 import { LandingSettingsForm } from "@/components/landing/landing-hero-editor";
+import {
+  DEFAULT_ANNOUNCEMENT_TEXT,
+  DEFAULT_HERO_TEXT,
+  isCustomHeroTextConfig,
+  sanitizeHeroLine1,
+} from "@/lib/landing-defaults";
 
 export function AdminLandingPageClient({
   initialConfig,
@@ -15,6 +21,7 @@ export function AdminLandingPageClient({
   const [draft, setDraft] = useState({
     imageUrl: initialConfig.imageUrl,
     announcementText: initialConfig.announcementText,
+    heroText: initialConfig.heroText,
   });
 
   return (
@@ -36,10 +43,13 @@ export function AdminLandingPageClient({
                 ? "Notifikasi Kustom"
                 : "Notifikasi Bawaan"}
             </span>
+            <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-800">
+              {savedConfig.isCustomHeroText ? "Judul Kustom" : "Judul Bawaan"}
+            </span>
           </div>
           <p className="mt-1 text-xs text-slate-600 sm:text-sm">
-            Atur gambar Hero sisi kanan dan teks bilah notifikasi atas halaman
-            depan publik (<code className="font-bold text-[#072c4d]">/</code>).
+            Atur judul utama Hero, gambar sisi kanan, dan teks bilah notifikasi
+            atas halaman depan publik (<code className="font-bold text-[#072c4d]">/</code>).
           </p>
         </div>
 
@@ -126,15 +136,27 @@ export function AdminLandingPageClient({
               {/* Konten Kiri Simulasi Hero */}
               <div className="relative z-10 max-w-sm space-y-3 px-5 pt-10 pb-8 sm:px-7">
                 <h3 className="text-xl leading-tight font-black uppercase sm:text-2xl">
-                  PERSIAPAN <span className="text-sky-300/70">&mdash;</span>{" "}
+                  {sanitizeHeroLine1(draft.heroText.line1) ||
+                    DEFAULT_HERO_TEXT.line1}{" "}
+                  <span className="text-sky-300/70">&mdash;</span>{" "}
                   <span className="block">
-                    TERBAIK <span className="text-[#38bdf8]">KEDINASAN</span>
+                    {draft.heroText.line2Prefix.trim()}
+                    {draft.heroText.line2Prefix.trim() &&
+                    draft.heroText.line2Highlight.trim()
+                      ? " "
+                      : ""}
+                    {draft.heroText.line2Highlight.trim() && (
+                      <span className="text-[#38bdf8]">
+                        {draft.heroText.line2Highlight.trim()}
+                      </span>
+                    )}
                   </span>
-                  <span className="block">&amp; CPNS IMPIAN</span>
+                  <span className="block">
+                    {draft.heroText.line3.trim() || DEFAULT_HERO_TEXT.line3}
+                  </span>
                 </h3>
                 <p className="line-clamp-2 text-[11px] leading-relaxed text-sky-100/85">
-                  Kuasai materi TWK, TIU, dan TKP lewat modul interaktif dan
-                  simulasi CAT berbasis waktu nyata.
+                  {draft.heroText.subtitle.trim() || DEFAULT_HERO_TEXT.subtitle}
                 </p>
                 <div className="inline-flex items-center rounded-full bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] p-[2.5px]">
                   <span className="rounded-full bg-[#072c4d] px-3.5 py-1 text-[11px] font-extrabold text-white">
@@ -166,21 +188,28 @@ export function AdminLandingPageClient({
           <LandingSettingsForm
             initialImageUrl={savedConfig.imageUrl}
             initialAnnouncementText={savedConfig.announcementText}
+            initialHeroText={savedConfig.heroText}
             initialStatsOverride={savedConfig.statsOverride}
             showInlinePreview={false}
+            showHeroTextControls={true}
             showStatsControls={true}
             onDraftChange={(nextDraft) => setDraft(nextDraft)}
             onSaved={(next) => {
-              setDraft(next);
+              setDraft({
+                imageUrl: next.imageUrl,
+                announcementText: next.announcementText,
+                heroText: next.heroText,
+              });
               setSavedConfig((prev) => ({
                 ...prev,
                 imageUrl: next.imageUrl,
                 announcementText: next.announcementText,
+                heroText: next.heroText,
                 statsOverride: next.statsOverride ?? prev.statsOverride,
                 isCustomImage: Boolean(next.imageUrl.trim()),
                 isCustomAnnouncement:
-                  next.announcementText !==
-                  "Persiapan SKD Kedinasan & Simulasi CAT Terpadu — Daftar Gratis Sekarang",
+                  next.announcementText !== DEFAULT_ANNOUNCEMENT_TEXT,
+                isCustomHeroText: isCustomHeroTextConfig(next.heroText),
               }));
             }}
           />
