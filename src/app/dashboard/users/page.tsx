@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { requireAdminUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/prisma";
+import { isProSubscriptionRecord } from "@/lib/subscription-access";
 import {
   UsersManagementClient,
   type AdminManagedUserItem,
@@ -47,6 +48,8 @@ export default async function AdminUsersPage() {
         take: 10,
         select: {
           id: true,
+          planId: true,
+          orderId: true,
           status: true,
           startsAt: true,
           endsAt: true,
@@ -55,13 +58,13 @@ export default async function AdminUsersPage() {
           planName: true,
           planDurationDays: true,
           plan: {
-            select: { name: true, durationDays: true },
+            select: { name: true, durationDays: true, coversAll: true },
           },
           grantedBy: {
             select: { name: true, email: true },
           },
           order: {
-            select: { invoiceNo: true, userNote: true },
+            select: { invoiceNo: true, userNote: true, totalAmount: true },
           },
         },
       },
@@ -124,12 +127,19 @@ export default async function AdminUsersPage() {
 
   const mappedUsers: AdminManagedUserItem[] = dbUsers.map((u) => {
     const activeSub =
-      u.subscriptions.find((s) => s.status === "ACTIVE" && s.endsAt > now) ??
-      null;
+      u.subscriptions.find(
+        (s) =>
+          s.status === "ACTIVE" &&
+          s.endsAt > now &&
+          isProSubscriptionRecord(s),
+      ) ?? null;
 
-    const latestSub = u.subscriptions[0] ?? null;
+    const latestSub =
+      u.subscriptions.find((s) => isProSubscriptionRecord(s)) ?? null;
     const latestPaidOrder =
-      u.orders.find((o) => o.status === "PAID" && o.verifiedAt) ?? null;
+      u.orders.find(
+        (o) => o.status === "PAID" && o.totalAmount > 0 && o.verifiedAt,
+      ) ?? null;
 
     // Waktu terakhir upgrade / aktivasi Pro
     const proUpgradeMs = Math.max(

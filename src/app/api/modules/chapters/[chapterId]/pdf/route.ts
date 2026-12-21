@@ -3,6 +3,7 @@ import { open, stat } from "node:fs/promises";
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
+import { PRO_SUBSCRIPTION_WHERE } from "@/lib/subscription-access";
 import {
   createSignedStorageReadUrl,
   isTrustedStorageUrl,
@@ -60,6 +61,7 @@ export async function GET(
           status: "ACTIVE",
           startsAt: { lte: now },
           endsAt: { gt: now },
+          ...PRO_SUBSCRIPTION_WHERE,
         },
         select: { id: true },
         take: 1,

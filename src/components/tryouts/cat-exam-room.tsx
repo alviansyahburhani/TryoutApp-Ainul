@@ -15,6 +15,10 @@ import {
 } from "@/app/actions/tryout-actions";
 import { MathText } from "@/components/tryouts/math-text";
 import {
+  FreeTryoutRequirementsModal,
+  type FreeTryoutClaimInfo,
+} from "@/components/tryouts/free-tryout-requirements-modal";
+import {
   createEmptyQuestionDraft,
   QuestionListBuilder,
   validateQuestionDrafts,
@@ -59,11 +63,15 @@ function InspectProofLockedQuestionCard({
   freeQuestionLimit,
   onSubmitUnlockedNow,
   answeredUnlockedCount,
+  freeClaimOption,
+  onOpenFreeRequirements,
 }: {
   question: ExamQuestionItem;
   freeQuestionLimit: number;
   onSubmitUnlockedNow: () => void;
   answeredUnlockedCount: number;
+  freeClaimOption?: FreeTryoutClaimInfo | null;
+  onOpenFreeRequirements?: () => void;
 }) {
   const decoyCanvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -138,6 +146,15 @@ function InspectProofLockedQuestionCard({
             dan pembahasan lengkap.
           </p>
 
+          {freeClaimOption?.isWaitingVerification && (
+            <div className="mt-3 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-left text-[11px] leading-relaxed font-semibold text-amber-950">
+              ⏳ Bukti syarat gratis Anda untuk{" "}
+              <strong>{freeClaimOption.planName}</strong> sedang diverifikasi
+              Admin. Ingin langsung membuka seluruh modul &amp; tryout sekarang?
+              Upgrade ke Paket Pro.
+            </div>
+          )}
+
           <div className="mt-5 flex flex-col items-center justify-center gap-2.5">
             <Link
               href="/dashboard/billing"
@@ -145,6 +162,18 @@ function InspectProofLockedQuestionCard({
             >
               Upgrade ke Paket Pro Sekarang
             </Link>
+
+            {freeClaimOption && (
+              <button
+                type="button"
+                onClick={onOpenFreeRequirements}
+                className="flex h-10 w-full cursor-pointer items-center justify-center rounded-xl bg-[#1E293B] px-4 text-xs font-extrabold text-white shadow-xs transition hover:bg-[#0F172A]"
+              >
+                {freeClaimOption.isWaitingVerification
+                  ? "Lihat Status & Persyaratan Klaim Gratis"
+                  : "Klaim Tryout Ini Gratis (Lihat Persyaratan)"}
+              </button>
+            )}
 
             {answeredUnlockedCount > 0 && (
               <button
@@ -167,6 +196,8 @@ export function CatExamRoom({
   questions,
   isAdmin,
   isPremium,
+  hasFullAccess,
+  freeClaimOption = null,
 }: {
   tryoutData: {
     id: string;
@@ -183,13 +214,20 @@ export function CatExamRoom({
   questions: ExamQuestionItem[];
   isAdmin: boolean;
   isPremium: boolean;
+  hasFullAccess?: boolean;
+  freeClaimOption?: FreeTryoutClaimInfo | null;
 }) {
+  const fullAccess = hasFullAccess ?? isPremium;
+  const isLockedByFreeRequirements = Boolean(
+    !isAdmin && !fullAccess && freeClaimOption,
+  );
   const router = useRouter();
   const storageKey = `tryout_cat_state_${tryoutData.id}`;
 
   const [currentIndex, setCurrentIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [hasStarted, setHasStarted] = useState(false);
+  const [manualRequirementsOpen, setManualRequirementsOpen] = useState(false);
   const [pendingExitUrl, setPendingExitUrl] = useState<string | null>(null);
   const [attemptId, setAttemptId] = useState<string>("");
   const [startedAtIso, setStartedAtIso] = useState<string>("");
@@ -224,6 +262,10 @@ export function CatExamRoom({
   // Pulihkan sesi ujian yang sedang berjalan dari sessionStorage jika halaman tidak sengaja ter-refresh
   useEffect(() => {
     try {
+      if (isLockedByFreeRequirements) {
+        window.sessionStorage.removeItem(storageKey);
+        return;
+      }
       const savedRaw = window.sessionStorage.getItem(storageKey);
       if (savedRaw) {
         const parsed = JSON.parse(savedRaw) as {
@@ -248,7 +290,7 @@ export function CatExamRoom({
     } catch {
       // ignore
     }
-  }, [storageKey]);
+  }, [storageKey, isLockedByFreeRequirements]);
 
   // Saat ujian sudah dimulai (hasStarted = true dan belum selesai), otomatis kecilkan (collapse) Sidebar
   useEffect(() => {
@@ -742,14 +784,13 @@ export function CatExamRoom({
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-6">
               <div>
                 <span
-                  className={`inline-block rounded-full px-3.5 py-1 text-xs font-extrabold uppercase ${
-                    result.isPassed
+                  className={`inline-block rounded-full px-3.5 py-1 text-xs font-extrabold uppercase ${result.isPassed
                       ? "bg-emerald-100 text-emerald-900"
                       : "bg-amber-100 text-amber-900"
-                  }`}
+                    }`}
                 >
                   {result.isPassed
-                    ? "✓ Memenuhi Passing Grade"
+                    ? "Memenuhi Passing Grade"
                     : "Belum Memenuhi Passing Grade"}
                 </span>
                 <h2 className="mt-2 text-xl font-extrabold text-slate-900 sm:text-2xl">
@@ -838,11 +879,10 @@ export function CatExamRoom({
                         </span>
                         {sec.isPassed !== null && sec.isPassed !== undefined && (
                           <span
-                            className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase ${
-                              sec.isPassed
+                            className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase ${sec.isPassed
                                 ? "bg-emerald-100 text-emerald-700"
                                 : "bg-red-100 text-red-700"
-                            }`}
+                              }`}
                           >
                             {sec.isPassed ? "Lulus" : "Belum Lulus"}
                           </span>
@@ -895,13 +935,12 @@ export function CatExamRoom({
                     </div>
 
                     <span
-                      className={`rounded-full px-3 py-1 text-xs font-extrabold ${
-                        rev.earnedScore >= rev.maxQuestionScore
+                      className={`rounded-full px-3 py-1 text-xs font-extrabold ${rev.earnedScore >= rev.maxQuestionScore
                           ? "bg-emerald-100 text-emerald-900"
                           : rev.earnedScore > 0
                             ? "bg-sky-100 text-[#072c4d]"
                             : "bg-red-100 text-red-800"
-                      }`}
+                        }`}
                     >
                       +{rev.earnedScore} Poin (Kunci: {rev.correctLabel})
                     </span>
@@ -934,23 +973,21 @@ export function CatExamRoom({
                       return (
                         <div
                           key={opt.id}
-                          className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-xs ${
-                            isBestKey
+                          className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-xs ${isBestKey
                               ? "border-emerald-400 bg-emerald-50/80 font-bold text-emerald-950"
                               : isUserChoice
                                 ? "border-red-300 bg-red-50/70 font-bold text-red-950"
                                 : "border-slate-200 bg-slate-50/60 text-slate-700"
-                          }`}
+                            }`}
                         >
                           <div className="flex items-center gap-2.5">
                             <span
-                              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-extrabold ${
-                                isBestKey
+                              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-extrabold ${isBestKey
                                   ? "bg-emerald-600 text-white"
                                   : isUserChoice
                                     ? "bg-red-600 text-white"
                                     : "bg-white text-slate-700"
-                              }`}
+                                }`}
                             >
                               {opt.label}
                             </span>
@@ -1008,6 +1045,8 @@ export function CatExamRoom({
                 freeQuestionLimit={tryoutData.freeQuestionLimit}
                 answeredUnlockedCount={answeredCount}
                 onSubmitUnlockedNow={() => setConfirmSubmitOpen(true)}
+                freeClaimOption={freeClaimOption}
+                onOpenFreeRequirements={() => setManualRequirementsOpen(true)}
               />
             ) : currentQuestion ? (
               <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs sm:p-8">
@@ -1076,18 +1115,16 @@ export function CatExamRoom({
                             [currentQuestion.id]: opt.id,
                           }))
                         }
-                        className={`flex w-full cursor-pointer items-start gap-3.5 rounded-2xl border p-4 text-left transition ${
-                          isSelected
+                        className={`flex w-full cursor-pointer items-start gap-3.5 rounded-2xl border p-4 text-left transition ${isSelected
                             ? "border-[#072c4d] bg-sky-50/90 ring-2 ring-[#072c4d]/20"
                             : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50"
-                        }`}
+                          }`}
                       >
                         <span
-                          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-xs font-extrabold transition ${
-                            isSelected
+                          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-xs font-extrabold transition ${isSelected
                               ? "bg-[#072c4d] text-white shadow-2xs"
                               : "border border-slate-200 bg-slate-100 text-slate-700"
-                          }`}
+                            }`}
                         >
                           {opt.label}
                         </span>
@@ -1167,9 +1204,8 @@ export function CatExamRoom({
                     Sisa Waktu Ujian
                   </p>
                   <p
-                    className={`mt-0.5 font-mono text-2xl font-extrabold ${
-                      secondsLeft <= 300 ? "text-red-600" : "text-[#072c4d]"
-                    }`}
+                    className={`mt-0.5 font-mono text-2xl font-extrabold ${secondsLeft <= 300 ? "text-red-600" : "text-[#072c4d]"
+                      }`}
                   >
                     {formatCountdown(secondsLeft)}
                   </p>
@@ -1203,7 +1239,7 @@ export function CatExamRoom({
                 <h2 className="text-xs font-extrabold text-slate-900 uppercase">
                   Navigasi Nomor Soal ({questions.length})
                 </h2>
-                {!isPremium && (
+                {!fullAccess && (
                   <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-900">
                     Gratis 1–{tryoutData.freeQuestionLimit}
                   </span>
@@ -1220,7 +1256,7 @@ export function CatExamRoom({
                   <span className="h-3 w-3 rounded-sm border border-slate-300 bg-slate-100" />
                   Belum
                 </span>
-                {!isPremium && (
+                {!fullAccess && (
                   <span className="flex items-center gap-1.5">
                     <span className="h-3 w-3 rounded-sm bg-amber-200" />
                     Pro
@@ -1244,20 +1280,19 @@ export function CatExamRoom({
                           ? `Soal #${q.sortOrder} (Terkunci Pro)`
                           : `Soal #${q.sortOrder} (${q.section})`
                       }
-                      className={`relative flex h-10 cursor-pointer items-center justify-center rounded-xl text-xs font-extrabold transition ${
-                        isCurrent
+                      className={`relative flex h-10 cursor-pointer items-center justify-center rounded-xl text-xs font-extrabold transition ${isCurrent
                           ? "ring-2 ring-[#072c4d] ring-offset-2 " +
-                            (q.isLocked
-                              ? "bg-amber-400 text-slate-950"
-                              : isAnswered
-                                ? "bg-emerald-600 text-white"
-                                : "bg-[#072c4d] text-white")
+                          (q.isLocked
+                            ? "bg-amber-400 text-slate-950"
+                            : isAnswered
+                              ? "bg-emerald-600 text-white"
+                              : "bg-[#072c4d] text-white")
                           : q.isLocked
                             ? "border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100"
                             : isAnswered
                               ? "bg-emerald-600 text-white hover:bg-emerald-700"
                               : "border border-slate-200 bg-slate-50 text-slate-700 hover:border-[#072c4d]"
-                      }`}
+                        }`}
                     >
                       <span>{q.sortOrder}</span>
                       {q.isLocked && (
@@ -1279,144 +1314,179 @@ export function CatExamRoom({
         </div>
       )}
 
+      {/* ==================== POP-UP PERSYARATAN TRYOUT GRATIS BERSYARAT (TERKUNCI SAMPAI DI-ACCEPT ADMIN) ==================== */}
+      {freeClaimOption &&
+        (manualRequirementsOpen || isLockedByFreeRequirements) && (
+          <FreeTryoutRequirementsModal
+            key={`${freeClaimOption.planId}-${tryoutData.id}-${manualRequirementsOpen ? "manual" : "gate"}`}
+            tryoutTitle={tryoutData.title}
+            claimInfo={freeClaimOption}
+            isAdminPreview={isAdmin}
+            onClose={() => {
+              if (manualRequirementsOpen && !isLockedByFreeRequirements) {
+                setManualRequirementsOpen(false);
+              } else {
+                router.push("/dashboard/tryouts");
+              }
+            }}
+          />
+        )}
+
       {/* ==================== POP-UP BESAR 1: BRIEFING & TATA TERTIB SEBELUM MULAI UJIAN CAT ==================== */}
-      {!hasStarted && !result && questions.length > 0 && !addQuestionsOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Informasi Lengkap & Tata Tertib Simulasi Tryout"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm"
-        >
-          <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-3xl bg-white text-slate-900 shadow-2xl">
-            {/* Header Biru Gradasi Pop-Up Briefing */}
-            <div className="relative overflow-hidden bg-[linear-gradient(125deg,#0c4f82_0%,#072c4d_55%,#04182b_100%)] p-6 text-white sm:p-8">
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute -top-16 -right-12 h-48 w-48 rounded-full bg-sky-400/20 blur-3xl"
-              />
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_58%,#B88928_100%)] px-3 py-1 text-[11px] font-extrabold tracking-wider text-[#04182b] uppercase shadow-xs">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#04182b]" />
-                {tryoutData.category}
-              </span>
-              <h2 className="mt-3 text-xl font-extrabold text-white sm:text-2xl">
-                {tryoutData.title}
-              </h2>
-              <p className="mt-1.5 text-xs leading-relaxed text-sky-100/90">
-                {tryoutData.description}
-              </p>
-            </div>
-
-            {/* Isi Informasi Lengkap Paket & Aturan Pengerjaan */}
-            <div className="space-y-5 p-6 sm:p-8">
-              {/* Grid 4 Kotak Informasi Utama */}
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 text-center">
-                  <p className="text-[10px] font-extrabold text-slate-500 uppercase">
-                    Jumlah Soal
-                  </p>
-                  <p className="mt-1 text-lg font-extrabold text-[#072c4d]">
-                    {questions.length} Soal
-                  </p>
-                </div>
-
-                <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 text-center">
-                  <p className="text-[10px] font-extrabold text-slate-500 uppercase">
-                    Waktu Ujian
-                  </p>
-                  <p className="mt-1 text-lg font-extrabold text-[#072c4d]">
-                    {tryoutData.durationMinutes} Menit
-                  </p>
-                </div>
-
-                <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 text-center">
-                  <p className="text-[10px] font-extrabold text-slate-500 uppercase">
-                    Passing Grade
-                  </p>
-                  <p className="mt-1 text-lg font-extrabold text-[#072c4d]">
-                    {tryoutData.passingScore} Poin
-                  </p>
-                </div>
-
-                <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-3.5 text-center">
-                  <p className="text-[10px] font-extrabold text-amber-800 uppercase">
-                    Kuota Akses
-                  </p>
-                  <p className="mt-1 text-sm font-extrabold text-amber-950">
-                    {isPremium
-                      ? "Full Akses Pro"
-                      : `Gratis Soal 1–${tryoutData.freeQuestionLimit}`}
-                  </p>
-                </div>
+      {!hasStarted &&
+        !result &&
+        questions.length > 0 &&
+        !addQuestionsOpen &&
+        !manualRequirementsOpen &&
+        !isLockedByFreeRequirements && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Informasi Lengkap & Tata Tertib Simulasi Tryout"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm"
+          >
+            <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-3xl bg-white text-slate-900 shadow-2xl">
+              {/* Header Biru Gradasi Pop-Up Briefing */}
+              <div className="relative overflow-hidden bg-[linear-gradient(125deg,#0c4f82_0%,#072c4d_55%,#04182b_100%)] p-6 text-white sm:p-8">
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -top-16 -right-12 h-48 w-48 rounded-full bg-sky-400/20 blur-3xl"
+                />
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_58%,#B88928_100%)] px-3 py-1 text-[11px] font-extrabold tracking-wider text-[#04182b] uppercase shadow-xs">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#04182b]" />
+                  {tryoutData.category}
+                </span>
+                <h2 className="mt-3 text-xl font-extrabold text-white sm:text-2xl">
+                  {tryoutData.title}
+                </h2>
+                <p className="mt-1.5 text-xs leading-relaxed text-sky-100/90">
+                  {tryoutData.description}
+                </p>
               </div>
 
-              {/* Kotak Tata Tertib & Peringatan Penting */}
-              <div className="rounded-2xl border border-sky-200/80 bg-sky-50/60 p-4">
-                <h3 className="text-xs font-extrabold text-[#072c4d] uppercase">
-                   Ketentuan &amp; Tata Tertib Simulasi CAT:
-                </h3>
-                <ul className="mt-2.5 space-y-2 text-xs leading-relaxed text-slate-700">
-                  <li className="flex items-start gap-2">
-                    <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[#0c4f82]" />
-                    <span>
-                      <strong>Timer berjalan otomatis</strong> begitu Anda
-                      menekan tombol <strong>Mulai Kerjakan Sekarang</strong>{" "}
-                      dan jawaban akan otomatis dikumpulkan ketika waktu habis.
-                    </span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[#0c4f82]" />
-                    <span>
-                      <strong>Fokus Layar Penuh:</strong> Menu sidebar di kiri
-                      akan otomatis diperkecil selama ujian berlangsung agar
-                      layar soal lebih lega.
-                    </span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[#B88928]" />
-                    <span>
-                      <strong>Dilarang Keluar Sebelum Submit:</strong> Jika Anda
-                      keluar atau berpindah halaman sebelum menekan{" "}
-                      <em>Selesai &amp; Kumpulkan</em>, maka{" "}
-                      <strong>
-                        seluruh jawaban yang telah dikerjakan akan hilang
-                      </strong>
-                      .
-                    </span>
-                  </li>
-                </ul>
-              </div>
+              {/* Isi Informasi Lengkap Paket & Aturan Pengerjaan */}
+              <div className="space-y-5 p-6 sm:p-8">
+                {/* Grid 4 Kotak Informasi Utama */}
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 text-center">
+                    <p className="text-[10px] font-extrabold text-slate-500 uppercase">
+                      Jumlah Soal
+                    </p>
+                    <p className="mt-1 text-lg font-extrabold text-[#072c4d]">
+                      {questions.length} Soal
+                    </p>
+                  </div>
 
-              {/* Tombol Aksi di Bawah Pop-Up Briefing */}
-              <div className="flex flex-col-reverse items-center justify-end gap-3 border-t border-slate-100 pt-4 sm:flex-row">
-                <Link
-                  href="/dashboard/tryouts"
-                  className="flex h-11 w-full items-center justify-center rounded-xl border border-slate-300 bg-white px-5 text-xs font-bold text-slate-700 transition hover:bg-slate-50 sm:w-auto"
-                >
-                  Kembali ke Daftar Tryout
-                </Link>
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 text-center">
+                    <p className="text-[10px] font-extrabold text-slate-500 uppercase">
+                      Waktu Ujian
+                    </p>
+                    <p className="mt-1 text-lg font-extrabold text-[#072c4d]">
+                      {tryoutData.durationMinutes} Menit
+                    </p>
+                  </div>
 
-                {isAdmin && (
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 text-center">
+                    <p className="text-[10px] font-extrabold text-slate-500 uppercase">
+                      Passing Grade
+                    </p>
+                    <p className="mt-1 text-lg font-extrabold text-[#072c4d]">
+                      {tryoutData.passingScore} Poin
+                    </p>
+                  </div>
+
+                  <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-3.5 text-center">
+                    <p className="text-[10px] font-extrabold text-amber-800 uppercase">
+                      Kuota Akses
+                    </p>
+                    <p className="mt-1 text-sm font-extrabold text-amber-950">
+                      {isPremium
+                        ? "Full Akses Pro"
+                        : fullAccess
+                          ? "Full Akses (Gratis)"
+                          : `Gratis Soal 1–${tryoutData.freeQuestionLimit}`}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Kotak Tata Tertib & Peringatan Penting */}
+                <div className="rounded-2xl border border-sky-200/80 bg-sky-50/60 p-4">
+                  <h3 className="text-xs font-extrabold text-[#072c4d] uppercase">
+                    Ketentuan &amp; Tata Tertib Simulasi CAT:
+                  </h3>
+                  <ul className="mt-2.5 space-y-2 text-xs leading-relaxed text-slate-700">
+                    <li className="flex items-start gap-2">
+                      <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[#0c4f82]" />
+                      <span>
+                        <strong>Timer berjalan otomatis</strong> begitu Anda
+                        menekan tombol <strong>Mulai Kerjakan Sekarang</strong>{" "}
+                        dan jawaban akan otomatis dikumpulkan ketika waktu habis.
+                      </span>
+                    </li>
+                    <li className="flex items-start gap-2">
+                      <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[#0c4f82]" />
+                      <span>
+                        <strong>Fokus Layar Penuh:</strong> Menu sidebar di kiri
+                        akan otomatis diperkecil selama ujian berlangsung agar
+                        layar soal lebih lega.
+                      </span>
+                    </li>
+                    <li className="flex items-start gap-2">
+                      <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[#B88928]" />
+                      <span>
+                        <strong>Dilarang Keluar Sebelum Submit:</strong> Jika Anda
+                        keluar atau berpindah halaman sebelum menekan{" "}
+                        <em>Selesai &amp; Kumpulkan</em>, maka{" "}
+                        <strong>
+                          seluruh jawaban yang telah dikerjakan akan hilang
+                        </strong>
+                        .
+                      </span>
+                    </li>
+                  </ul>
+                </div>
+
+                {/* Tombol Aksi di Bawah Pop-Up Briefing */}
+                <div className="flex flex-col-reverse items-center justify-end gap-3 border-t border-slate-100 pt-4 sm:flex-row">
+                  <Link
+                    href="/dashboard/tryouts"
+                    className="flex h-11 w-full items-center justify-center rounded-xl border border-slate-300 bg-white px-5 text-xs font-bold text-slate-700 transition hover:bg-slate-50 sm:w-auto"
+                  >
+                    Kembali ke Daftar Tryout
+                  </Link>
+
+                  {isAdmin && freeClaimOption && (
+                    <button
+                      type="button"
+                      onClick={() => setManualRequirementsOpen(true)}
+                      className="flex h-11 w-full cursor-pointer items-center justify-center rounded-xl border border-slate-300 bg-slate-100 px-4 text-xs font-extrabold text-slate-800 transition hover:bg-slate-200 sm:w-auto"
+                    >
+                      Lihat Popup Syarat Gratis
+                    </button>
+                  )}
+
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => setAddQuestionsOpen(true)}
+                      className="flex h-11 w-full cursor-pointer items-center justify-center rounded-xl border border-[#072c4d] bg-white px-5 text-xs font-bold text-[#072c4d] transition hover:bg-sky-50 sm:w-auto"
+                    >
+                      + Tambah / Import Soal
+                    </button>
+                  )}
+
                   <button
                     type="button"
-                    onClick={() => setAddQuestionsOpen(true)}
-                    className="flex h-11 w-full cursor-pointer items-center justify-center rounded-xl border border-[#072c4d] bg-white px-5 text-xs font-bold text-[#072c4d] transition hover:bg-sky-50 sm:w-auto"
+                    onClick={handleStartExamNow}
+                    className="flex h-11 w-full cursor-pointer items-center justify-center rounded-xl bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] px-7 text-xs font-extrabold text-[#04182b] shadow-lg transition hover:brightness-105 sm:w-auto"
                   >
-                    + Tambah / Import Soal
+                    Mulai Kerjakan Sekarang
                   </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={handleStartExamNow}
-                  className="flex h-11 w-full cursor-pointer items-center justify-center rounded-xl bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] px-7 text-xs font-extrabold text-[#04182b] shadow-lg transition hover:brightness-105 sm:w-auto"
-                >
-                  Mulai Kerjakan Sekarang
-                </button>
+                </div>
               </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
 
       {/* ==================== POP-UP PERINGATAN KELUAR UJIAN (ANTI-KELUAR SEMBARANGAN) ==================== */}
       {pendingExitUrl && (

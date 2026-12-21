@@ -1,4 +1,5 @@
 import { requireAuthUser } from "@/lib/auth-guard";
+import { formatBriefDateId } from "@/lib/billing-domain";
 import { prisma } from "@/lib/prisma";
 import {
   TryoutsCatalog,
@@ -19,6 +20,25 @@ export default async function TryoutsListPage({
         const dbTryouts = await prisma.tryout.findMany({
           orderBy: { sortOrder: "asc" },
           include: {
+            planItems: {
+              where: { plan: { isActive: true, coversAll: false } },
+              select: {
+                plan: {
+                  select: {
+                    id: true,
+                    name: true,
+                    durationDays: true,
+                    requirementsText: true,
+                    items: {
+                      select: {
+                        tryout: { select: { title: true, isPublished: true } },
+                      },
+                    },
+                  },
+                },
+              },
+              take: 1,
+            },
             questions: {
               orderBy: { sortOrder: "asc" },
               select: {
@@ -30,57 +50,178 @@ export default async function TryoutsListPage({
             },
           },
         });
-        return dbTryouts.map((t, idx) => ({
-          id: t.id,
-          slug: t.slug,
-          title: t.title,
-          category: t.category ?? "SKD CAT",
-          authorName: t.authorName?.trim() || "Tim Mentor Alumni",
-          description:
-            t.description ??
-            "Simulasi CAT dengan sistem timer waktu nyata, bobot penilaian resmi, dan pembahasan lengkap.",
-          coverUrl: t.coverUrl ?? null,
-          durationMinutes: t.durationMinutes,
-          freeQuestionLimit: t.freeQuestionLimit ?? 5,
-          passingScore: t.passingScore ?? 311,
-          questionCount: t.questions.length,
-          questions: t.questions.map((qItem) => ({
-            id: qItem.id,
-            sortOrder: qItem.sortOrder,
-            section: qItem.section ?? "TWK",
-            content: qItem.content,
-          })),
-          isPublished: t.isPublished,
-          themeIdx: idx % 3,
-        }));
+        return dbTryouts.map((t, idx) => {
+          const linkedFreePlan = t.planItems[0]?.plan ?? null;
+          return {
+            id: t.id,
+            slug: t.slug,
+            title: t.title,
+            category: t.category ?? "SKD CAT",
+            authorName: t.authorName?.trim() || "Tim Mentor Alumni",
+            description:
+              t.description ??
+              "Simulasi CAT dengan sistem timer waktu nyata, bobot penilaian resmi, dan pembahasan lengkap.",
+            coverUrl: t.coverUrl ?? null,
+            durationMinutes: t.durationMinutes,
+            freeQuestionLimit: t.freeQuestionLimit ?? 5,
+            passingScore: t.passingScore ?? 311,
+            questionCount: t.questions.length,
+            questions: t.questions.map((qItem) => ({
+              id: qItem.id,
+              sortOrder: qItem.sortOrder,
+              section: qItem.section ?? "TWK",
+              content: qItem.content,
+            })),
+            isPublished: t.isPublished,
+            themeIdx: idx % 3,
+            freePlanId: linkedFreePlan?.id ?? null,
+            freePlanName: linkedFreePlan?.name ?? null,
+            freeAccessStatus: linkedFreePlan ? "AVAILABLE" : null,
+            freeAccessEndsAtLabel: null,
+            freeClaimInfo: linkedFreePlan
+              ? {
+                  planId: linkedFreePlan.id,
+                  planName: linkedFreePlan.name,
+                  durationDays: linkedFreePlan.durationDays,
+                  requirementsText: linkedFreePlan.requirementsText ?? "",
+                  tryoutTitles: linkedFreePlan.items
+                    .map((it) => it.tryout?.title ?? "")
+                    .filter(Boolean),
+                  isWaitingVerification: false,
+                }
+              : null,
+          };
+        });
       })()
     : await (async () => {
-        const dbTryouts = await prisma.tryout.findMany({
-          where: { isPublished: true },
-          orderBy: { sortOrder: "asc" },
-          include: {
-            _count: { select: { questions: true } },
-          },
+        const [dbTryouts, recentFreeOrders] = await Promise.all([
+          prisma.tryout.findMany({
+            where: { isPublished: true },
+            orderBy: { sortOrder: "asc" },
+            include: {
+              planItems: {
+                where: { plan: { isActive: true, coversAll: false } },
+                select: {
+                  plan: {
+                    select: {
+                      id: true,
+                      name: true,
+                      durationDays: true,
+                      requirementsText: true,
+                      items: {
+                        select: {
+                          tryout: {
+                            select: { title: true, isPublished: true },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+                take: 1,
+              },
+              _count: { select: { questions: true } },
+            },
+          }),
+          prisma.order.findMany({
+            where: {
+              userId: user.id,
+              totalAmount: 0,
+              status: { in: ["WAITING_VERIFICATION", "REJECTED"] },
+              planId: { not: null },
+            },
+            orderBy: { createdAt: "desc" },
+            select: { planId: true, status: true, rejectReason: true },
+          }),
+        ]);
+
+        const latestOrderByPlanId = new Map<
+          string,
+          { status: string; rejectReason: string | null }
+        >();
+        for (const ord of recentFreeOrders) {
+          if (ord.planId && !latestOrderByPlanId.has(ord.planId)) {
+            latestOrderByPlanId.set(ord.planId, {
+              status: ord.status,
+              rejectReason: ord.rejectReason,
+            });
+          }
+        }
+        const waitingPlanIdSet = new Set(
+          Array.from(latestOrderByPlanId.entries())
+            .filter(([, val]) => val.status === "WAITING_VERIFICATION")
+            .map(([planId]) => planId),
+        );
+
+        return dbTryouts.map((t, idx) => {
+          const linkedFreePlan = t.planItems[0]?.plan ?? null;
+          const activeFreeInfo = user.unlockedTryoutAccess[t.id] ?? null;
+          let freeAccessStatus: CatalogTryoutItem["freeAccessStatus"] = null;
+
+          if (linkedFreePlan || activeFreeInfo) {
+            if (user.isPremium) {
+              freeAccessStatus = "PRO";
+            } else if (activeFreeInfo) {
+              freeAccessStatus = "ACTIVE";
+            } else if (
+              linkedFreePlan &&
+              waitingPlanIdSet.has(linkedFreePlan.id)
+            ) {
+              freeAccessStatus = "WAITING";
+            } else if (linkedFreePlan) {
+              freeAccessStatus = "AVAILABLE";
+            }
+          }
+
+          return {
+            id: t.id,
+            slug: t.slug,
+            title: t.title,
+            category: t.category ?? "SKD CAT",
+            authorName: t.authorName?.trim() || "Tim Mentor Alumni",
+            description:
+              t.description ??
+              "Simulasi CAT dengan sistem timer waktu nyata, bobot penilaian resmi, dan pembahasan lengkap.",
+            coverUrl: t.coverUrl ?? null,
+            durationMinutes: t.durationMinutes,
+            freeQuestionLimit: t.freeQuestionLimit ?? 5,
+            passingScore: t.passingScore ?? 311,
+            questionCount: t._count.questions,
+            // Jangan kirim isi teks soal Pro terkunci ke komponen client peserta
+            questions: [],
+            isPublished: t.isPublished,
+            themeIdx: idx % 3,
+            freePlanId: linkedFreePlan?.id ?? activeFreeInfo?.planId ?? null,
+            freePlanName:
+              linkedFreePlan?.name ?? activeFreeInfo?.planName ?? null,
+            freeAccessStatus,
+            freeAccessEndsAtLabel: activeFreeInfo
+              ? formatBriefDateId(new Date(activeFreeInfo.endsAtIso))
+              : null,
+            freeClaimInfo:
+              linkedFreePlan &&
+              (freeAccessStatus === "AVAILABLE" ||
+                freeAccessStatus === "WAITING")
+                ? {
+                    planId: linkedFreePlan.id,
+                    planName: linkedFreePlan.name,
+                    durationDays: linkedFreePlan.durationDays,
+                    requirementsText: linkedFreePlan.requirementsText ?? "",
+                    tryoutTitles: linkedFreePlan.items
+                      .filter((it) => it.tryout?.isPublished)
+                      .map((it) => it.tryout?.title ?? "")
+                      .filter(Boolean),
+                    isWaitingVerification: freeAccessStatus === "WAITING",
+                    lastRejectedReason:
+                      latestOrderByPlanId.get(linkedFreePlan.id)?.status ===
+                      "REJECTED"
+                        ? latestOrderByPlanId.get(linkedFreePlan.id)
+                            ?.rejectReason ?? null
+                        : null,
+                  }
+                : null,
+          };
         });
-        return dbTryouts.map((t, idx) => ({
-          id: t.id,
-          slug: t.slug,
-          title: t.title,
-          category: t.category ?? "SKD CAT",
-          authorName: t.authorName?.trim() || "Tim Mentor Alumni",
-          description:
-            t.description ??
-            "Simulasi CAT dengan sistem timer waktu nyata, bobot penilaian resmi, dan pembahasan lengkap.",
-          coverUrl: t.coverUrl ?? null,
-          durationMinutes: t.durationMinutes,
-          freeQuestionLimit: t.freeQuestionLimit ?? 5,
-          passingScore: t.passingScore ?? 311,
-          questionCount: t._count.questions,
-          // Jangan kirim isi teks soal Pro terkunci ke komponen client peserta
-          questions: [],
-          isPublished: t.isPublished,
-          themeIdx: idx % 3,
-        }));
       })();
 
   return (

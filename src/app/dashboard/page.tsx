@@ -1,4 +1,5 @@
 import { requireAuthUser } from "@/lib/auth-guard";
+import { formatBriefDateId } from "@/lib/billing-domain";
 import { prisma } from "@/lib/prisma";
 import { loadAdminDashboardFullData } from "@/lib/admin-dashboard-data";
 import {
@@ -40,6 +41,7 @@ export default async function DashboardOverviewPage() {
     totalModuleCount,
     totalTryoutCount,
     studiedModuleLogs,
+    waitingFreeOrders,
   ] = await Promise.all([
     prisma.module.findMany({
       where: { isPublished: true },
@@ -54,6 +56,25 @@ export default async function DashboardOverviewPage() {
       orderBy: { sortOrder: "asc" },
       take: 2,
       include: {
+        planItems: {
+          where: { plan: { isActive: true, coversAll: false } },
+          select: {
+            plan: {
+              select: {
+                id: true,
+                name: true,
+                durationDays: true,
+                requirementsText: true,
+                items: {
+                  select: {
+                    tryout: { select: { title: true, isPublished: true } },
+                  },
+                },
+              },
+            },
+          },
+          take: 1,
+        },
         _count: { select: { questions: true, attempts: true } },
       },
     }),
@@ -99,6 +120,16 @@ export default async function DashboardOverviewPage() {
       },
       select: { targetId: true, createdAt: true },
     }),
+    prisma.order.findMany({
+      where: {
+        userId: user.id,
+        totalAmount: 0,
+        status: { in: ["WAITING_VERIFICATION", "REJECTED"] },
+        planId: { not: null },
+      },
+      orderBy: { createdAt: "desc" },
+      select: { planId: true, status: true, rejectReason: true },
+    }),
   ]);
 
   const bannerSlides = dbBanners;
@@ -130,21 +161,83 @@ export default async function DashboardOverviewPage() {
     themeIdx: idx % 3,
   }));
 
-  const displayTryouts: TryoutCardItem[] = tryouts.map((t, idx) => ({
-    id: t.id,
-    slug: t.slug,
-    title: t.title,
-    category: t.category ?? "SKD CAT",
-    authorName: t.authorName?.trim() || "Tim Mentor Alumni",
-    description:
-      t.description ??
-      "Simulasi CAT dengan sistem timer waktu nyata, bobot penilaian resmi, dan pembahasan lengkap.",
-    coverUrl: t.coverUrl ?? null,
-    questionCount: t._count.questions,
-    durationMinutes: t.durationMinutes,
-    freeQuestionLimit: t.freeQuestionLimit ?? 5,
-    themeIdx: idx % 3,
-  }));
+  const latestFreeOrderByPlan = new Map<
+    string,
+    { status: string; rejectReason: string | null }
+  >();
+  for (const ord of waitingFreeOrders) {
+    if (ord.planId && !latestFreeOrderByPlan.has(ord.planId)) {
+      latestFreeOrderByPlan.set(ord.planId, {
+        status: ord.status,
+        rejectReason: ord.rejectReason,
+      });
+    }
+  }
+  const waitingFreePlanSet = new Set(
+    Array.from(latestFreeOrderByPlan.entries())
+      .filter(([, val]) => val.status === "WAITING_VERIFICATION")
+      .map(([planId]) => planId),
+  );
+
+  const displayTryouts: TryoutCardItem[] = tryouts.map((t, idx) => {
+    const linkedFreePlan = t.planItems[0]?.plan ?? null;
+    const activeFreeInfo = user.unlockedTryoutAccess[t.id] ?? null;
+    let freeAccessStatus: TryoutCardItem["freeAccessStatus"] = null;
+
+    if (linkedFreePlan || activeFreeInfo) {
+      if (user.isPremium) {
+        freeAccessStatus = "PRO";
+      } else if (activeFreeInfo) {
+        freeAccessStatus = "ACTIVE";
+      } else if (linkedFreePlan && waitingFreePlanSet.has(linkedFreePlan.id)) {
+        freeAccessStatus = "WAITING";
+      } else if (linkedFreePlan) {
+        freeAccessStatus = "AVAILABLE";
+      }
+    }
+
+    return {
+      id: t.id,
+      slug: t.slug,
+      title: t.title,
+      category: t.category ?? "SKD CAT",
+      authorName: t.authorName?.trim() || "Tim Mentor Alumni",
+      description:
+        t.description ??
+        "Simulasi CAT dengan sistem timer waktu nyata, bobot penilaian resmi, dan pembahasan lengkap.",
+      coverUrl: t.coverUrl ?? null,
+      questionCount: t._count.questions,
+      durationMinutes: t.durationMinutes,
+      freeQuestionLimit: t.freeQuestionLimit ?? 5,
+      themeIdx: idx % 3,
+      freePlanId: linkedFreePlan?.id ?? activeFreeInfo?.planId ?? null,
+      freeAccessStatus,
+      freeAccessEndsAtLabel: activeFreeInfo
+        ? formatBriefDateId(new Date(activeFreeInfo.endsAtIso))
+        : null,
+      freeClaimInfo:
+        linkedFreePlan &&
+        (freeAccessStatus === "AVAILABLE" || freeAccessStatus === "WAITING")
+          ? {
+              planId: linkedFreePlan.id,
+              planName: linkedFreePlan.name,
+              durationDays: linkedFreePlan.durationDays,
+              requirementsText: linkedFreePlan.requirementsText ?? "",
+              tryoutTitles: linkedFreePlan.items
+                .filter((it) => it.tryout?.isPublished)
+                .map((it) => it.tryout?.title ?? "")
+                .filter(Boolean),
+              isWaitingVerification: freeAccessStatus === "WAITING",
+              lastRejectedReason:
+                latestFreeOrderByPlan.get(linkedFreePlan.id)?.status ===
+                "REJECTED"
+                  ? latestFreeOrderByPlan.get(linkedFreePlan.id)
+                      ?.rejectReason ?? null
+                  : null,
+            }
+          : null,
+    };
+  });
 
   const statsProps = {
     completedTryouts: completedAttempts.length,

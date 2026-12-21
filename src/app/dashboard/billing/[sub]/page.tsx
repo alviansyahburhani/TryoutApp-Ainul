@@ -33,11 +33,14 @@ const VALID_USER_SUB_TABS: UserBillingSubTab[] = [
 
 export default async function BillingSubRoutePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ sub: string }>;
+  searchParams: Promise<{ claim?: string }>;
 }) {
   const user = await requireAuthUser();
   const { sub } = await params;
+  const { claim } = await searchParams;
   const cleanSub = sub.trim().toLowerCase();
 
   if (user.role === "ADMIN") {
@@ -57,6 +60,7 @@ export default async function BillingSubRoutePage({
   return (
     <ParticipantBillingShell
       activeSubTab={cleanSub as UserBillingSubTab}
+      initialClaimPlanId={claim?.trim() || ""}
       {...userData}
     />
   );

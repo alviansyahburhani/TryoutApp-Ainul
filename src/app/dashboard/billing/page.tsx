@@ -10,13 +10,18 @@ import { ParticipantBillingShell } from "@/components/billing/user/participant-b
 export const metadata: Metadata = {
   title: "Billing & Paket | ABDI Institute",
   description:
-    "Kelola pilihan paket langganan Pro, status paket aktif, dan riwayat invoice resmi ABDI Institute.",
+    "Kelola pilihan paket langganan Pro, klaim tryout gratis, status paket aktif, dan riwayat invoice resmi ABDI Institute.",
 };
 
 export const dynamic = "force-dynamic";
 
-export default async function BillingPage() {
+export default async function BillingPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ claim?: string }>;
+}) {
   const user = await requireAuthUser();
+  const { claim } = await searchParams;
 
   if (user.role === "ADMIN") {
     const data = await loadAdminBillingData();
@@ -24,5 +29,11 @@ export default async function BillingPage() {
   }
 
   const userData = await loadParticipantBillingData(user);
-  return <ParticipantBillingShell activeSubTab="pilihan" {...userData} />;
+  return (
+    <ParticipantBillingShell
+      activeSubTab="pilihan"
+      initialClaimPlanId={claim?.trim() || ""}
+      {...userData}
+    />
+  );
 }

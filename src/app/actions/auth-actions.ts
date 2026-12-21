@@ -273,10 +273,12 @@ export async function registerUserAction(
     },
   });
 
+  const redirectTo = sanitizeCallbackPath(formData.get("callbackUrl"));
+
   await signIn("credentials", {
     email,
     password,
-    redirectTo: "/dashboard",
+    redirectTo,
   });
 
   return { values, success: "Akun berhasil dibuat!" };

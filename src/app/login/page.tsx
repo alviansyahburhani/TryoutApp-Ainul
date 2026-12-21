@@ -1,3 +1,5 @@
+import { redirect } from "next/navigation";
+import { auth } from "@/auth";
 import { AuthShell } from "@/components/auth-shell";
 import { LoginForm } from "@/components/login-form";
 
@@ -12,16 +14,27 @@ const ERROR_MESSAGES: Record<string, string> = {
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; callbackUrl?: string }>;
+  searchParams: Promise<{
+    error?: string;
+    callbackUrl?: string;
+    next?: string;
+  }>;
 }) {
-  const { error, callbackUrl } = await searchParams;
+  const { error, callbackUrl, next } = await searchParams;
+  const rawTarget = callbackUrl || next;
   const redirectTo =
-    callbackUrl &&
-    callbackUrl.startsWith("/") &&
-    !callbackUrl.startsWith("//") &&
-    !callbackUrl.startsWith("/\\")
-      ? callbackUrl
+    rawTarget &&
+    rawTarget.startsWith("/") &&
+    !rawTarget.startsWith("//") &&
+    !rawTarget.startsWith("/\\")
+      ? rawTarget
       : "/dashboard";
+
+  const session = await auth();
+  if (session?.user?.id && !error) {
+    redirect(redirectTo);
+  }
+
   const urlError = error
     ? (ERROR_MESSAGES[error] ?? ERROR_MESSAGES.default)
     : undefined;

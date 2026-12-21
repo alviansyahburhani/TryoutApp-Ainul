@@ -283,7 +283,7 @@ export function QuestionListBuilder({
         return hasOnlyOneBlank ? parsed : [...prev, ...parsed];
       });
       setImportNotice(
-        `✓ ${parsed.length} soal berhasil di-import ke daftar Preview di bawah! Anda dapat mengedit teks, rumus kuadrat, maupun menambahkan gambar sebelum disimpan.`,
+        `${parsed.length} soal berhasil di-import ke daftar Preview di bawah! Anda dapat mengedit teks, rumus kuadrat, maupun menambahkan gambar sebelum disimpan.`,
       );
     };
     reader.readAsText(file);
@@ -498,22 +498,21 @@ export function QuestionListBuilder({
             !Boolean(q.imageUrl?.trim());
           const emptyOptionLabels = showValidation
             ? q.options
-                .filter(
-                  (o) =>
-                    o.content.trim().length < 1 &&
-                    !Boolean(o.imageUrl?.trim()),
-                )
-                .map((o) => o.label)
+              .filter(
+                (o) =>
+                  o.content.trim().length < 1 &&
+                  !Boolean(o.imageUrl?.trim()),
+              )
+              .map((o) => o.label)
             : [];
 
           return (
             <div
               key={qIdx}
-              className={`rounded-2xl border bg-white p-4 shadow-2xs ${
-                isPromptMissing || emptyOptionLabels.length > 0
-                  ? "border-red-400 ring-2 ring-red-100"
-                  : "border-slate-200"
-              }`}
+              className={`rounded-2xl border bg-white p-4 shadow-2xs ${isPromptMissing || emptyOptionLabels.length > 0
+                ? "border-red-400 ring-2 ring-red-100"
+                : "border-slate-200"
+                }`}
             >
               {/* Baris Atas Kartu Soal: Nomor, Kategori (TWK/TIU/TKP), Tipe Skor, & Hapus */}
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
@@ -659,11 +658,10 @@ export function QuestionListBuilder({
                     }))
                   }
                   placeholder={`Tulis pertanyaan soal nomor ${displayNumber} di sini (contoh kuadrat: x^2 + y^2 = 25, atau tekan Ctrl+V untuk paste screenshot gambar soal)...`}
-                  className={`w-full rounded-xl border p-3 text-xs text-slate-900 focus:bg-white focus:outline-none ${
-                    isPromptMissing
-                      ? "border-red-400 bg-red-50/40 focus:border-red-600"
-                      : "border-slate-200 bg-slate-50 focus:border-[#072c4d]"
-                  }`}
+                  className={`w-full rounded-xl border p-3 text-xs text-slate-900 focus:bg-white focus:outline-none ${isPromptMissing
+                    ? "border-red-400 bg-red-50/40 focus:border-red-600"
+                    : "border-slate-200 bg-slate-50 focus:border-[#072c4d]"
+                    }`}
                 />
                 {isPromptMissing && (
                   <p className="mt-1 text-xs font-semibold text-red-700">
@@ -675,13 +673,13 @@ export function QuestionListBuilder({
                 {/* Live Preview Render Matematika jika mengandung ^, _, \frac, atau √ */}
                 {(/[\^_√]|\\frac|\\sqrt/.test(q.content) ||
                   q.content.includes("$")) && (
-                  <div className="mt-1.5 rounded-lg border border-sky-100 bg-sky-50/60 px-3 py-1.5 text-xs text-slate-800">
-                    <span className="mr-2 text-[10px] font-extrabold text-[#0c4f82] uppercase">
-                      Preview Rumus:
-                    </span>
-                    <MathText text={q.content} />
-                  </div>
-                )}
+                    <div className="mt-1.5 rounded-lg border border-sky-100 bg-sky-50/60 px-3 py-1.5 text-xs text-slate-800">
+                      <span className="mr-2 text-[10px] font-extrabold text-[#0c4f82] uppercase">
+                        Preview Rumus:
+                      </span>
+                      <MathText text={q.content} />
+                    </div>
+                  )}
 
                 {/* Preview Gambar Soal jika ada */}
                 {q.imageUrl && (
@@ -740,11 +738,10 @@ export function QuestionListBuilder({
                               ? `Opsi ${opt.label}`
                               : `Jadikan ${opt.label} sebagai Kunci Jawaban Benar`
                           }
-                          className={`flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl text-xs font-extrabold transition ${
-                            isKey
-                              ? "bg-emerald-600 text-white shadow-2xs"
-                              : "border border-slate-200 bg-slate-100 text-slate-700 hover:border-[#072c4d]"
-                          }`}
+                          className={`flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl text-xs font-extrabold transition ${isKey
+                            ? "bg-emerald-600 text-white shadow-2xs"
+                            : "border border-slate-200 bg-slate-100 text-slate-700 hover:border-[#072c4d]"
+                            }`}
                         >
                           {opt.label}
                         </button>
@@ -767,13 +764,12 @@ export function QuestionListBuilder({
                             }))
                           }
                           placeholder={`Isi jawaban ${opt.label} (bisa rumus x^2 atau Ctrl+V gambar)...`}
-                          className={`h-9 flex-1 rounded-xl border px-3 text-xs text-slate-900 focus:bg-white focus:outline-none ${
-                            showValidation &&
+                          className={`h-9 flex-1 rounded-xl border px-3 text-xs text-slate-900 focus:bg-white focus:outline-none ${showValidation &&
                             opt.content.trim().length < 1 &&
                             !Boolean(opt.imageUrl?.trim())
-                              ? "border-red-400 bg-red-50/40 focus:border-red-600"
-                              : "border-slate-200 bg-slate-50 focus:border-[#072c4d]"
-                          }`}
+                            ? "border-red-400 bg-red-50/40 focus:border-red-600"
+                            : "border-slate-200 bg-slate-50 focus:border-[#072c4d]"
+                            }`}
                         />
 
                         {/* Jika TKP (Weighted Choice): Input Skor 1-5 */}
@@ -797,10 +793,10 @@ export function QuestionListBuilder({
                                   options: prev.options.map((item, idx) =>
                                     idx === optIdx
                                       ? {
-                                          ...item,
-                                          score: val,
-                                          isCorrect: val === 5,
-                                        }
+                                        ...item,
+                                        score: val,
+                                        isCorrect: val === 5,
+                                      }
                                       : item,
                                   ),
                                 }));
@@ -811,7 +807,7 @@ export function QuestionListBuilder({
                         ) : (
                           isKey && (
                             <span className="shrink-0 rounded-lg bg-emerald-100 px-2 py-1 text-[10px] font-extrabold text-emerald-800">
-                              ✓ Kunci
+                              Kunci
                             </span>
                           )
                         )}

@@ -14,13 +14,24 @@ export type ParticipantActiveSubData = {
   daysLeft: number;
 };
 
+export type PlanTryoutOptionItem = {
+  id: string;
+  title: string;
+  category: string;
+  questionCount: number;
+  isPublished: boolean;
+};
+
 export type AdminPlanItem = {
   id: string;
   name: string;
   description: string;
+  requirementsText: string;
   price: number;
   durationDays: number;
   coversAll: boolean;
+  tryoutIds: string[];
+  tryoutTitles: string[];
   isPopular: boolean;
   isActive: boolean;
   sortOrder: number;
@@ -44,12 +55,12 @@ export type AdminOrderItem = {
   id: string;
   invoiceNo: string;
   status:
-    | "PENDING"
-    | "WAITING_VERIFICATION"
-    | "PAID"
-    | "REJECTED"
-    | "EXPIRED"
-    | "CANCELLED";
+  | "PENDING"
+  | "WAITING_VERIFICATION"
+  | "PAID"
+  | "REJECTED"
+  | "EXPIRED"
+  | "CANCELLED";
   baseAmount: number;
   totalAmount: number;
   proofUrl: string | null;

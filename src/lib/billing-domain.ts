@@ -15,6 +15,14 @@ export function generateSecureInvoiceNumber(now = new Date()): string {
   return `INV-${yyyy}${mm}${dd}-${cryptoSuffix}`;
 }
 
+export function generateSecureClaimNumber(now = new Date()): string {
+  const yyyy = now.getFullYear();
+  const mm = String(now.getMonth() + 1).padStart(2, "0");
+  const dd = String(now.getDate()).padStart(2, "0");
+  const cryptoSuffix = randomInt(100000, 999999);
+  return `CLM-${yyyy}${mm}${dd}-${cryptoSuffix}`;
+}
+
 export function formatIdrCurrency(amount: number): string {
   return new Intl.NumberFormat("id-ID", {
     style: "currency",

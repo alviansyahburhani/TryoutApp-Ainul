@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   formatBillingDateTime,
+  formatPlanDurationLabel,
   formatRupiah,
   getOrderStatusBadge,
   preventEnterSubmitOnInputs,
@@ -142,11 +143,10 @@ export function SubVerifikasiOrders({
                   setStatusFilter(pill.key);
                   setCurrentPage(1);
                 }}
-                className={`cursor-pointer rounded-xl px-3 py-2 text-xs font-extrabold transition ${
-                  statusFilter === pill.key
-                    ? "bg-[#072c4d] text-white shadow-2xs"
-                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                }`}
+                className={`cursor-pointer rounded-xl px-3 py-2 text-xs font-extrabold transition ${statusFilter === pill.key
+                  ? "bg-[#072c4d] text-white shadow-2xs"
+                  : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                  }`}
               >
                 {pill.label}
               </button>
@@ -195,22 +195,34 @@ export function SubVerifikasiOrders({
             <div className="mt-5 space-y-3.5 xl:hidden">
               {paginatedOrders.map((o) => {
                 const statusMeta = getOrderStatusBadge(o.status);
+                const isFreeClaim = o.totalAmount === 0;
 
                 return (
                   <article
                     key={o.id}
-                    className={`rounded-2xl border p-4 transition ${
-                      o.status === "WAITING_VERIFICATION"
-                        ? "border-amber-200 bg-amber-50/35"
-                        : "border-slate-200/90 bg-slate-50/40"
-                    }`}
+                    className={`rounded-2xl border p-4 transition ${o.status === "WAITING_VERIFICATION"
+                      ? isFreeClaim
+                        ? "border-slate-300 bg-slate-100/70"
+                        : "border-amber-200 bg-amber-50/35"
+                      : "border-slate-200/90 bg-slate-50/40"
+                      }`}
                   >
                     {/* Baris Atas: No Invoice + Badge Status */}
                     <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-200/80 pb-3">
                       <div className="min-w-0">
-                        <p className="font-mono text-xs font-extrabold text-[#072c4d] sm:text-sm">
-                          #{o.invoiceNo}
-                        </p>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="font-mono text-xs font-extrabold text-[#072c4d] sm:text-sm">
+                            #{o.invoiceNo}
+                          </p>
+                          <span
+                            className={`inline-block rounded-md px-2 py-0.5 text-[9px] font-black tracking-wider uppercase ${isFreeClaim
+                              ? "border border-slate-300 bg-slate-200 text-slate-800"
+                              : "border border-amber-200 bg-amber-100/80 text-[#7A5410]"
+                              }`}
+                          >
+                            {isFreeClaim ? "Klaim Gratis (Syarat)" : "Pembayaran Pro"}
+                          </span>
+                        </div>
                         <p className="mt-0.5 text-[11px] text-slate-500">
                           Dibuat: {formatBillingDateTime(o.createdAtIso)}
                         </p>
@@ -269,20 +281,29 @@ export function SubVerifikasiOrders({
                           {o.planName}
                         </p>
                         <p className="text-[11px] text-slate-500">
-                          Durasi: {o.planDurationDays} Hari
+                          Durasi: {formatPlanDurationLabel(o.planDurationDays)}
                         </p>
-                        <p className="mt-0.5 text-sm font-black text-[#9A701C]">
-                          {formatRupiah(o.totalAmount)}
-                        </p>
+                        {isFreeClaim ? (
+                          <p className="mt-0.5 text-sm font-black text-slate-700">
+                            Rp 0 (Gratis)
+                          </p>
+                        ) : (
+                          <p className="mt-0.5 text-sm font-black text-[#9A701C]">
+                            {formatRupiah(o.totalAmount)}
+                          </p>
+                        )}
                       </div>
 
                       {/* Metode & Bukti Bayar */}
                       <div className="min-w-0">
                         <p className="text-[10px] font-bold tracking-wider text-slate-400 uppercase">
-                          Metode &amp; Bukti Bayar
+                          {isFreeClaim ? "Metode & Bukti Syarat" : "Metode & Bukti Bayar"}
                         </p>
                         <p className="mt-0.5 font-bold text-slate-800">
-                          {o.paymentMethodName || "Aktivasi Langsung Admin"}
+                          {o.paymentMethodName ||
+                            (isFreeClaim
+                              ? "Verifikasi Syarat Gratis"
+                              : "Aktivasi Langsung Admin")}
                         </p>
                         {o.userNote && (
                           <p className="mt-0.5 line-clamp-2 text-[11px] text-slate-500">
@@ -293,14 +314,17 @@ export function SubVerifikasiOrders({
                           <button
                             type="button"
                             onClick={() => setProofOrder(o)}
-                            className="mt-1.5 inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#072c4d] bg-white px-2.5 py-1 text-[11px] font-extrabold text-[#072c4d] hover:bg-sky-50"
+                            className={`mt-1.5 inline-flex cursor-pointer items-center gap-1 rounded-lg border bg-white px-2.5 py-1 text-[11px] font-extrabold ${isFreeClaim
+                              ? "border-slate-600 text-slate-800 hover:bg-slate-100"
+                              : "border-[#072c4d] text-[#072c4d] hover:bg-sky-50"
+                              }`}
                           >
-                            Lihat Bukti Bayar
+                            {isFreeClaim ? "Lihat Bukti Syarat" : "Lihat Bukti Bayar"}
                           </button>
                         ) : (
                           <span className="mt-1 inline-block text-[11px] text-slate-400">
                             {o.status === "PAID"
-                              ? "Tanpa lampiran struk"
+                              ? "Tanpa lampiran bukti"
                               : "Belum ada foto bukti"}
                           </span>
                         )}
@@ -317,42 +341,47 @@ export function SubVerifikasiOrders({
                     {(o.status === "WAITING_VERIFICATION" ||
                       o.status === "PENDING" ||
                       o.status === "PAID") && (
-                      <div className="mt-3.5 flex flex-wrap items-center justify-end gap-2 border-t border-slate-200/80 pt-3">
-                        {(o.status === "WAITING_VERIFICATION" ||
-                          o.status === "PENDING") && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setRejectTarget(o);
-                                setRejectReason("");
-                                setRejectError("");
-                              }}
-                              className="h-9 cursor-pointer rounded-xl border border-red-300 bg-red-50 px-3.5 text-xs font-extrabold text-red-800 transition hover:bg-red-100"
-                            >
-                              Tolak
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => onApproveOrder(o.id)}
-                              className="h-9 cursor-pointer rounded-xl bg-emerald-600 px-4 text-xs font-extrabold text-white shadow-2xs transition hover:bg-emerald-700"
-                            >
-                              Accept (Setujui)
-                            </button>
-                          </>
-                        )}
+                        <div className="mt-3.5 flex flex-wrap items-center justify-end gap-2 border-t border-slate-200/80 pt-3">
+                          {(o.status === "WAITING_VERIFICATION" ||
+                            o.status === "PENDING") && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setRejectTarget(o);
+                                    setRejectReason("");
+                                    setRejectError("");
+                                  }}
+                                  className="h-9 cursor-pointer rounded-xl border border-red-300 bg-red-50 px-3.5 text-xs font-extrabold text-red-800 transition hover:bg-red-100"
+                                >
+                                  Tolak
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => onApproveOrder(o.id)}
+                                  className="h-9 cursor-pointer rounded-xl bg-emerald-600 px-4 text-xs font-extrabold text-white shadow-2xs transition hover:bg-emerald-700"
+                                >
+                                  Accept (Setujui)
+                                </button>
+                              </>
+                            )}
 
-                        {o.status === "PAID" && (
-                          <button
-                            type="button"
-                            onClick={() => setInvoiceOrder(o)}
-                            className="h-9 cursor-pointer rounded-xl bg-[#072c4d] px-4 text-xs font-extrabold text-white shadow-2xs transition hover:bg-[#04182b]"
-                          >
-                            Invoice (PDF)
-                          </button>
-                        )}
-                      </div>
-                    )}
+                          {o.status === "PAID" &&
+                            (isFreeClaim ? (
+                              <span className="inline-flex h-8 items-center rounded-xl border border-slate-300 bg-slate-100 px-3 text-xs font-extrabold text-slate-800">
+                                Akses Tryout Aktif
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setInvoiceOrder(o)}
+                                className="h-9 cursor-pointer rounded-xl bg-[#072c4d] px-4 text-xs font-extrabold text-white shadow-2xs transition hover:bg-[#04182b]"
+                              >
+                                Invoice (PDF)
+                              </button>
+                            ))}
+                        </div>
+                      )}
                   </article>
                 );
               })}
@@ -378,20 +407,32 @@ export function SubVerifikasiOrders({
                 <tbody className="divide-y divide-slate-100">
                   {paginatedOrders.map((o) => {
                     const statusMeta = getOrderStatusBadge(o.status);
+                    const isFreeClaim = o.totalAmount === 0;
 
                     return (
                       <tr
                         key={o.id}
-                        className={`transition hover:bg-sky-50/40 ${
-                          o.status === "WAITING_VERIFICATION"
-                            ? "bg-amber-50/30"
-                            : "bg-white"
-                        }`}
+                        className={`transition hover:bg-sky-50/40 ${o.status === "WAITING_VERIFICATION"
+                          ? isFreeClaim
+                            ? "bg-slate-100/65"
+                            : "bg-amber-50/30"
+                          : "bg-white"
+                          }`}
                       >
                         <td className="px-3.5 py-4 align-top">
-                          <p className="font-mono font-extrabold whitespace-nowrap text-[#072c4d]">
-                            #{o.invoiceNo}
-                          </p>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <p className="font-mono font-extrabold whitespace-nowrap text-[#072c4d]">
+                              #{o.invoiceNo}
+                            </p>
+                            <span
+                              className={`inline-block rounded-md px-1.5 py-0.5 text-[9px] font-black tracking-wider whitespace-nowrap uppercase ${isFreeClaim
+                                ? "border border-slate-300 bg-slate-200 text-slate-800"
+                                : "border border-amber-200 bg-amber-100/80 text-[#7A5410]"
+                                }`}
+                            >
+                              {isFreeClaim ? "Klaim Gratis (Syarat)" : "Pembayaran Pro"}
+                            </span>
+                          </div>
                           <p className="mt-0.5 text-[11px] text-slate-500">
                             Dibuat: {formatBillingDateTime(o.createdAtIso)}
                           </p>
@@ -435,16 +476,25 @@ export function SubVerifikasiOrders({
                             {o.planName}
                           </p>
                           <p className="text-[11px] text-slate-500">
-                            Durasi: {o.planDurationDays} Hari
+                            Durasi: {formatPlanDurationLabel(o.planDurationDays)}
                           </p>
-                          <p className="mt-1 text-sm font-black whitespace-nowrap text-[#9A701C]">
-                            {formatRupiah(o.totalAmount)}
-                          </p>
+                          {isFreeClaim ? (
+                            <p className="mt-1 text-xs font-black whitespace-nowrap text-slate-700">
+                              Rp 0 (Gratis)
+                            </p>
+                          ) : (
+                            <p className="mt-1 text-sm font-black whitespace-nowrap text-[#9A701C]">
+                              {formatRupiah(o.totalAmount)}
+                            </p>
+                          )}
                         </td>
 
                         <td className="px-3.5 py-4 align-top">
                           <p className="font-bold text-slate-800">
-                            {o.paymentMethodName || "Aktivasi Langsung Admin"}
+                            {o.paymentMethodName ||
+                              (isFreeClaim
+                                ? "Verifikasi Syarat Gratis"
+                                : "Aktivasi Langsung Admin")}
                           </p>
                           {o.userNote && (
                             <p className="mt-0.5 max-w-[180px] truncate text-[11px] text-slate-500">
@@ -455,14 +505,17 @@ export function SubVerifikasiOrders({
                             <button
                               type="button"
                               onClick={() => setProofOrder(o)}
-                              className="mt-1.5 inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#072c4d] bg-white px-2.5 py-1 text-[11px] font-extrabold whitespace-nowrap text-[#072c4d] hover:bg-sky-50"
+                              className={`mt-1.5 inline-flex cursor-pointer items-center gap-1 rounded-lg border bg-white px-2.5 py-1 text-[11px] font-extrabold whitespace-nowrap ${isFreeClaim
+                                ? "border-slate-600 text-slate-800 hover:bg-slate-100"
+                                : "border-[#072c4d] text-[#072c4d] hover:bg-sky-50"
+                                }`}
                             >
-                              Lihat Bukti Bayar
+                              {isFreeClaim ? "Lihat Bukti Syarat" : "Lihat Bukti Bayar"}
                             </button>
                           ) : (
                             <span className="mt-1 inline-block text-[11px] text-slate-400">
                               {o.status === "PAID"
-                                ? "Tanpa lampiran struk"
+                                ? "Tanpa lampiran bukti"
                                 : "Belum ada foto bukti"}
                             </span>
                           )}
@@ -485,37 +538,42 @@ export function SubVerifikasiOrders({
                           <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
                             {(o.status === "WAITING_VERIFICATION" ||
                               o.status === "PENDING") && (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => onApproveOrder(o.id)}
-                                  className="h-8 cursor-pointer rounded-lg bg-emerald-600 px-3 text-[11px] font-extrabold text-white shadow-2xs transition hover:bg-emerald-700"
-                                >
-                                  Accept (Setujui)
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setRejectTarget(o);
-                                    setRejectReason("");
-                                    setRejectError("");
-                                  }}
-                                  className="h-8 cursor-pointer rounded-lg border border-red-300 bg-red-50 px-2.5 text-[11px] font-extrabold text-red-800 transition hover:bg-red-100"
-                                >
-                                  Tolak
-                                </button>
-                              </>
-                            )}
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => onApproveOrder(o.id)}
+                                    className="h-8 cursor-pointer rounded-lg bg-emerald-600 px-3 text-[11px] font-extrabold text-white shadow-2xs transition hover:bg-emerald-700"
+                                  >
+                                    Accept (Setujui)
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setRejectTarget(o);
+                                      setRejectReason("");
+                                      setRejectError("");
+                                    }}
+                                    className="h-8 cursor-pointer rounded-lg border border-red-300 bg-red-50 px-2.5 text-[11px] font-extrabold text-red-800 transition hover:bg-red-100"
+                                  >
+                                    Tolak
+                                  </button>
+                                </>
+                              )}
 
-                            {o.status === "PAID" && (
-                              <button
-                                type="button"
-                                onClick={() => setInvoiceOrder(o)}
-                                className="h-8 cursor-pointer rounded-lg bg-[#072c4d] px-3 text-[11px] font-extrabold text-white shadow-2xs transition hover:bg-[#04182b]"
-                              >
-                                Invoice (PDF)
-                              </button>
-                            )}
+                            {o.status === "PAID" &&
+                              (isFreeClaim ? (
+                                <span className="inline-flex h-8 items-center rounded-lg border border-slate-300 bg-slate-100 px-2.5 text-[11px] font-extrabold text-slate-800">
+                                  Akses Aktif
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setInvoiceOrder(o)}
+                                  className="h-8 cursor-pointer rounded-lg bg-[#072c4d] px-3 text-[11px] font-extrabold text-white shadow-2xs transition hover:bg-[#04182b]"
+                                >
+                                  Invoice (PDF)
+                                </button>
+                              ))}
                           </div>
                         </td>
                       </tr>
@@ -555,11 +613,10 @@ export function SubVerifikasiOrders({
                       key={pageNum}
                       type="button"
                       onClick={() => setCurrentPage(pageNum)}
-                      className={`h-9 min-w-[36px] cursor-pointer rounded-xl px-2.5 text-xs font-extrabold ${
-                        pageNum === safePage
-                          ? "bg-[#072c4d] text-white"
-                          : "border border-slate-200 bg-white text-slate-700 hover:border-[#072c4d]"
-                      }`}
+                      className={`h-9 min-w-[36px] cursor-pointer rounded-xl px-2.5 text-xs font-extrabold ${pageNum === safePage
+                        ? "bg-[#072c4d] text-white"
+                        : "border border-slate-200 bg-white text-slate-700 hover:border-[#072c4d]"
+                        }`}
                     >
                       {pageNum}
                     </button>
@@ -594,10 +651,14 @@ export function SubVerifikasiOrders({
               <div>
                 <p className="font-mono text-xs font-extrabold text-[#072c4d]">
                   #{proofOrder.invoiceNo} •{" "}
-                  {formatRupiah(proofOrder.totalAmount)}
+                  {proofOrder.totalAmount === 0
+                    ? "Rp 0 (Klaim Gratis)"
+                    : formatRupiah(proofOrder.totalAmount)}
                 </p>
                 <h3 className="mt-0.5 text-base font-extrabold text-slate-900">
-                  Bukti Bayar — {proofOrder.userName}
+                  {proofOrder.totalAmount === 0
+                    ? `Bukti Syarat Klaim Gratis — ${proofOrder.userName}`
+                    : `Bukti Bayar — ${proofOrder.userName}`}
                 </h3>
                 {proofOrder.userNote && (
                   <p className="mt-0.5 text-xs text-slate-600">
@@ -654,7 +715,9 @@ export function SubVerifikasiOrders({
                     }}
                     className="h-10 cursor-pointer rounded-xl bg-emerald-600 px-5 text-xs font-extrabold text-white shadow-sm hover:bg-emerald-700"
                   >
-                    Accept &amp; Kirim Invoice ke Chat
+                    {proofOrder.totalAmount === 0
+                      ? "Accept & Buka Akses Tryout Gratis"
+                      : "Accept & Kirim Invoice ke Chat"}
                   </button>
                 </>
               )}
@@ -674,7 +737,9 @@ export function SubVerifikasiOrders({
         >
           <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
             <h3 className="text-base font-extrabold text-slate-900">
-              Tolak Pembayaran #{rejectTarget.invoiceNo}
+              {rejectTarget.totalAmount === 0
+                ? `Tolak Klaim Gratis #${rejectTarget.invoiceNo}`
+                : `Tolak Pembayaran #${rejectTarget.invoiceNo}`}
             </h3>
             <p className="mt-1 text-xs text-slate-600">
               Alasan penolakan ini akan tercatat di riwayat Billing dan otomatis
@@ -697,11 +762,10 @@ export function SubVerifikasiOrders({
                   if (rejectError) setRejectError("");
                 }}
                 placeholder="Contoh: Nominal pada struk belum sesuai atau gambar bukti terpotong."
-                className={`mt-1.5 w-full rounded-xl border px-3.5 py-2.5 text-xs font-medium text-slate-900 focus:outline-none ${
-                  rejectError
-                    ? "border-red-500 bg-red-50/40"
-                    : "border-slate-300 focus:border-[#072c4d]"
-                }`}
+                className={`mt-1.5 w-full rounded-xl border px-3.5 py-2.5 text-xs font-medium text-slate-900 focus:outline-none ${rejectError
+                  ? "border-red-500 bg-red-50/40"
+                  : "border-slate-300 focus:border-[#072c4d]"
+                  }`}
               />
               {rejectError && (
                 <p className="mt-1 text-[11px] font-bold text-red-600">

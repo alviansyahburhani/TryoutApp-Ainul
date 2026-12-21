@@ -197,20 +197,18 @@ export function UserSubRiwayatInvoice({
                   setActiveTab(tab.key);
                   setCurrentPage(1);
                 }}
-                className={`relative flex shrink-0 cursor-pointer items-center gap-2 px-4 py-3.5 text-xs font-extrabold whitespace-nowrap transition ${
-                  selected
-                    ? "text-[#8A6418]"
-                    : "text-slate-600 hover:text-[#072c4d]"
-                }`}
+                className={`relative flex shrink-0 cursor-pointer items-center gap-2 px-4 py-3.5 text-xs font-extrabold whitespace-nowrap transition ${selected
+                  ? "text-[#8A6418]"
+                  : "text-slate-600 hover:text-[#072c4d]"
+                  }`}
               >
                 <span>{tab.label}</span>
                 {tab.count > 0 && (
                   <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
-                      selected
-                        ? "bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_58%,#B88928_100%)] text-[#04182b]"
-                        : "bg-slate-200/90 text-slate-700"
-                    }`}
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${selected
+                      ? "bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_58%,#B88928_100%)] text-[#04182b]"
+                      : "bg-slate-200/90 text-slate-700"
+                      }`}
                   >
                     {tab.count}
                   </span>
@@ -245,6 +243,7 @@ export function UserSubRiwayatInvoice({
           {paginatedOrders.map((o) => {
             const st = getOrderStatusBadge(o.status);
             const remainingMs = new Date(o.expiresAtIso).getTime() - nowMs;
+            const isFreeClaim = o.totalAmount === 0;
 
             return (
               <article
@@ -257,6 +256,11 @@ export function UserSubRiwayatInvoice({
                     <span className="font-mono font-extrabold text-[#072c4d]">
                       #{o.invoiceNo}
                     </span>
+                    {isFreeClaim && (
+                      <span className="rounded-md border border-slate-300 bg-slate-200 px-2 py-0.5 text-[9px] font-black tracking-wider text-slate-800 uppercase">
+                        Klaim Gratis
+                      </span>
+                    )}
                     <span className="text-slate-300">•</span>
                     <span className="font-medium text-slate-500">
                       {o.status === "PAID" && o.verifiedAtIso
@@ -280,9 +284,12 @@ export function UserSubRiwayatInvoice({
                         {o.planName} ({formatPlanDurationLabel(o.planDurationDays)})
                       </h2>
                       <p className="font-semibold text-slate-600">
-                        Metode Pembayaran:{" "}
+                        {isFreeClaim ? "Metode Klaim: " : "Metode Pembayaran: "}
                         <strong className="text-slate-800">
-                          {o.paymentMethodName || "Aktivasi Langsung Admin"}
+                          {o.paymentMethodName ||
+                            (isFreeClaim
+                              ? "Verifikasi Syarat Admin"
+                              : "Aktivasi Langsung Admin")}
                         </strong>
                       </p>
 
@@ -292,7 +299,7 @@ export function UserSubRiwayatInvoice({
                           <p className="font-bold text-[#0c4f82]">
                             Masa Aktif Paket:{" "}
                             {isLifetimeDuration(o.planDurationDays) ||
-                            isLifetimeDate(o.subscriptionEndsAtIso)
+                              isLifetimeDate(o.subscriptionEndsAtIso)
                               ? "Lifetime Access"
                               : `${formatBillingDateOnly(o.subscriptionStartsAtIso)} s/d ${formatBillingDateOnly(o.subscriptionEndsAtIso)}`}
                           </p>
@@ -305,11 +312,17 @@ export function UserSubRiwayatInvoice({
 
                     <div className="text-right">
                       <p className="text-[11px] font-semibold text-slate-500">
-                        Total Pesanan
+                        {isFreeClaim ? "Biaya Klaim" : "Total Pesanan"}
                       </p>
-                      <p className="text-xl font-black text-[#9A701C]">
-                        {formatRupiah(o.totalAmount)}
-                      </p>
+                      {isFreeClaim ? (
+                        <p className="text-xl font-black text-slate-700">
+                          Rp 0 (Gratis)
+                        </p>
+                      ) : (
+                        <p className="text-xl font-black text-[#9A701C]">
+                          {formatRupiah(o.totalAmount)}
+                        </p>
+                      )}
                     </div>
                   </div>
 
@@ -367,7 +380,7 @@ export function UserSubRiwayatInvoice({
                               className="h-8 cursor-pointer rounded-xl border border-[#072c4d] bg-white px-3 text-[11px] font-extrabold text-[#072c4d] hover:bg-sky-50"
                             >
                               {copiedId === `rek-${o.id}`
-                                ? "✓ No. Rek Tersalin"
+                                ? "No. Rek Tersalin"
                                 : "Salin No. Rek"}
                             </button>
                           )}
@@ -400,12 +413,18 @@ export function UserSubRiwayatInvoice({
                     {o.status === "PENDING"
                       ? "Sudah transfer? Kirim foto bukti bayar Anda langsung di ruang Chat Admin."
                       : o.status === "WAITING_VERIFICATION"
-                        ? "Bukti pembayaran sedang diperiksa oleh Admin."
+                        ? isFreeClaim
+                          ? "Bukti syarat klaim gratis Anda sedang diperiksa oleh Admin."
+                          : "Bukti pembayaran sedang diperiksa oleh Admin."
                         : o.status === "PAID"
-                          ? "Pesanan selesai & paket Pro telah aktif."
+                          ? isFreeClaim
+                            ? "Klaim disetujui! Akses paket tryout gratis terkait telah dibuka."
+                            : "Pesanan selesai & paket Pro telah aktif."
                           : o.status === "EXPIRED"
                             ? "Pesanan otomatis dibatalkan karena melewati batas waktu 24 jam."
-                            : "Pesanan tidak dilanjutkan."}
+                            : isFreeClaim
+                              ? "Klaim gratis belum disetujui. Silakan lengkapi syarat & klaim ulang."
+                              : "Pesanan tidak dilanjutkan."}
                   </span>
 
                   <div className="flex flex-wrap items-center gap-2">
@@ -435,7 +454,7 @@ export function UserSubRiwayatInvoice({
                             onClick={() => setViewProofUrl(o.proofUrl)}
                             className="h-9 cursor-pointer rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
                           >
-                            Lihat Bukti Saya
+                            {isFreeClaim ? "Lihat Bukti Syarat" : "Lihat Bukti Saya"}
                           </button>
                         )}
                         <Link
@@ -447,26 +466,38 @@ export function UserSubRiwayatInvoice({
                       </>
                     )}
 
-                    {o.status === "PAID" && (
-                      <button
-                        type="button"
-                        onClick={() => setInvoiceOrder(o)}
-                        className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-[#072c4d] px-4 text-xs font-extrabold text-white shadow-2xs hover:bg-[#04182b]"
-                      >
-                        <span>Download Invoice (PDF)</span>
-                      </button>
-                    )}
+                    {o.status === "PAID" &&
+                      (isFreeClaim ? (
+                        <Link
+                          href="/dashboard/tryouts"
+                          className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#1E293B] px-4 text-xs font-extrabold text-white shadow-2xs hover:bg-[#0F172A]"
+                        >
+                          <span>Mulai Kerjakan Tryout</span>
+                        </Link>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setInvoiceOrder(o)}
+                          className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-[#072c4d] px-4 text-xs font-extrabold text-white shadow-2xs hover:bg-[#04182b]"
+                        >
+                          <span>Download Invoice (PDF)</span>
+                        </button>
+                      ))}
 
                     {(o.status === "CANCELLED" ||
                       o.status === "EXPIRED" ||
                       o.status === "REJECTED") && (
-                      <Link
-                        href="/dashboard/billing"
-                        className="inline-flex h-9 items-center rounded-xl border border-[#072c4d] bg-white px-4 text-xs font-extrabold text-[#072c4d] hover:bg-sky-50"
-                      >
-                        Pesan Ulang Paket
-                      </Link>
-                    )}
+                        <Link
+                          href={
+                            isFreeClaim && o.planId
+                              ? `/dashboard/billing?claim=${encodeURIComponent(o.planId)}`
+                              : "/dashboard/billing"
+                          }
+                          className="inline-flex h-9 items-center rounded-xl border border-[#072c4d] bg-white px-4 text-xs font-extrabold text-[#072c4d] hover:bg-sky-50"
+                        >
+                          {isFreeClaim ? "Klaim Ulang Paket" : "Pesan Ulang Paket"}
+                        </Link>
+                      )}
                   </div>
                 </div>
               </article>

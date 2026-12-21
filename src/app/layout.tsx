@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "ABDI Institute — Platform Modul & Simulasi CAT",
+  title: "ABDI Institute - Teman Tumbuhmu",
   description:
     "Platform belajar modul materi PDF, simulasi ujian CAT berstandar nasional, dan bimbingan mentor ABDI Institute.",
   icons: {

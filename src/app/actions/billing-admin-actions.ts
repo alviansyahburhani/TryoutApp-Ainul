@@ -1,7 +1,9 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { requireAdminUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/prisma";
+import { PRO_SUBSCRIPTION_WHERE } from "@/lib/subscription-access";
 import { deleteFileFromStorage } from "@/lib/storage";
 import {
   computeSubscriptionEndsAt,
@@ -40,6 +42,9 @@ export async function savePlanAction(input: {
   price: number;
   durationDays: number;
   description: string;
+  coversAll?: boolean;
+  tryoutIds?: string[];
+  requirementsText?: string;
   sortOrder?: number;
   isActive: boolean;
 }): Promise<BillingActionResult> {
@@ -47,7 +52,10 @@ export async function savePlanAction(input: {
     const admin = await requireAdminUser();
     const name = input.name.trim();
     const description = input.description.trim();
-    const price = Math.max(0, Math.floor(Number(input.price) || 0));
+    const coversAll = input.coversAll !== false;
+    const requirementsText = (input.requirementsText ?? "").trim();
+    const rawPrice = Math.max(0, Math.floor(Number(input.price) || 0));
+    const price = coversAll ? rawPrice : 0;
     const rawDays = Math.floor(Number(input.durationDays));
     const durationDays =
       rawDays === LIFETIME_DURATION_DAYS
@@ -58,6 +66,15 @@ export async function savePlanAction(input: {
     if (name.length < 3) {
       return { ok: false, error: "Nama paket minimal 3 karakter." };
     }
+
+    if (coversAll && price <= 0) {
+      return {
+        ok: false,
+        error:
+          "Paket Pro Penuh wajib memiliki nominal harga di atas Rp 0. Untuk program Rp 0, pilih jenis Tryout Gratis.",
+      };
+    }
+
     if (
       !Number.isFinite(rawDays) ||
       (rawDays !== LIFETIME_DURATION_DAYS && rawDays < 1)
@@ -68,48 +85,115 @@ export async function savePlanAction(input: {
       };
     }
 
-    if (input.id) {
-      await prisma.plan.update({
-        where: { id: input.id },
-        data: {
-          name,
-          price,
-          durationDays,
-          description: description || null,
-          coversAll: true,
-          sortOrder,
-          isActive: input.isActive,
-        },
+    let validTryoutIds: string[] = [];
+    if (!coversAll) {
+      const requestedIds = Array.from(
+        new Set(
+          (input.tryoutIds ?? []).map((id) => id.trim()).filter(Boolean),
+        ),
+      );
+      if (requestedIds.length === 0) {
+        return {
+          ok: false,
+          error:
+            "Pilih minimal 1 Paket Simulasi Tryout yang akan dibuka pada program gratis ini.",
+        };
+      }
+      if (requirementsText.length < 10) {
+        return {
+          ok: false,
+          error:
+            "Tuliskan daftar persyaratan klaim minimal 10 karakter agar peserta memahami bukti yang wajib diunggah.",
+        };
+      }
+
+      const foundTryouts = await prisma.tryout.findMany({
+        where: { id: { in: requestedIds } },
+        select: { id: true },
       });
-    } else {
-      await prisma.plan.create({
-        data: {
-          name,
-          price,
-          durationDays,
-          description: description || null,
-          coversAll: true,
-          sortOrder,
-          isActive: input.isActive,
-        },
-      });
+      validTryoutIds = foundTryouts.map((t) => t.id);
+
+      if (validTryoutIds.length === 0) {
+        return {
+          ok: false,
+          error: "Paket Simulasi Tryout yang dipilih tidak ditemukan.",
+        };
+      }
     }
 
-    await prisma.auditLog.create({
-      data: {
-        actorId: admin.id,
-        action: input.id ? "PLAN_UPDATED" : "PLAN_CREATED",
-        targetType: "Plan",
-        targetId: input.id ?? undefined,
-        meta: { name, price, durationDays },
-      },
+    const savedPlanId = await prisma.$transaction(async (tx) => {
+      let planId = input.id;
+
+      if (planId) {
+        await tx.plan.update({
+          where: { id: planId },
+          data: {
+            name,
+            price,
+            durationDays,
+            description: description || null,
+            requirementsText: coversAll ? null : requirementsText,
+            coversAll,
+            ...(!coversAll ? { isPopular: false } : {}),
+            sortOrder,
+            isActive: input.isActive,
+          },
+        });
+      } else {
+        const created = await tx.plan.create({
+          data: {
+            name,
+            price,
+            durationDays,
+            description: description || null,
+            requirementsText: coversAll ? null : requirementsText,
+            coversAll,
+            isPopular: false,
+            sortOrder,
+            isActive: input.isActive,
+          },
+        });
+        planId = created.id;
+      }
+
+      await tx.planItem.deleteMany({
+        where: { planId },
+      });
+
+      if (!coversAll && validTryoutIds.length > 0) {
+        await tx.planItem.createMany({
+          data: validTryoutIds.map((tryoutId) => ({
+            planId: planId!,
+            tryoutId,
+          })),
+        });
+      }
+
+      await tx.auditLog.create({
+        data: {
+          actorId: admin.id,
+          action: input.id ? "PLAN_UPDATED" : "PLAN_CREATED",
+          targetType: "Plan",
+          targetId: planId,
+          meta: {
+            name,
+            price,
+            durationDays,
+            coversAll,
+            tryoutCount: validTryoutIds.length,
+          },
+        },
+      });
+
+      return planId;
     });
 
     revalidateBillingEcosystemPaths();
+    revalidatePath("/dashboard/tryouts");
     return {
       ok: true,
       message: input.id
-        ? `Paket "${name}" berhasil diperbarui.`
+        ? `Paket "${name}" berhasil diperbarui (${savedPlanId ? (coversAll ? "Pro Penuh" : `${validTryoutIds.length} Tryout Gratis`) : ""}).`
         : `Paket baru "${name}" berhasil ditambahkan.`,
     };
   } catch {
@@ -124,6 +208,13 @@ export async function togglePopularPlanAction(input: {
     const admin = await requireAdminUser();
     const plan = await prisma.plan.findUnique({ where: { id: input.planId } });
     if (!plan) return { ok: false, error: "Paket tidak ditemukan." };
+    if (!plan.coversAll && !plan.isPopular) {
+      return {
+        ok: false,
+        error:
+          "Label Most Popular dikhususkan untuk Paket Pro Berbayar agar sorotan utama tetap pada paket unggulan Anda.",
+      };
+    }
 
     const nextPopular = !plan.isPopular;
 
@@ -168,6 +259,13 @@ export async function togglePlanActiveAction(input: {
     const admin = await requireAdminUser();
     const plan = await prisma.plan.findUnique({ where: { id: input.planId } });
     if (!plan) return { ok: false, error: "Paket tidak ditemukan." };
+    if (!plan.coversAll && !plan.isPopular) {
+      return {
+        ok: false,
+        error:
+          "Label Most Popular dikhususkan untuk Paket Pro Berbayar agar sorotan utama tetap pada paket unggulan Anda.",
+      };
+    }
 
     const nextActive = !plan.isActive;
     await prisma.$transaction([
@@ -502,7 +600,11 @@ export async function approveOrderAction(input: {
           name: true,
           email: true,
           subscriptions: {
-            where: { status: "ACTIVE", endsAt: { gt: now } },
+            where: {
+              status: "ACTIVE",
+              endsAt: { gt: now },
+              ...PRO_SUBSCRIPTION_WHERE,
+            },
             orderBy: { endsAt: "desc" },
             take: 1,
           },
@@ -518,21 +620,34 @@ export async function approveOrderAction(input: {
       const resolvedDurationDays =
         order.plan?.durationDays ?? order.planDurationDays ?? 30;
 
+      const isFreeConditionalOrder = order.plan
+        ? !order.plan.coversAll
+        : order.totalAmount === 0;
+
       const activeSub = targetUser.subscriptions[0] ?? null;
       const baseStart =
-        activeSub && activeSub.endsAt > now ? activeSub.endsAt : now;
+        !isFreeConditionalOrder && activeSub && activeSub.endsAt > now
+          ? activeSub.endsAt
+          : now;
       const endsAt = computeSubscriptionEndsAt(baseStart, resolvedDurationDays);
       const periodLine = isLifetimeDuration(resolvedDurationDays)
-        ? "Masa Aktif Pro: Lifetime Access"
-        : `Masa Aktif Pro: ${formatBriefDateId(now)} s/d ${formatBriefDateId(endsAt)}`;
+        ? `${isFreeConditionalOrder ? "Masa Aktif Tryout" : "Masa Aktif Pro"}: Lifetime Access`
+        : `${isFreeConditionalOrder ? "Masa Aktif Tryout" : "Masa Aktif Pro"}: ${formatBriefDateId(now)} s/d ${formatBriefDateId(endsAt)}`;
 
-      const invoiceChatBody = [
-        `Pembayaran Disetujui — Invoice Resmi #${order.invoiceNo}`,
-        `Paket: ${resolvedPlanName} (${formatPlanDurationLabel(resolvedDurationDays)})`,
-        `Nominal Lunas: ${formatIdrCurrency(order.totalAmount)}`,
-        periodLine,
-        `Seluruh modul materi PDF, simulasi tryout CAT, & ID Card Pro Anda sudah aktif. Anda dapat mengunduh Invoice PDF resmi di menu Billing & Paket.`,
-      ].join("\n");
+      const invoiceChatBody = isFreeConditionalOrder
+        ? [
+          `Klaim Akses Gratis Disetujui — #${order.invoiceNo}`,
+          `Paket: ${resolvedPlanName} (${formatPlanDurationLabel(resolvedDurationDays)})`,
+          periodLine,
+          `Persyaratan Anda telah diverifikasi Admin. Silakan buka menu Simulasi Tryout untuk mengerjakan seluruh soal & pembahasan paket tryout yang termasuk dalam program ini.`,
+        ].join("\n")
+        : [
+          `Pembayaran Disetujui — Invoice Resmi #${order.invoiceNo}`,
+          `Paket: ${resolvedPlanName} (${formatPlanDurationLabel(resolvedDurationDays)})`,
+          `Nominal Lunas: ${formatIdrCurrency(order.totalAmount)}`,
+          periodLine,
+          `Seluruh modul materi PDF, simulasi tryout CAT, & ID Card Pro Anda sudah aktif. Anda dapat mengunduh Invoice PDF resmi di menu Billing & Paket.`,
+        ].join("\n");
 
       await tx.order.update({
         where: { id: order.id },
@@ -666,14 +781,24 @@ export async function rejectOrderAction(input: {
 
       rejectedInvoiceNo = order.invoiceNo;
 
+      const isFreeConditionalReject = order.plan
+        ? !order.plan.coversAll
+        : order.totalAmount === 0;
       const rejectedPlanName =
         order.plan?.name ?? order.planName ?? "Paket Premium";
-      const rejectChatBody = [
-        `Verifikasi Pembayaran Ditolak — #${order.invoiceNo}`,
-        `Paket: ${rejectedPlanName}`,
-        `Alasan: ${reason}`,
-        `Silakan periksa kembali bukti transfer Anda atau balas pesan ini untuk konfirmasi ke Admin.`,
-      ].join("\n");
+      const rejectChatBody = isFreeConditionalReject
+        ? [
+          `Verifikasi Syarat Klaim Gratis Ditolak — #${order.invoiceNo}`,
+          `Paket: ${rejectedPlanName}`,
+          `Alasan: ${reason}`,
+          `Silakan lengkapi bukti persyaratan sesuai ketentuan lalu ajukan klaim ulang di menu Pilihan Paket, atau balas pesan ini untuk konfirmasi ke Admin.`,
+        ].join("\n")
+        : [
+          `Verifikasi Pembayaran Ditolak — #${order.invoiceNo}`,
+          `Paket: ${rejectedPlanName}`,
+          `Alasan: ${reason}`,
+          `Silakan periksa kembali bukti transfer Anda atau balas pesan ini untuk konfirmasi ke Admin.`,
+        ].join("\n");
 
       await tx.order.update({
         where: { id: order.id },
@@ -845,18 +970,21 @@ export async function grantPlanDirectlyByAdminAction(input: {
       }
 
       // 5. Cek apakah peserta sudah Lifetime Access atau masih berstatus PRO AKTIF
-      const activeSub = await tx.subscription.findFirst({
-        where: {
-          userId: targetUser.id,
-          status: "ACTIVE",
-          endsAt: { gt: now },
-        },
-        orderBy: { endsAt: "desc" },
-        include: {
-          plan: { select: { name: true, durationDays: true } },
-          grantedBy: { select: { name: true, email: true } },
-        },
-      });
+      const activeSub = plan.coversAll
+        ? await tx.subscription.findFirst({
+          where: {
+            userId: targetUser.id,
+            status: "ACTIVE",
+            endsAt: { gt: now },
+            ...PRO_SUBSCRIPTION_WHERE,
+          },
+          orderBy: { endsAt: "desc" },
+          include: {
+            plan: { select: { name: true, durationDays: true } },
+            grantedBy: { select: { name: true, email: true } },
+          },
+        })
+        : null;
 
       if (
         activeSub &&
@@ -922,16 +1050,23 @@ export async function grantPlanDirectlyByAdminAction(input: {
         });
 
         const periodLine = isLifetimeDuration(plan.durationDays)
-          ? "Masa Aktif Pro: Lifetime Access"
-          : `Masa Aktif Pro: ${formatBriefDateId(now)} s/d ${formatBriefDateId(endsAt)}`;
+          ? `${plan.coversAll ? "Masa Aktif Pro" : "Masa Aktif Tryout"}: Lifetime Access`
+          : `${plan.coversAll ? "Masa Aktif Pro" : "Masa Aktif Tryout"}: ${formatBriefDateId(now)} s/d ${formatBriefDateId(endsAt)}`;
 
-        const chatBody = [
-          `Paket Pro Diaktifkan — Invoice Resmi #${invoiceNo}`,
-          `Paket: ${plan.name} (${formatPlanDurationLabel(plan.durationDays)})`,
-          `Nominal: ${formatIdrCurrency(plan.price)}`,
-          periodLine,
-          `Catatan: ${noteClean}`,
-        ].join("\n");
+        const chatBody = plan.coversAll
+          ? [
+            `Paket Pro Diaktifkan — Invoice Resmi #${invoiceNo}`,
+            `Paket: ${plan.name} (${formatPlanDurationLabel(plan.durationDays)})`,
+            `Nominal: ${formatIdrCurrency(plan.price)}`,
+            periodLine,
+            `Catatan: ${noteClean}`,
+          ].join("\n")
+          : [
+            `Klaim Akses Gratis Disetujui — #${invoiceNo}`,
+            `Paket: ${plan.name} (${formatPlanDurationLabel(plan.durationDays)})`,
+            periodLine,
+            `Catatan: ${noteClean}`,
+          ].join("\n");
 
         await tx.message.create({
           data: {

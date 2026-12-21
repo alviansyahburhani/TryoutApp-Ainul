@@ -3,12 +3,19 @@
 import { requireAuthUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/prisma";
 import {
+  deleteFileFromStorage,
+  isTrustedStorageUrl,
+  resolveExistingLocalUploadPath,
+} from "@/lib/storage";
+import { PRO_SUBSCRIPTION_WHERE } from "@/lib/subscription-access";
+import {
   formatPlanDurationLabel,
   isLifetimeDate,
   isLifetimeDuration,
 } from "@/components/billing/billing-types";
 import {
   formatIdrCurrency,
+  generateSecureClaimNumber,
   generateSecureInvoiceNumber,
   revalidateBillingEcosystemPaths,
 } from "@/lib/billing-domain";
@@ -64,6 +71,13 @@ export async function checkoutParticipantOrderAction(input: {
         error: "Paket langganan tidak ditemukan atau sudah tidak aktif.",
       };
     }
+    if (!plan.coversAll || plan.price <= 0) {
+      return {
+        ok: false,
+        error:
+          "Paket gratis diklaim melalui tombol Klaim dengan Syarat (tanpa transfer rekening).",
+      };
+    }
     if (!method) {
       return {
         ok: false,
@@ -102,6 +116,7 @@ export async function checkoutParticipantOrderAction(input: {
           userId: user.id,
           status: "ACTIVE",
           endsAt: { gt: now },
+          ...PRO_SUBSCRIPTION_WHERE,
         },
         orderBy: { endsAt: "desc" },
         select: {
@@ -115,7 +130,7 @@ export async function checkoutParticipantOrderAction(input: {
         (isLifetimeDate(activeLifetimeSub.endsAt) ||
           isLifetimeDuration(
             activeLifetimeSub.plan?.durationDays ??
-              activeLifetimeSub.planDurationDays,
+            activeLifetimeSub.planDurationDays,
           ))
       ) {
         throw new UserBillingGuardError(
@@ -133,10 +148,11 @@ export async function checkoutParticipantOrderAction(input: {
         data: { status: "EXPIRED" },
       });
 
-      // Cegah penumpukan pesanan gantung jika masih ada 1 pesanan aktif yang belum selesai
+      // Cegah penumpukan pesanan Pro gantung (klaim gratis Rp 0 TIDAK menghalangi peserta untuk upgrade ke Paket Pro!)
       const activeUnfinishedOrder = await tx.order.findFirst({
         where: {
           userId: user.id,
+          totalAmount: { gt: 0 },
           OR: [
             { status: "PENDING", expiresAt: { gt: now } },
             { status: "WAITING_VERIFICATION" },
@@ -231,6 +247,242 @@ export async function checkoutParticipantOrderAction(input: {
     return {
       ok: false,
       error: "Terjadi kesalahan saat membuat pesanan.",
+    };
+  }
+}
+
+/**
+ * Klaim Paket Tryout Gratis Bersyarat (`Rp 0`, `coversAll = false`):
+ * - Otomatis menolak apabila user sudah berstatus `Member Pro` (`isPremium = true`).
+ * - Tanpa pilihan rekening bank & tanpa kode unik Rupiah (`totalAmount = 0`).
+ * - Menyimpan bukti screenshot syarat terkompresi dan mengirimkannya langsung ke Inbox Chat Admin.
+ */
+export async function claimFreeConditionalPlanAction(input: {
+  planId: string;
+  proofUrl: string;
+  userNote?: string;
+  idempotencyKey?: string;
+}): Promise<UserBillingActionResult> {
+  const cleanProofUrl = (input.proofUrl ?? "").trim();
+  let claimPersisted = false;
+
+  async function cleanupOrphanProofIfUnused() {
+    if (claimPersisted || !cleanProofUrl || !isTrustedStorageUrl(cleanProofUrl)) {
+      return;
+    }
+    try {
+      const [usedByOrder, usedByMsg] = await Promise.all([
+        prisma.order.count({ where: { proofUrl: cleanProofUrl } }),
+        prisma.message.count({ where: { attachmentUrl: cleanProofUrl } }),
+      ]);
+      if (usedByOrder === 0 && usedByMsg === 0) {
+        await deleteFileFromStorage(cleanProofUrl);
+      }
+    } catch {
+      // Abaikan error pembersihan agar pesan kegagalan utama tetap kembali ke user
+    }
+  }
+
+  try {
+    const user = await requireAuthUser();
+    if (user.role !== "PARTICIPANT") {
+      await cleanupOrphanProofIfUnused();
+      return {
+        ok: false,
+        error: "Hanya akun Peserta yang dapat mengajukan klaim akses gratis.",
+      };
+    }
+
+    if (user.isPremium) {
+      await cleanupOrphanProofIfUnused();
+      return {
+        ok: false,
+        error:
+          "Akun Anda sudah berstatus Member Pro sehingga seluruh Tryout sudah terbuka penuh tanpa perlu klaim syarat.",
+      };
+    }
+
+    if (
+      !cleanProofUrl ||
+      !isTrustedStorageUrl(cleanProofUrl) ||
+      (cleanProofUrl.startsWith("/uploads/") &&
+        !cleanProofUrl.startsWith("/uploads/proofs/"))
+    ) {
+      return {
+        ok: false,
+        error:
+          "Foto bukti pemenuhan syarat tidak valid atau belum diunggah. Silakan pilih dan unggah ulang screenshot Anda.",
+      };
+    }
+
+    // Pastikan file bukti benar-benar ada secara fisik di disk VPS (mencegah gambar broken 404 terkirim ke Admin)
+    if (cleanProofUrl.startsWith("/uploads/")) {
+      const physicalPath = await resolveExistingLocalUploadPath(cleanProofUrl);
+      if (!physicalPath) {
+        return {
+          ok: false,
+          error:
+            "File bukti persyaratan tidak ditemukan di server (kemungkinan unggahan sebelumnya terputus). Silakan pilih dan unggah ulang foto bukti Anda.",
+        };
+      }
+    }
+
+    const cleanNote = (input.userNote ?? "").trim().slice(0, 240);
+    const cleanIdem = input.idempotencyKey?.trim() || "";
+
+    const plan = await prisma.plan.findFirst({
+      where: {
+        id: input.planId,
+        isActive: true,
+        coversAll: false,
+      },
+    });
+
+    if (!plan) {
+      await cleanupOrphanProofIfUnused();
+      return {
+        ok: false,
+        error:
+          "Program Tryout Gratis ini sudah ditutup atau tidak ditemukan.",
+      };
+    }
+
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+    const claimNo = generateSecureClaimNumber(now);
+
+    await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${user.id} FOR UPDATE`;
+
+      if (cleanIdem) {
+        const existingKey = await tx.rateLimitBucket.findUnique({
+          where: { key: `idem:claim-free:${cleanIdem}` },
+        });
+        if (existingKey) {
+          throw new UserBillingGuardError(
+            "Pengajuan klaim ini sudah terkirim sebelumnya (klik ganda berhasil dicegah).",
+          );
+        }
+        await tx.rateLimitBucket.create({
+          data: {
+            key: `idem:claim-free:${cleanIdem}`,
+            count: 1,
+            resetAt: expiresAt,
+          },
+        });
+      }
+
+      const existingActiveFreeSub = await tx.subscription.findFirst({
+        where: {
+          userId: user.id,
+          planId: plan.id,
+          status: "ACTIVE",
+          endsAt: { gt: now },
+        },
+        select: { id: true },
+      });
+      if (existingActiveFreeSub) {
+        throw new UserBillingGuardError(
+          `Akses gratis untuk "${plan.name}" sudah aktif di akun Anda. Silakan langsung buka menu Simulasi Tryout.`,
+        );
+      }
+
+      const existingWaitingClaim = await tx.order.findFirst({
+        where: {
+          userId: user.id,
+          planId: plan.id,
+          status: "WAITING_VERIFICATION",
+        },
+        select: { invoiceNo: true },
+      });
+      if (existingWaitingClaim) {
+        throw new UserBillingGuardError(
+          `Bukti syarat Anda (#${existingWaitingClaim.invoiceNo}) untuk paket ini masih menunggu verifikasi Admin.`,
+        );
+      }
+
+      const createdClaim = await tx.order.create({
+        data: {
+          invoiceNo: claimNo,
+          userId: user.id,
+          planId: plan.id,
+          planName: plan.name,
+          planDurationDays: plan.durationDays,
+          paymentMethodId: null,
+          baseAmount: 0,
+          uniqueCode: 0,
+          totalAmount: 0,
+          status: "WAITING_VERIFICATION",
+          proofUrl: cleanProofUrl,
+          proofUploadedAt: now,
+          userNote: cleanNote || null,
+          expiresAt,
+        },
+      });
+
+      const conversation = await tx.conversation.upsert({
+        where: { userId: user.id },
+        create: {
+          userId: user.id,
+          status: "OPEN",
+          lastMessageAt: now,
+        },
+        update: {
+          status: "OPEN",
+          lastMessageAt: now,
+        },
+      });
+
+      const claimChatBody = [
+        `Klaim Akses Tryout Gratis — #${claimNo}`,
+        `Program: ${plan.name} (${formatPlanDurationLabel(plan.durationDays)})`,
+        cleanNote
+          ? `Catatan Peserta: ${cleanNote}`
+          : `Bukti pemenuhan persyaratan klaim gratis terlampir.`,
+      ].join("\n");
+
+      await tx.message.create({
+        data: {
+          conversationId: conversation.id,
+          senderId: user.id,
+          type: "PAYMENT_PROOF",
+          attachmentUrl: cleanProofUrl,
+          orderId: createdClaim.id,
+          body: claimChatBody,
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          actorId: user.id,
+          action: "FREE_PLAN_CLAIM_SUBMITTED",
+          targetType: "Order",
+          targetId: createdClaim.id,
+          meta: {
+            claimNo,
+            planId: plan.id,
+            planName: plan.name,
+          },
+        },
+      });
+      claimPersisted = true;
+    });
+
+    revalidateBillingEcosystemPaths();
+    return {
+      ok: true,
+      invoiceNo: claimNo,
+      message: `Bukti syarat #${claimNo} berhasil dikirim! Admin akan segera memverifikasi klaim akses tryout gratis Anda.`,
+    };
+  } catch (err) {
+    await cleanupOrphanProofIfUnused();
+    if (err instanceof UserBillingGuardError) {
+      return { ok: false, error: err.message };
+    }
+    return {
+      ok: false,
+      error:
+        "Gagal menyimpan pengajuan klaim gratis ke server. Silakan coba kirim ulang beberapa saat lagi.",
     };
   }
 }

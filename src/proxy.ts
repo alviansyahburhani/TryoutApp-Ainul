@@ -14,10 +14,10 @@ export default auth((req) => {
     pathname.startsWith("/dashboard") ||
     pathname.startsWith("/onboarding");
 
-  // Belum login -> ke halaman login
+  // Belum login -> ke halaman login (sertakan query string seperti ?claim=...)
   if (isProtected && !user) {
     const url = new URL("/login", req.nextUrl);
-    url.searchParams.set("callbackUrl", pathname);
+    url.searchParams.set("callbackUrl", `${pathname}${req.nextUrl.search}`);
     return NextResponse.redirect(url);
   }
 

@@ -149,7 +149,12 @@ export async function saveProfileAction(
   revalidatePath("/dashboard/users");
 
   if (mode === "onboarding") {
-    redirect("/dashboard");
+    const rawNext = String(formData.get("nextPath") ?? "").trim();
+    const safeNext =
+      rawNext.startsWith("/") && !rawNext.startsWith("//") && !rawNext.startsWith("/\\")
+        ? rawNext
+        : "/dashboard";
+    redirect(safeNext);
   }
 
   return {

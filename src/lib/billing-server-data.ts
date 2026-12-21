@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { syncExpiredBillingRecords } from "@/lib/billing-domain";
+import { PRO_SUBSCRIPTION_WHERE } from "@/lib/subscription-access";
 import type { DashboardUserSummary } from "@/components/dashboard-shell";
 import {
   isLifetimeDate,
@@ -10,6 +11,7 @@ import {
   type BillingSummaryStats,
   type ParticipantActiveSubData,
   type ParticipantOptionItem,
+  type PlanTryoutOptionItem,
 } from "@/components/billing/billing-types";
 
 export async function loadAdminBillingData(): Promise<{
@@ -18,11 +20,13 @@ export async function loadAdminBillingData(): Promise<{
   plans: AdminPlanItem[];
   methods: AdminPaymentMethodItem[];
   participants: ParticipantOptionItem[];
+  tryoutOptions: PlanTryoutOptionItem[];
 }> {
   const now = new Date();
   await syncExpiredBillingRecords(undefined, now);
 
-  const [dbOrders, dbPlans, dbMethods, dbParticipants] = await Promise.all([
+  const [dbOrders, dbPlans, dbMethods, dbParticipants, dbTryouts] =
+    await Promise.all([
     prisma.order.findMany({
       orderBy: [{ createdAt: "desc" }],
       include: {
@@ -58,6 +62,13 @@ export async function loadAdminBillingData(): Promise<{
     prisma.plan.findMany({
       orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
       include: {
+        items: {
+          where: { tryoutId: { not: null } },
+          select: {
+            tryoutId: true,
+            tryout: { select: { title: true } },
+          },
+        },
         _count: { select: { orders: true, subscriptions: true } },
       },
     }),
@@ -76,7 +87,11 @@ export async function loadAdminBillingData(): Promise<{
         email: true,
         whatsapp: true,
         subscriptions: {
-          where: { status: "ACTIVE", endsAt: { gt: now } },
+          where: {
+            status: "ACTIVE",
+            endsAt: { gt: now },
+            ...PRO_SUBSCRIPTION_WHERE,
+          },
           orderBy: { endsAt: "desc" },
           take: 1,
           select: {
@@ -94,6 +109,16 @@ export async function loadAdminBillingData(): Promise<{
           take: 1,
           select: { invoiceNo: true },
         },
+      },
+    }),
+    prisma.tryout.findMany({
+      orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }],
+      select: {
+        id: true,
+        title: true,
+        category: true,
+        isPublished: true,
+        _count: { select: { questions: true } },
       },
     }),
   ]);
@@ -140,14 +165,29 @@ export async function loadAdminBillingData(): Promise<{
     id: p.id,
     name: p.name,
     description: p.description ?? "",
+    requirementsText: p.requirementsText ?? "",
     price: p.price,
     durationDays: p.durationDays,
     coversAll: p.coversAll,
+    tryoutIds: p.items
+      .map((it) => it.tryoutId)
+      .filter((id): id is string => Boolean(id)),
+    tryoutTitles: p.items
+      .map((it) => it.tryout?.title ?? "")
+      .filter(Boolean),
     isPopular: p.isPopular,
     isActive: p.isActive,
     sortOrder: p.sortOrder,
     ordersCount: p._count.orders,
     subscriptionsCount: p._count.subscriptions,
+  }));
+
+  const tryoutOptions: PlanTryoutOptionItem[] = dbTryouts.map((t) => ({
+    id: t.id,
+    title: t.title,
+    category: t.category ?? "SKD CAT",
+    questionCount: t._count.questions,
+    isPublished: t.isPublished,
   }));
 
   const methods: AdminPaymentMethodItem[] = dbMethods.map((m) => ({
@@ -183,7 +223,9 @@ export async function loadAdminBillingData(): Promise<{
     };
   });
 
-  const paidOrders = orders.filter((o) => o.status === "PAID");
+  const paidOrders = orders.filter(
+    (o) => o.status === "PAID" && o.totalAmount > 0,
+  );
   const summary: BillingSummaryStats = {
     waitingVerificationCount: orders.filter(
       (o) => o.status === "WAITING_VERIFICATION",
@@ -200,6 +242,7 @@ export async function loadAdminBillingData(): Promise<{
     plans,
     methods,
     participants,
+    tryoutOptions,
   };
 }
 
@@ -225,14 +268,25 @@ export async function loadParticipantBillingData(user: {
   plans: AdminPlanItem[];
   methods: AdminPaymentMethodItem[];
   myOrders: AdminOrderItem[];
+  activeFreePlanIds: string[];
 }> {
   const now = new Date();
   await syncExpiredBillingRecords(user.id, now);
 
-  const [activePlans, activeMethods, userOrders] = await Promise.all([
+  const [activePlans, activeMethods, userOrders, activeFreeSubs] =
+    await Promise.all([
     prisma.plan.findMany({
       where: { isActive: true },
       orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+      include: {
+        items: {
+          where: { tryoutId: { not: null } },
+          select: {
+            tryoutId: true,
+            tryout: { select: { title: true, isPublished: true } },
+          },
+        },
+      },
     }),
     prisma.paymentMethod.findMany({
       where: { isActive: true },
@@ -255,6 +309,15 @@ export async function loadParticipantBillingData(user: {
         verifiedBy: { select: { name: true, email: true } },
         subscription: { select: { startsAt: true, endsAt: true } },
       },
+    }),
+    prisma.subscription.findMany({
+      where: {
+        userId: user.id,
+        status: "ACTIVE",
+        endsAt: { gt: now },
+        plan: { coversAll: false },
+      },
+      select: { planId: true },
     }),
   ]);
 
@@ -302,9 +365,17 @@ export async function loadParticipantBillingData(user: {
     id: p.id,
     name: p.name,
     description: p.description ?? "",
+    requirementsText: p.requirementsText ?? "",
     price: p.price,
     durationDays: p.durationDays,
     coversAll: p.coversAll,
+    tryoutIds: p.items
+      .map((it) => it.tryoutId)
+      .filter((id): id is string => Boolean(id)),
+    tryoutTitles: p.items
+      .filter((it) => it.tryout?.isPublished)
+      .map((it) => it.tryout?.title ?? "")
+      .filter(Boolean),
     isPopular: p.isPopular,
     isActive: p.isActive,
     sortOrder: p.sortOrder,
@@ -355,6 +426,14 @@ export async function loadParticipantBillingData(user: {
     subscriptionEndsAtIso: o.subscription?.endsAt.toISOString() ?? null,
   }));
 
+  const activeFreePlanIds = Array.from(
+    new Set(
+      activeFreeSubs
+        .map((s) => s.planId)
+        .filter((id): id is string => Boolean(id)),
+    ),
+  );
+
   return {
     isPremium: user.isPremium,
     activeSubscription,
@@ -362,5 +441,6 @@ export async function loadParticipantBillingData(user: {
     plans,
     methods,
     myOrders,
+    activeFreePlanIds,
   };
 }

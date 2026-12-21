@@ -77,7 +77,10 @@ export function SubBeriPaket({
   const hasWaitingOrder = Boolean(selectedParticipant?.waitingOrderInvoiceNo);
   const alreadyLifetime = Boolean(selectedParticipant?.activeIsLifetime);
   const needsExtensionCheck = Boolean(
-    selectedParticipant?.isPremium && !hasWaitingOrder && !alreadyLifetime,
+    selectedParticipant?.isPremium &&
+      selectedPlan?.coversAll !== false &&
+      !hasWaitingOrder &&
+      !alreadyLifetime,
   );
   const isSubmitBlocked =
     submittingLocal ||

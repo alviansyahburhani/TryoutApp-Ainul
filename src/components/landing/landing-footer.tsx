@@ -177,6 +177,54 @@ export function LandingFooter() {
               modul pembelajaran PDF, simulasi ujian CAT berstandar nasional, dan
               bimbingan mentor.
             </p>
+
+            {/* Kontak & Media Sosial Resmi (Tanpa Pill) */}
+            <div className="flex flex-col items-start gap-2 pt-1 text-xs font-medium text-white/80">
+              <a
+                href="https://www.instagram.com/abdi.institute"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Instagram resmi ABDI Institute @abdi.institute"
+                className="group inline-flex items-center gap-2 transition-colors duration-200 hover:text-[#F3D77D]"
+              >
+                <svg
+                  className="h-4 w-4 shrink-0 text-[#D7AE46] transition-colors duration-200 group-hover:text-[#F3D77D]"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
+                  <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+                  <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
+                </svg>
+                <span>abdi.institute</span>
+              </a>
+
+              <a
+                href="mailto:abdi.institute7@gmail.com"
+                aria-label="Email resmi ABDI Institute abdi.institute7@gmail.com"
+                className="group inline-flex items-center gap-2 transition-colors duration-200 hover:text-[#F3D77D]"
+              >
+                <svg
+                  className="h-4 w-4 shrink-0 text-[#D7AE46] transition-colors duration-200 group-hover:text-[#F3D77D]"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <rect width="20" height="16" x="2" y="4" rx="2" />
+                  <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+                </svg>
+                <span>abdi.institute7@gmail.com</span>
+              </a>
+            </div>
           </div>
 
           {/* Kanan: Kolom Navigasi & Akses Peserta */}

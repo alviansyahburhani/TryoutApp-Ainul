@@ -1,10 +1,16 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
+import {
+  isProSubscriptionRecord,
+  type UnlockedTryoutAccessInfo,
+} from "@/lib/subscription-access";
 
 /**
- * Mengambil data user yang sedang login dari database beserta status langganan aktifnya.
- * Otomatis mengarahkan ke /login jika belum masuk atau akun di-ban.
+ * Mengambil data user yang sedang login dari database beserta 2 kunci hak akses terpisah:
+ * 1) `isPremium`: HANYA true untuk ADMIN atau pemilik Paket Pro Penuh (`coversAll: true`).
+ * 2) `unlockedTryoutIds`: Daftar ID Tryout yang dibuka lewat Paket Gratis Bersyarat (`coversAll: false`),
+ *    tanpa membuka Modul Materi PDF maupun Tryout VIP lainnya.
  */
 export async function requireAuthUser() {
   const session = await auth();
@@ -30,18 +36,32 @@ export async function requireAuthUser() {
       subscriptions: {
         where: {
           status: "ACTIVE",
+          startsAt: { lte: now },
           endsAt: { gt: now },
         },
         orderBy: { endsAt: "desc" },
-        take: 1,
         select: {
           id: true,
+          planId: true,
+          orderId: true,
           startsAt: true,
           endsAt: true,
           planName: true,
           planDurationDays: true,
+          order: {
+            select: { totalAmount: true },
+          },
           plan: {
-            select: { name: true, durationDays: true },
+            select: {
+              id: true,
+              name: true,
+              durationDays: true,
+              coversAll: true,
+              items: {
+                where: { tryoutId: { not: null } },
+                select: { tryoutId: true },
+              },
+            },
           },
         },
       },
@@ -57,7 +77,14 @@ export async function requireAuthUser() {
     redirect("/login");
   }
 
-  const rawActiveSub = user.subscriptions[0] ?? null;
+  const proSubscriptions = user.subscriptions.filter((sub) =>
+    isProSubscriptionRecord(sub),
+  );
+  const scopedFreeSubscriptions = user.subscriptions.filter(
+    (sub) => sub.plan?.coversAll === false,
+  );
+
+  const rawActiveSub = proSubscriptions[0] ?? null;
   const activeSubscription = rawActiveSub
     ? {
         id: rawActiveSub.id,
@@ -76,10 +103,34 @@ export async function requireAuthUser() {
       }
     : null;
 
+  const unlockedTryoutIdSet = new Set<string>();
+  const unlockedTryoutAccess: Record<string, UnlockedTryoutAccessInfo> = {};
+
+  for (const sub of scopedFreeSubscriptions) {
+    if (!sub.plan) continue;
+    const planLabel = sub.plan.name || sub.planName || "Akses Tryout Gratis";
+    const endsAtIso = sub.endsAt.toISOString();
+
+    for (const item of sub.plan.items) {
+      if (!item.tryoutId) continue;
+      unlockedTryoutIdSet.add(item.tryoutId);
+      const prev = unlockedTryoutAccess[item.tryoutId];
+      if (!prev || endsAtIso > prev.endsAtIso) {
+        unlockedTryoutAccess[item.tryoutId] = {
+          planId: sub.plan.id,
+          planName: planLabel,
+          endsAtIso,
+        };
+      }
+    }
+  }
+
   return {
     ...user,
     activeSubscription,
-    isPremium: user.role === "ADMIN" || user.subscriptions.length > 0,
+    isPremium: user.role === "ADMIN" || proSubscriptions.length > 0,
+    unlockedTryoutIds: Array.from(unlockedTryoutIdSet),
+    unlockedTryoutAccess,
   };
 }
 

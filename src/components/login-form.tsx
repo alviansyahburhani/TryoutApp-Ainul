@@ -57,11 +57,10 @@ export function LoginForm({
             Alamat Email
           </label>
           <div
-            className={`flex h-12 items-center gap-3 rounded-xl border px-3.5 transition focus-within:bg-white focus-within:ring-2 ${
-              emailError
-                ? "border-red-500 bg-red-50/40 focus-within:border-red-600 focus-within:ring-red-500/20"
-                : "border-slate-200 bg-slate-100 focus-within:border-[#072c4d] focus-within:ring-[#072c4d]/25"
-            }`}
+            className={`flex h-12 items-center gap-3 rounded-xl border px-3.5 transition focus-within:bg-white focus-within:ring-2 ${emailError
+              ? "border-red-500 bg-red-50/40 focus-within:border-red-600 focus-within:ring-red-500/20"
+              : "border-slate-200 bg-slate-100 focus-within:border-[#072c4d] focus-within:ring-[#072c4d]/25"
+              }`}
           >
             <svg
               className={`h-5 w-5 shrink-0 ${emailError ? "text-red-600" : "text-slate-600"}`}
@@ -104,11 +103,10 @@ export function LoginForm({
             Kata Sandi (Password)
           </label>
           <div
-            className={`flex h-12 items-center gap-3 rounded-xl border px-3.5 transition focus-within:bg-white focus-within:ring-2 ${
-              passwordError
-                ? "border-red-500 bg-red-50/40 focus-within:border-red-600 focus-within:ring-red-500/20"
-                : "border-slate-200 bg-slate-100 focus-within:border-[#072c4d] focus-within:ring-[#072c4d]/25"
-            }`}
+            className={`flex h-12 items-center gap-3 rounded-xl border px-3.5 transition focus-within:bg-white focus-within:ring-2 ${passwordError
+              ? "border-red-500 bg-red-50/40 focus-within:border-red-600 focus-within:ring-red-500/20"
+              : "border-slate-200 bg-slate-100 focus-within:border-[#072c4d] focus-within:ring-[#072c4d]/25"
+              }`}
           >
             <svg
               className={`h-5 w-5 shrink-0 ${passwordError ? "text-red-600" : "text-slate-600"}`}
@@ -188,21 +186,8 @@ export function LoginForm({
           )}
         </div>
 
-        {/* Remember me & Forgot Password */}
+        {/*Forgot Password */}
         <div className="flex items-center justify-between pt-1 text-xs">
-          <label
-            htmlFor="login-remember"
-            className="flex cursor-pointer items-center gap-2 font-medium text-slate-700 select-none"
-          >
-            <input
-              id="login-remember"
-              type="checkbox"
-              name="remember"
-              defaultChecked
-              className="h-4 w-4 rounded border-slate-400 accent-[#072c4d]"
-            />
-            Remember me
-          </label>
           <Link
             href="/forgot-password"
             className="font-bold text-[#072c4d] underline-offset-2 hover:underline"
@@ -262,7 +247,11 @@ export function LoginForm({
       <p className="mt-6 text-center text-xs text-slate-600">
         Don&apos;t have an account?{" "}
         <Link
-          href="/register"
+          href={
+            callbackUrl && callbackUrl !== "/dashboard"
+              ? `/register?next=${encodeURIComponent(callbackUrl)}`
+              : "/register"
+          }
           className="font-bold text-[#072c4d] underline-offset-2 hover:underline"
         >
           Sign up

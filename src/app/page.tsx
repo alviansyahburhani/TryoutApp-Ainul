@@ -21,7 +21,7 @@ import { LandingFaqSection } from "@/components/landing/landing-faq-section";
 import { LandingFooter } from "@/components/landing/landing-footer";
 
 export const metadata: Metadata = {
-  title: "ABDI Institute — Persiapan SKD Kedinasan, CPNS & UTBK Terpadu",
+  title: "ABDI Institute - Teman Tumbuhmu",
   description:
     "Platform belajar modul materi PDF, simulasi ujian CAT berstandar resmi, dan bimbingan mentor langsung bersama ABDI Institute.",
 };

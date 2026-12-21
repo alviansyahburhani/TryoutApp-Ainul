@@ -13,9 +13,9 @@ const PRIVATE_MODULES_BUCKET = "tryout-modules-private";
 export function getLocalUploadsRoot(): string {
   const configured = process.env.STORAGE_LOCAL_DIR?.trim();
   if (configured) {
-    return path.resolve(configured);
+    return path.resolve(/* turbopackIgnore: true */ configured);
   }
-  return path.resolve(process.cwd(), "storage_uploads");
+  return path.resolve(/* turbopackIgnore: true */ process.cwd(), "storage_uploads");
 }
 
 /**
@@ -37,10 +37,17 @@ export async function resolveExistingLocalUploadPath(
 
   const relativeSubpath = cleanUrl.replace(/^\/uploads\//, "");
   const primaryRoot = getLocalUploadsRoot();
-  const legacyRoot = path.resolve(process.cwd(), "public", "uploads");
+  const legacyRoot = path.resolve(
+    /* turbopackIgnore: true */ process.cwd(),
+    "public",
+    "uploads",
+  );
 
   for (const rootDir of [primaryRoot, legacyRoot]) {
-    const candidate = path.resolve(rootDir, relativeSubpath);
+    const candidate = path.resolve(
+      /* turbopackIgnore: true */ rootDir,
+      relativeSubpath,
+    );
     if (
       candidate.startsWith(rootDir + path.sep) &&
       candidate !== rootDir
@@ -184,8 +191,10 @@ export function isTrustedStorageUrl(rawUrl: string): boolean {
   );
 }
 
+const ensuredSupabaseBuckets = new Set<string>();
+
 /**
- * Ensures the target bucket exists in Supabase Storage.
+ * Ensures the target bucket exists in Supabase Storage (di-cache per proses agar tidak memperlambat upload).
  */
 async function ensureSupabaseBucket(
   supabaseUrl: string,
@@ -193,6 +202,8 @@ async function ensureSupabaseBucket(
   bucketName = BUCKET_NAME,
   isPublic = true,
 ) {
+  const cacheKey = `${supabaseUrl}::${bucketName}`;
+  if (ensuredSupabaseBuckets.has(cacheKey)) return;
   try {
     await fetch(`${supabaseUrl}/storage/v1/bucket`, {
       method: "POST",
@@ -207,9 +218,14 @@ async function ensureSupabaseBucket(
         public: isPublic,
       }),
     });
+    ensuredSupabaseBuckets.add(cacheKey);
   } catch {
     // Ignore if bucket already exists
   }
+}
+
+function shouldUseSupabaseUpload(): boolean {
+  return process.env.STORAGE_PROVIDER?.trim().toLowerCase() === "supabase";
 }
 
 function getSupabaseCredentials(): {
@@ -264,6 +280,10 @@ export async function createSignedModulePdfUploadUrl(params: {
     throw new StorageValidationError(
       "File harus berupa dokumen PDF asli yang valid.",
     );
+  }
+
+  if (!shouldUseSupabaseUpload()) {
+    return null;
   }
 
   const { supabaseUrl, serviceKey } = getSupabaseCredentials();
@@ -433,8 +453,10 @@ export async function uploadFileToStorage(
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() ||
     "";
 
-  // 1. Jika SUPABASE_SERVICE_ROLE_KEY sudah diisi -> Upload langsung ke Supabase Storage
-  if (serviceKey) {
+  // 1. Hanya gunakan upload ke Supabase Storage bila secara eksplisit disetel `STORAGE_PROVIDER=supabase`.
+  //    Secara default (di VPS Dokploy maupun localhost), simpan langsung ke disk lokal persisten (`STORAGE_LOCAL_DIR`)
+  //    agar selesai dalam hitungan milidetik tanpa round-trip lintas negara & hemat kuota 1 GB Supabase.
+  if (shouldUseSupabaseUpload() && serviceKey) {
     await ensureSupabaseBucket(supabaseUrl, serviceKey);
 
     const uploadRes = await fetch(
@@ -461,10 +483,16 @@ export async function uploadFileToStorage(
   }
 
   // 2. Penyimpanan Lokal Persisten (`STORAGE_LOCAL_DIR/<folder>/...` di VPS atau `storage_uploads/` di lokal)
-  const uploadDir = path.join(getLocalUploadsRoot(), folder);
+  const uploadDir = path.join(
+    /* turbopackIgnore: true */ getLocalUploadsRoot(),
+    folder,
+  );
   await mkdir(uploadDir, { recursive: true });
 
-  const localFilePath = path.join(uploadDir, uniqueFileName);
+  const localFilePath = path.join(
+    /* turbopackIgnore: true */ uploadDir,
+    uniqueFileName,
+  );
   await writeFile(localFilePath, buffer);
 
   return {
@@ -492,12 +520,15 @@ export async function deleteFileFromStorage(
     const relativeSubpath = url.replace(/^\/uploads\//, "");
     const roots = [
       getLocalUploadsRoot(),
-      path.resolve(process.cwd(), "public", "uploads"),
+      path.resolve(/* turbopackIgnore: true */ process.cwd(), "public", "uploads"),
     ];
     let deletedAny = false;
 
     for (const uploadsRoot of roots) {
-      const targetPath = path.resolve(uploadsRoot, relativeSubpath);
+      const targetPath = path.resolve(
+        /* turbopackIgnore: true */ uploadsRoot,
+        relativeSubpath,
+      );
       if (
         !targetPath.startsWith(uploadsRoot + path.sep) ||
         targetPath === uploadsRoot

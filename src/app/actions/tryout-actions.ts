@@ -5,6 +5,7 @@ import { z } from "zod";
 import { requireAdminUser, requireAuthUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/prisma";
 import { rateLimit } from "@/lib/rate-limit";
+import { hasFullTryoutAccess } from "@/lib/subscription-access";
 import {
   deleteFileFromStorage,
   deleteFilesFromStorage,
@@ -720,6 +721,11 @@ export async function startTryoutAttemptAction(params: {
   const tryout = await prisma.tryout.findUnique({
     where: { id: params.tryoutId },
     include: {
+      planItems: {
+        where: { plan: { isActive: true, coversAll: false } },
+        select: { id: true },
+        take: 1,
+      },
       questions: {
         orderBy: { sortOrder: "asc" },
         select: { id: true },
@@ -729,6 +735,17 @@ export async function startTryoutAttemptAction(params: {
 
   if (!tryout || (!tryout.isPublished && user.role !== "ADMIN")) {
     return { ok: false, error: "Paket tryout tidak ditemukan." };
+  }
+
+  const fullAccess = hasFullTryoutAccess(user, tryout.id);
+  const isFreeConditionalTryout = tryout.planItems.length > 0;
+
+  if (!fullAccess && isFreeConditionalTryout) {
+    return {
+      ok: false,
+      error:
+        "Akses tryout gratis ini terkunci. Silakan penuhi persyaratan dan tunggu Admin menekan Accept terlebih dahulu.",
+    };
   }
 
   const now = new Date();
@@ -757,7 +774,7 @@ export async function startTryoutAttemptAction(params: {
 
   const freeLimit = tryout.freeQuestionLimit ?? tryout.questions.length;
   const accessibleQuestionIds = tryout.questions
-    .filter((_, idx) => user.isPremium || idx + 1 <= freeLimit)
+    .filter((_, idx) => fullAccess || idx + 1 <= freeLimit)
     .map((q) => q.id);
 
   const deadlineAt = new Date(
@@ -807,6 +824,11 @@ export async function submitTryoutAttemptAction(params: {
   const tryout = await prisma.tryout.findUnique({
     where: { id: params.tryoutId },
     include: {
+      planItems: {
+        where: { plan: { isActive: true, coversAll: false } },
+        select: { id: true },
+        take: 1,
+      },
       questions: {
         orderBy: { sortOrder: "asc" },
         include: {
@@ -822,10 +844,18 @@ export async function submitTryoutAttemptAction(params: {
     return { ok: false, error: "Paket tryout tidak ditemukan." };
   }
 
+  const fullAccess = hasFullTryoutAccess(user, tryout.id);
+  if (!fullAccess && tryout.planItems.length > 0) {
+    return {
+      ok: false,
+      error:
+        "Akses tryout gratis ini terkunci sampai persyaratan Anda diperiksa dan di-Accept oleh Admin.",
+    };
+  }
   const freeLimit = tryout.freeQuestionLimit ?? tryout.questions.length;
   // Hanya nilai soal yang memang berhak diakses peserta (anti-manipulasi jawaban soal terkunci)
   const accessibleQuestions = tryout.questions.filter(
-    (q, idx) => user.isPremium || idx + 1 <= freeLimit,
+    (_q, idx) => fullAccess || idx + 1 <= freeLimit,
   );
 
   let totalScore = 0;

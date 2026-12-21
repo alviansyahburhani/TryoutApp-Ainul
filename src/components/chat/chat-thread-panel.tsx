@@ -14,7 +14,11 @@ import {
   getOrderStatusBadge,
   type AdminOrderItem,
 } from "@/components/billing/billing-types";
-import { uploadFileClient } from "@/lib/client-upload";
+import {
+  compressImageFileToWebp,
+  uploadFileClient,
+  validateClientImageFile,
+} from "@/lib/client-upload";
 import {
   formatChatDayDivider,
   formatChatTimeShort,
@@ -56,10 +60,19 @@ export function ChatThreadPanel({
 
   const [text, setText] = useState("");
   const [stagedImageUrl, setStagedImageUrl] = useState<string | null>(null);
+  const [localPreviewUrl, setLocalPreviewUrl] = useState<string | null>(null);
   const [stagedFileName, setStagedFileName] = useState<string>("");
   const [uploadingImage, setUploadingImage] = useState(false);
   const [sending, setSending] = useState(false);
   const [composerError, setComposerError] = useState<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (localPreviewUrl) {
+        URL.revokeObjectURL(localPreviewUrl);
+      }
+    };
+  }, [localPreviewUrl]);
 
   // Auto-scroll ke pesan paling bawah saat pertama buka atau ada pesan baru masuk
   useEffect(() => {
@@ -83,16 +96,32 @@ export function ChatThreadPanel({
 
   async function uploadImageFile(file: File) {
     setComposerError(null);
+    setStagedImageUrl(null);
+
+    const validationErr = await validateClientImageFile(file);
+    if (validationErr) {
+      setLocalPreviewUrl(null);
+      setComposerError(validationErr);
+      return;
+    }
+
+    // Preview langsung tampil instan (0 ms) ala WhatsApp sebelum upload selesai
+    setLocalPreviewUrl(URL.createObjectURL(file));
+    setStagedFileName(file.name || "lampiran-gambar.jpg");
     setUploadingImage(true);
     try {
-      const res = await uploadFileClient({ file, folder: "proofs" });
+      const compressed = await compressImageFileToWebp(file, 1280, 0.74);
+      const res = await uploadFileClient({ file: compressed, folder: "proofs" });
       if (!res.ok) {
+        setLocalPreviewUrl(null);
+        setStagedFileName("");
         setComposerError(res.error);
         return;
       }
       setStagedImageUrl(res.url);
-      setStagedFileName(file.name || "lampiran-gambar.png");
     } catch {
+      setLocalPreviewUrl(null);
+      setStagedFileName("");
       setComposerError(
         "Terjadi kesalahan jaringan saat mengunggah gambar.",
       );
@@ -138,6 +167,7 @@ export function ChatThreadPanel({
     // Bersihkan input lebih dulu agar responsif (Optimistic feel)
     setText("");
     setStagedImageUrl(null);
+    setLocalPreviewUrl(null);
     setStagedFileName("");
 
     const ok = await onSendMessage({
@@ -402,20 +432,26 @@ export function ChatThreadPanel({
           </div>
         )}
 
-        {/* Preview Gambar yang Akan Dikirim */}
-        {stagedImageUrl && (
+        {/* Preview Gambar Instan Ala WhatsApp */}
+        {(localPreviewUrl || stagedImageUrl) && (
           <div className="mb-2.5 flex items-center justify-between gap-3 rounded-2xl border border-sky-200 bg-sky-50/70 p-2.5">
             <div className="flex min-w-0 items-center gap-3">
               <img
-                src={stagedImageUrl}
+                src={localPreviewUrl || stagedImageUrl || ""}
                 alt="Preview lampiran"
-                className="h-12 w-12 shrink-0 rounded-xl border border-slate-200 bg-white object-cover"
+                className={`h-12 w-12 shrink-0 rounded-xl border border-slate-200 bg-white object-cover ${
+                  uploadingImage ? "opacity-70" : "opacity-100"
+                }`}
               />
               <div className="min-w-0">
                 <p className="truncate text-xs font-extrabold text-slate-900">
                   {stagedFileName || "Gambar siap dikirim"}
                 </p>
-                {willAutoAttachAsProof ? (
+                {uploadingImage ? (
+                  <p className="text-[11px] font-bold text-[#0c4f82]">
+                    Menyiapkan gambar...
+                  </p>
+                ) : willAutoAttachAsProof ? (
                   <p className="text-[11px] font-bold text-emerald-700">
                     Otomatis ditautkan sebagai Bukti Bayar #
                     {activeOrder?.invoiceNo} (Menunggu Accept)
@@ -431,6 +467,7 @@ export function ChatThreadPanel({
               type="button"
               onClick={() => {
                 setStagedImageUrl(null);
+                setLocalPreviewUrl(null);
                 setStagedFileName("");
               }}
               aria-label="Batalkan gambar"

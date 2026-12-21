@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { PRO_SUBSCRIPTION_WHERE } from "@/lib/subscription-access";
 import { syncExpiredBillingRecords } from "@/lib/billing-domain";
 import { getLandingHeroConfig } from "@/app/actions/landing-actions";
 import type { BannerSlideItem } from "@/components/dashboard/hero-banner";
@@ -103,13 +104,17 @@ export async function loadAdminDashboardFullData(): Promise<AdminDashboardFullDa
           email: true,
           createdAt: true,
           subscriptions: {
+            where: PRO_SUBSCRIPTION_WHERE,
             select: { id: true },
             take: 1,
           },
         },
       }),
       prisma.order.findMany({
-        where: { status: "PAID" },
+        where: {
+          status: "PAID",
+          totalAmount: { gt: 0 },
+        },
         select: {
           id: true,
           totalAmount: true,
@@ -120,6 +125,7 @@ export async function loadAdminDashboardFullData(): Promise<AdminDashboardFullDa
       prisma.subscription.findMany({
         where: {
           user: { role: "PARTICIPANT" },
+          ...PRO_SUBSCRIPTION_WHERE,
         },
         orderBy: { endsAt: "asc" },
         select: {

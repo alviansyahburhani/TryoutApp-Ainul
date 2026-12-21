@@ -31,6 +31,10 @@ import {
   QuestionListBuilder,
   validateQuestionDrafts,
 } from "@/components/tryouts/question-list-builder";
+import {
+  FreeTryoutRequirementsModal,
+  type FreeTryoutClaimInfo,
+} from "@/components/tryouts/free-tryout-requirements-modal";
 
 export type CatalogQuestionInfo = {
   id: string;
@@ -54,6 +58,11 @@ export type CatalogTryoutItem = {
   questions: CatalogQuestionInfo[];
   isPublished: boolean;
   themeIdx: number;
+  freePlanId?: string | null;
+  freePlanName?: string | null;
+  freeAccessStatus?: "AVAILABLE" | "WAITING" | "ACTIVE" | "PRO" | null;
+  freeAccessEndsAtLabel?: string | null;
+  freeClaimInfo?: FreeTryoutClaimInfo | null;
 };
 
 type CoverUploadState = {
@@ -383,6 +392,10 @@ export function TryoutsCatalog({
   const [confirmDeleteTryout, setConfirmDeleteTryout] =
     useState<CatalogTryoutItem | null>(null);
 
+  // Modal Popup Persyaratan Akses Gratis saat klik Mulai Tryout
+  const [requirementsModalTryout, setRequirementsModalTryout] =
+    useState<CatalogTryoutItem | null>(null);
+
   // State Gambar Cover Card Biru
   const [createCover, setCreateCover] = useState<CoverUploadState>({
     url: "",
@@ -607,13 +620,16 @@ export function TryoutsCatalog({
       {/* Grid Kartu Paket Tryout */}
       {filteredTryouts.length > 0 ? (
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {filteredTryouts.map((to) => (
+          {filteredTryouts.map((to) => {
+            const isFreeProgram = Boolean(to.freePlanId);
+
+            return (
             <article
               key={to.id}
               className="relative flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white shadow-xs transition hover:-translate-y-0.5 hover:shadow-md"
             >
               <div>
-                {/* Header Gradasi Biru Kartu + Pita Lipat 3D di Kiri Atas */}
+                {/* Header Gradasi Kartu + Pita Lipat 3D di Kiri Atas + Pita FREE ACCESS di Kanan Atas */}
                 <div className="relative h-36">
                   <div className="absolute top-3.5 -left-2 z-20 select-none">
                     <div className="flex items-center rounded-r-full bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_58%,#B88928_100%)] px-3.5 py-1 text-[11px] font-extrabold tracking-wide text-[#04182b] shadow-[0_4px_10px_rgba(215,174,70,0.4)]">
@@ -625,9 +641,22 @@ export function TryoutsCatalog({
                     />
                   </div>
 
-                  {/* Area Dalam Cover Biru */}
+                  {isFreeProgram && (
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute top-0 right-0 z-20 h-24 w-24 overflow-hidden rounded-tr-2xl"
+                    >
+                      <div className="absolute top-[19px] -right-[40px] w-[144px] rotate-45 bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_58%,#B88928_100%)] py-1 text-center text-[8.5px] font-black tracking-[0.12em] text-[#04182b] uppercase shadow-md">
+                        FREE ACCESS
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Area Dalam Cover */}
                   <div
-                    className={`relative flex h-full flex-col justify-between overflow-hidden rounded-t-2xl p-4 text-white ${CARD_GRADIENTS[to.themeIdx % 3]}`}
+                    className={`relative flex h-full flex-col justify-between overflow-hidden rounded-t-2xl p-4 text-white ${
+                      CARD_GRADIENTS[to.themeIdx % 3]
+                    }`}
                   >
                     {to.coverUrl && (
                       <div
@@ -643,8 +672,12 @@ export function TryoutsCatalog({
                       </div>
                     )}
 
-                    {/* Baris Atas Kanan */}
-                    <div className="relative z-10 flex items-center justify-end gap-2">
+                    {/* Baris Atas Kanan (Digeser pr-12 bila ada pita FREE ACCESS agar tidak bertumpuk) */}
+                    <div
+                      className={`relative z-10 flex items-center justify-end gap-2 ${
+                        isFreeProgram ? "pr-12" : ""
+                      }`}
+                    >
                       {isAdmin ? (
                         <button
                           type="button"
@@ -683,9 +716,11 @@ export function TryoutsCatalog({
                     <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700">
                       {to.durationMinutes} Menit
                     </span>
-                    <span className="rounded-md bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-900">
-                      Gratis s/d Soal {to.freeQuestionLimit}
-                    </span>
+                    {!isFreeProgram && (
+                      <span className="rounded-md bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+                        Gratis s/d Soal {to.freeQuestionLimit}
+                      </span>
+                    )}
                   </div>
 
                   <h2 className="line-clamp-1 text-xs leading-relaxed font-extrabold text-slate-900">
@@ -822,6 +857,15 @@ export function TryoutsCatalog({
                       <span>Hapus</span>
                     </button>
                   </div>
+                  {to.freeClaimInfo && (
+                    <button
+                      type="button"
+                      onClick={() => setRequirementsModalTryout(to)}
+                      className="mt-2 flex h-8 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-slate-100 px-2.5 text-[11px] font-extrabold text-slate-800 transition hover:bg-slate-200"
+                    >
+                      <span>Lihat Popup Persyaratan Peserta</span>
+                    </button>
+                  )}
                 </div>
               ) : (
                 <div className="mt-2 flex items-center justify-between border-t border-slate-100 px-4 py-3">
@@ -839,17 +883,31 @@ export function TryoutsCatalog({
                     </div>
                   </div>
 
-                  <Link
-                    href={`/dashboard/tryouts/${to.slug}`}
-                    aria-label={`Mulai ${to.title}`}
-                    className="rounded-full bg-[#0c4f82] px-4 py-1.5 text-[11px] font-bold text-white shadow-xs transition hover:bg-[#072c4d]"
-                  >
-                    Mulai Tryout
-                  </Link>
+                  {to.freeClaimInfo &&
+                  (to.freeAccessStatus === "AVAILABLE" ||
+                    to.freeAccessStatus === "WAITING") ? (
+                    <button
+                      type="button"
+                      onClick={() => setRequirementsModalTryout(to)}
+                      aria-label={`Mulai ${to.title}`}
+                      className="shrink-0 cursor-pointer rounded-full bg-[#0c4f82] px-4 py-1.5 text-[11px] font-bold text-white shadow-xs transition hover:bg-[#072c4d]"
+                    >
+                      Mulai Tryout
+                    </button>
+                  ) : (
+                    <Link
+                      href={`/dashboard/tryouts/${to.slug}`}
+                      aria-label={`Mulai ${to.title}`}
+                      className="shrink-0 rounded-full bg-[#0c4f82] px-4 py-1.5 text-[11px] font-bold text-white shadow-xs transition hover:bg-[#072c4d]"
+                    >
+                      Mulai Tryout
+                    </Link>
+                  )}
                 </div>
               )}
             </article>
-          ))}
+            );
+          })}
         </div>
       ) : (
         <div className="rounded-3xl border border-slate-200 bg-white p-10 text-center shadow-xs">
@@ -1479,6 +1537,17 @@ export function TryoutsCatalog({
             </form>
           </div>
         </div>
+      )}
+
+      {/* ==================== MODAL POPUP PERSYARATAN TRYOUT GRATIS BERSYARAT ==================== */}
+      {requirementsModalTryout && requirementsModalTryout.freeClaimInfo && (
+        <FreeTryoutRequirementsModal
+          key={`${requirementsModalTryout.id}-${requirementsModalTryout.freeClaimInfo.planId}`}
+          tryoutTitle={requirementsModalTryout.title}
+          claimInfo={requirementsModalTryout.freeClaimInfo}
+          isAdminPreview={isAdmin}
+          onClose={() => setRequirementsModalTryout(null)}
+        />
       )}
     </div>
   );

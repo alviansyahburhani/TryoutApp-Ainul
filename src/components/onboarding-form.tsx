@@ -20,9 +20,11 @@ export type InitialProfileData = {
 export function OnboardingForm({
   initialData,
   mode = "onboarding",
+  nextPath = "/dashboard",
 }: {
   initialData: InitialProfileData;
   mode?: "onboarding" | "edit";
+  nextPath?: string;
 }) {
   const [state, formAction, isPending] = useActionState(
     saveProfileAction,
@@ -84,6 +86,7 @@ export function OnboardingForm({
 
       <form action={formAction} noValidate className="mt-5 space-y-4">
         <input type="hidden" name="mode" value={mode} />
+        <input type="hidden" name="nextPath" value={nextPath} />
 
         {/* 1. Nama Lengkap * */}
         <div>

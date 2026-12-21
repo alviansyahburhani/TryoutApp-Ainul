@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
+import { PRO_SUBSCRIPTION_WHERE } from "@/lib/subscription-access";
 import {
   getTotalUnreadChatsCount,
   loadAdminChatWorkspaceData,
@@ -29,7 +30,11 @@ export async function GET(request: Request) {
         role: true,
         isBanned: true,
         subscriptions: {
-          where: { status: "ACTIVE", endsAt: { gt: new Date() } },
+          where: {
+            status: "ACTIVE",
+            endsAt: { gt: new Date() },
+            ...PRO_SUBSCRIPTION_WHERE,
+          },
           orderBy: { endsAt: "desc" },
           take: 1,
           select: {

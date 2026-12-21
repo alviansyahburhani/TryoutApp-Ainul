@@ -24,6 +24,7 @@ import {
   type BillingSubTab,
   type BillingSummaryStats,
   type ParticipantOptionItem,
+  type PlanTryoutOptionItem,
 } from "@/components/billing/billing-types";
 import { SubVerifikasiOrders } from "@/components/billing/sub-verifikasi-orders";
 import { SubKelolaPaket } from "@/components/billing/sub-kelola-paket";
@@ -37,6 +38,7 @@ export function AdminBillingShell({
   plans,
   methods,
   participants,
+  tryoutOptions = [],
 }: {
   activeSubTab?: BillingSubTab;
   summary: BillingSummaryStats;
@@ -44,6 +46,7 @@ export function AdminBillingShell({
   plans: AdminPlanItem[];
   methods: AdminPaymentMethodItem[];
   participants: ParticipantOptionItem[];
+  tryoutOptions?: PlanTryoutOptionItem[];
 }) {
   const router = useRouter();
   const [isBusy, setIsBusy] = useState(false);
@@ -197,6 +200,7 @@ export function AdminBillingShell({
       {activeSubTab === "paket" && (
         <SubKelolaPaket
           plans={plans}
+          tryoutOptions={tryoutOptions}
           onSavePlan={(payload) =>
             executeBillingAction(() => savePlanAction(payload))
           }

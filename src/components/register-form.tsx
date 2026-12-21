@@ -10,7 +10,15 @@ import {
 
 const initialState: ActionState = {};
 
-export function RegisterForm() {
+export function RegisterForm({ nextPath = "/dashboard" }: { nextPath?: string }) {
+  const onboardingRedirect =
+    nextPath && nextPath !== "/dashboard"
+      ? `/onboarding?next=${encodeURIComponent(nextPath)}`
+      : "/dashboard";
+  const signInHref =
+    nextPath && nextPath !== "/dashboard"
+      ? `/login?callbackUrl=${encodeURIComponent(nextPath)}`
+      : "/login";
   const [state, formAction, isPending] = useActionState(
     registerUserAction,
     initialState,
@@ -51,6 +59,7 @@ export function RegisterForm() {
       )}
 
       <form action={formAction} noValidate className="mt-6 space-y-3.5">
+        <input type="hidden" name="callbackUrl" value={onboardingRedirect} />
         {/* Nama Lengkap */}
         <div>
           <label htmlFor="register-name" className="sr-only">
@@ -339,7 +348,7 @@ export function RegisterForm() {
 
       {/* Daftar cepat dengan Google */}
       <form action={loginWithGoogleAction}>
-        <input type="hidden" name="callbackUrl" value="/dashboard" />
+        <input type="hidden" name="callbackUrl" value={onboardingRedirect} />
         <button
           type="submit"
           className="flex h-12 w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-800 transition hover:bg-slate-50"
@@ -369,7 +378,7 @@ export function RegisterForm() {
       <p className="mt-6 text-center text-xs text-slate-600">
         Already have an account?{" "}
         <Link
-          href="/login"
+          href={signInHref}
           className="font-bold text-[#072c4d] underline-offset-2 hover:underline"
         >
           Sign in

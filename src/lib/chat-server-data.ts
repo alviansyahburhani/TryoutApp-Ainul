@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { PRO_SUBSCRIPTION_WHERE } from "@/lib/subscription-access";
 import { syncExpiredBillingRecords } from "@/lib/billing-domain";
 import type { AdminOrderItem } from "@/components/billing/billing-types";
 import type {
@@ -250,7 +251,11 @@ export async function loadAdminChatWorkspaceData(params: {
           whatsapp: true,
           institution: true,
           subscriptions: {
-            where: { status: "ACTIVE", endsAt: { gt: now } },
+            where: {
+              status: "ACTIVE",
+              endsAt: { gt: now },
+              ...PRO_SUBSCRIPTION_WHERE,
+            },
             orderBy: { endsAt: "desc" },
             take: 1,
             select: {
@@ -315,9 +320,13 @@ export async function loadAdminChatWorkspaceData(params: {
 
     let previewText = "Belum ada percakapan";
     if (lastMsg?.type === "PAYMENT_PROOF") {
-      previewText = lastMsg.body
-        ? `Bukti Bayar: ${lastMsg.body}`
-        : "Mengirim foto bukti pembayaran";
+      if (lastMsg.body?.startsWith("Klaim Akses Tryout Gratis")) {
+        previewText = lastMsg.body.split("\n")[0];
+      } else {
+        previewText = lastMsg.body
+          ? `Bukti Bayar: ${lastMsg.body.split("\n")[0]}`
+          : "Mengirim foto bukti pembayaran";
+      }
     } else if (lastMsg?.type === "IMAGE") {
       previewText = lastMsg.body
         ? `Foto: ${lastMsg.body}`

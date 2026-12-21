@@ -1,11 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import {
   formatBillingDateOnly,
   formatPlanDurationLabel,
   formatRupiah,
   getOrderStatusBadge,
+  isLifetimeDate,
+  isLifetimeDuration,
   type AdminOrderItem,
 } from "@/components/billing/billing-types";
 import { formatChatTimeShort, type ChatMessageItem } from "@/components/chat/chat-types";
@@ -28,6 +31,7 @@ export function ActiveOrderTopStrip({
   const [payInfoOpen, setPayInfoOpen] = useState(false);
   const [copiedAccount, setCopiedAccount] = useState(false);
   const badge = getOrderStatusBadge(order.status);
+  const isFreeClaim = order.totalAmount === 0;
 
   async function handleCopyAccount() {
     if (!order.paymentAccountNumber) return;
@@ -43,11 +47,10 @@ export function ActiveOrderTopStrip({
   return (
     <>
       <div
-        className={`border-b px-4 py-3 text-xs sm:px-5 ${
-          order.status === "WAITING_VERIFICATION"
-            ? "border-amber-200 bg-amber-50/80"
-            : "border-sky-200 bg-sky-50/75"
-        }`}
+        className={`border-b px-4 py-3 text-xs sm:px-5 ${order.status === "WAITING_VERIFICATION"
+          ? "border-amber-200 bg-amber-50/80"
+          : "border-sky-200 bg-sky-50/75"
+          }`}
       >
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="min-w-0">
@@ -55,13 +58,22 @@ export function ActiveOrderTopStrip({
               <span className="font-mono font-extrabold text-[#072c4d]">
                 #{order.invoiceNo}
               </span>
+              {isFreeClaim && (
+                <span className="inline-block rounded-md border border-slate-300 bg-slate-200 px-2 py-0.5 text-[9px] font-black tracking-wider text-slate-800 uppercase">
+                  Klaim Gratis (Syarat)
+                </span>
+              )}
               <span
                 className={`inline-block rounded-full px-2.5 py-0.5 text-[10px] font-extrabold whitespace-nowrap ${badge.className}`}
               >
                 {badge.label}
               </span>
               <span className="font-bold text-slate-800">
-                {order.planName} ({formatRupiah(order.totalAmount)})
+                {order.planName} (
+                {isFreeClaim
+                  ? "Rp 0 • Gratis"
+                  : formatRupiah(order.totalAmount)}
+                )
               </span>
             </div>
 
@@ -73,6 +85,11 @@ export function ActiveOrderTopStrip({
                     chat bawah, status otomatis berubah menjadi{" "}
                     <strong className="text-amber-900">Menunggu Accept</strong>.
                   </>
+                ) : isFreeClaim ? (
+                  <>
+                    Bukti persyaratan klaim gratis Anda sudah diterima dan sedang
+                    diperiksa oleh Admin.
+                  </>
                 ) : (
                   <>
                     Bukti pembayaran Anda sudah diterima dan sedang diperiksa
@@ -80,11 +97,20 @@ export function ActiveOrderTopStrip({
                   </>
                 )
               ) : order.status === "WAITING_VERIFICATION" ? (
-                <>
-                  Peserta telah mengirim foto bukti bayar. Silakan periksa lalu
-                  klik <strong className="text-emerald-800">Accept</strong>{" "}
-                  untuk mengaktifkan paket &amp; menerbitkan Invoice PDF.
-                </>
+                isFreeClaim ? (
+                  <>
+                    Peserta telah mengirim foto bukti syarat klaim gratis.
+                    Silakan periksa lalu klik{" "}
+                    <strong className="text-emerald-800">Accept</strong> untuk
+                    membuka akses paket tryout terkait.
+                  </>
+                ) : (
+                  <>
+                    Peserta telah mengirim foto bukti bayar. Silakan periksa lalu
+                    klik <strong className="text-emerald-800">Accept</strong>{" "}
+                    untuk mengaktifkan paket &amp; menerbitkan Invoice PDF.
+                  </>
+                )
               ) : (
                 <>
                   Peserta sedang dalam masa batas waktu pembayaran 24 jam (
@@ -111,12 +137,14 @@ export function ActiveOrderTopStrip({
                 onClick={() =>
                   onOpenProof(
                     order.proofUrl!,
-                    `Bukti Pembayaran #${order.invoiceNo} — ${order.userName}`,
+                    isFreeClaim
+                      ? `Bukti Syarat Klaim Gratis #${order.invoiceNo} — ${order.userName}`
+                      : `Bukti Pembayaran #${order.invoiceNo} — ${order.userName}`,
                   )
                 }
                 className="h-8 cursor-pointer rounded-xl border border-slate-300 bg-white px-3 text-[11px] font-extrabold whitespace-nowrap text-slate-800 transition hover:bg-slate-50"
               >
-                Lihat Bukti
+                {isFreeClaim ? "Lihat Bukti Syarat" : "Lihat Bukti"}
               </button>
             )}
 
@@ -145,7 +173,7 @@ export function ActiveOrderTopStrip({
                 </>
               )}
 
-            {order.status === "PAID" && (
+            {order.status === "PAID" && !isFreeClaim && (
               <button
                 type="button"
                 onClick={() => onOpenInvoice(order)}
@@ -283,18 +311,22 @@ export function SystemOrderBubbleCard({
     );
   }
 
+  const isFreeClaim = order.totalAmount === 0;
   const isApprovalMsg =
     rawBody.startsWith("Pembayaran Disetujui") ||
+    rawBody.startsWith("Klaim Akses Gratis Disetujui") ||
     rawBody.startsWith("Paket Pro Diaktifkan") ||
     rawBody.startsWith("Aktivasi Paket Pro oleh Admin");
-  const isRejectMsg = rawBody.startsWith("Verifikasi Pembayaran Ditolak");
+  const isRejectMsg =
+    rawBody.startsWith("Verifikasi Pembayaran Ditolak") ||
+    rawBody.startsWith("Verifikasi Syarat Klaim Gratis Ditolak");
 
-  // 1. Kartu Invoice Resmi LUNAS (Saat di-Accept Admin / Diberi Paket Ber-Invoice)
+  // 1. Kartu Invoice Resmi LUNAS / Klaim Gratis Disetujui (Tema Silver Slate)
   if (isApprovalMsg && order.status === "PAID") {
     return (
       <div className="my-3 flex justify-center">
-        <div className="w-full max-w-md overflow-hidden rounded-2xl border border-emerald-300 bg-gradient-to-br from-emerald-50 via-white to-emerald-50/60 shadow-xs">
-          <div className="flex items-center justify-between gap-2 border-b border-emerald-200/80 bg-emerald-600 px-4 py-2.5 text-white">
+        <div className="w-full max-w-md overflow-hidden rounded-2xl border border-slate-300 bg-gradient-to-br from-slate-100 via-white to-slate-50 shadow-xs">
+          <div className="flex items-center justify-between gap-2 border-b border-slate-700 bg-[linear-gradient(135deg,#1E293B_0%,#334155_100%)] px-4 py-2.5 text-white">
             <div className="flex items-center gap-2">
               <svg
                 className="h-4 w-4 shrink-0"
@@ -311,10 +343,12 @@ export function SystemOrderBubbleCard({
                 />
               </svg>
               <span className="text-xs font-extrabold">
-                Pembayaran Disetujui • LUNAS
+                {isFreeClaim
+                  ? "Klaim Akses Gratis Disetujui • AKTIF"
+                  : "Pembayaran Disetujui • LUNAS"}
               </span>
             </div>
-            <span className="font-mono text-[11px] font-bold text-emerald-50">
+            <span className="font-mono text-[11px] font-bold text-slate-200">
               #{order.invoiceNo}
             </span>
           </div>
@@ -327,41 +361,57 @@ export function SystemOrderBubbleCard({
               </span>
             </div>
             <div className="flex items-center justify-between gap-2">
-              <span className="text-slate-500">Total Pembayaran</span>
-              <span className="font-black text-emerald-700">
-                {formatRupiah(order.totalAmount)}
+              <span className="text-slate-500">
+                {isFreeClaim ? "Jenis Akses" : "Total Pembayaran"}
+              </span>
+              <span className="font-black text-slate-800">
+                {isFreeClaim
+                  ? "Rp 0 (Tryout Gratis)"
+                  : formatRupiah(order.totalAmount)}
               </span>
             </div>
             {order.subscriptionEndsAtIso && (
               <div className="flex items-center justify-between gap-2">
                 <span className="text-slate-500">Berlaku Sampai</span>
                 <span className="font-bold text-slate-800">
-                  {formatBillingDateOnly(order.subscriptionEndsAtIso)}
+                  {isLifetimeDuration(order.planDurationDays) ||
+                    isLifetimeDate(order.subscriptionEndsAtIso)
+                    ? "Lifetime Access"
+                    : formatBillingDateOnly(order.subscriptionEndsAtIso)}
                 </span>
               </div>
             )}
 
             <div className="pt-2">
-              <button
-                type="button"
-                onClick={() => onOpenInvoice(order)}
-                className="flex h-9 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#072c4d] px-4 text-xs font-extrabold text-white shadow-2xs transition hover:bg-[#04182b]"
-              >
-                <svg
-                  className="h-4 w-4 shrink-0"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  aria-hidden="true"
+              {isFreeClaim ? (
+                <Link
+                  href="/dashboard/tryouts"
+                  className="flex h-9 w-full items-center justify-center gap-2 rounded-xl bg-[#1E293B] px-4 text-xs font-extrabold text-white shadow-2xs transition hover:bg-[#0F172A]"
                 >
-                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                  <polyline points="14 2 14 8 20 8" />
-                  <line x1="12" y1="18" x2="12" y2="12" />
-                  <polyline points="9 15 12 18 15 15" />
-                </svg>
-                <span>Lihat &amp; Download Invoice (PDF)</span>
-              </button>
+                  <span>Buka Menu Simulasi Tryout</span>
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onOpenInvoice(order)}
+                  className="flex h-9 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#072c4d] px-4 text-xs font-extrabold text-white shadow-2xs transition hover:bg-[#04182b]"
+                >
+                  <svg
+                    className="h-4 w-4 shrink-0"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    aria-hidden="true"
+                  >
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                    <polyline points="14 2 14 8 20 8" />
+                    <line x1="12" y1="18" x2="12" y2="12" />
+                    <polyline points="9 15 12 18 15 15" />
+                  </svg>
+                  <span>Lihat &amp; Download Invoice (PDF)</span>
+                </button>
+              )}
             </div>
 
             <p className="text-right text-[10px] text-slate-400">
@@ -373,14 +423,16 @@ export function SystemOrderBubbleCard({
     );
   }
 
-  // 2. Kartu Penolakan Bukti Pembayaran
+  // 2. Kartu Penolakan Bukti Pembayaran / Klaim Gratis
   if (isRejectMsg) {
     return (
       <div className="my-3 flex justify-center">
         <div className="w-full max-w-md rounded-2xl border border-red-200 bg-red-50/80 p-4 text-xs text-red-950 shadow-2xs">
           <div className="flex items-center justify-between gap-2 border-b border-red-200/80 pb-2">
             <span className="font-extrabold text-red-800">
-              Verifikasi Pembayaran Ditolak
+              {isFreeClaim
+                ? "Verifikasi Syarat Klaim Gratis Ditolak"
+                : "Verifikasi Pembayaran Ditolak"}
             </span>
             <span className="font-mono text-[11px] font-bold text-red-700">
               #{order.invoiceNo}
@@ -437,7 +489,7 @@ export function SystemOrderBubbleCard({
           )}
         </div>
 
-        {order.status === "PAID" && (
+        {order.status === "PAID" && !isFreeClaim && (
           <button
             type="button"
             onClick={() => onOpenInvoice(order)}

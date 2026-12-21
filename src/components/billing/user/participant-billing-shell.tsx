@@ -6,6 +6,7 @@ import { BrandLoadingOverlay } from "@/components/brand-loading-overlay";
 import {
   cancelParticipantOrderAction,
   checkoutParticipantOrderAction,
+  claimFreeConditionalPlanAction,
 } from "@/app/actions/billing-user-actions";
 import type { DashboardUserSummary } from "@/components/dashboard-shell";
 import {
@@ -29,6 +30,8 @@ export function ParticipantBillingShell({
   plans,
   methods,
   myOrders,
+  activeFreePlanIds = [],
+  initialClaimPlanId = "",
 }: {
   activeSubTab?: UserBillingSubTab;
   isPremium: boolean;
@@ -37,6 +40,8 @@ export function ParticipantBillingShell({
   plans: AdminPlanItem[];
   methods: AdminPaymentMethodItem[];
   myOrders: AdminOrderItem[];
+  activeFreePlanIds?: string[];
+  initialClaimPlanId?: string;
 }) {
   const router = useRouter();
   const [isBusy, setIsBusy] = useState(false);
@@ -45,15 +50,27 @@ export function ParticipantBillingShell({
     text: string;
   } | null>(null);
 
-  const activeOngoingOrder =
+  // Hanya pesanan Paket Pro berbayar (totalAmount > 0) yang menahan checkout Pro baru
+  const activeOngoingProOrder =
     myOrders.find(
-      (o) => o.status === "PENDING" || o.status === "WAITING_VERIFICATION",
+      (o) =>
+        o.totalAmount > 0 &&
+        (o.status === "PENDING" || o.status === "WAITING_VERIFICATION"),
     ) ?? null;
+
+  const waitingFreePlanIds = myOrders
+    .filter(
+      (o) =>
+        o.totalAmount === 0 &&
+        o.status === "WAITING_VERIFICATION" &&
+        Boolean(o.planId),
+    )
+    .map((o) => o.planId);
 
   async function runUserAction(
     fn: () => Promise<{ ok: boolean; message?: string; error?: string }>,
     redirectToOrdersOnSuccess = false,
-  ): Promise<boolean> {
+  ): Promise<{ ok: boolean; message?: string; error?: string }> {
     setFeedback(null);
     setIsBusy(true);
     try {
@@ -67,19 +84,23 @@ export function ParticipantBillingShell({
           router.push("/dashboard/billing/invoice");
         }
         router.refresh();
-        return true;
+        return { ok: true, message: res.message };
       }
+      const errText =
+        res.error || "Terjadi kesalahan saat memproses permintaan.";
       setFeedback({
         type: "error",
-        text: res.error || "Terjadi kesalahan saat memproses permintaan.",
+        text: errText,
       });
-      return false;
+      return { ok: false, error: errText };
     } catch {
+      const netErr =
+        "Koneksi ke server terputus saat memproses permintaan. Periksa jaringan Anda lalu coba lagi.";
       setFeedback({
         type: "error",
-        text: "Terjadi kesalahan jaringan.",
+        text: netErr,
       });
-      return false;
+      return { ok: false, error: netErr };
     } finally {
       setIsBusy(false);
     }
@@ -94,11 +115,10 @@ export function ParticipantBillingShell({
       {feedback && (
         <div
           role="alert"
-          className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-xs font-bold shadow-2xs ${
-            feedback.type === "success"
-              ? "border-emerald-300 bg-emerald-50 text-emerald-900"
-              : "border-red-300 bg-red-50 text-red-900"
-          }`}
+          className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-xs font-bold shadow-2xs ${feedback.type === "success"
+            ? "border-emerald-300 bg-emerald-50 text-emerald-900"
+            : "border-red-300 bg-red-50 text-red-900"
+            }`}
         >
           <span>{feedback.text}</span>
           <button
@@ -117,16 +137,25 @@ export function ParticipantBillingShell({
           isPremium={isPremium}
           isLifetimePro={Boolean(
             activeSubscription &&
-              (isLifetimeDuration(activeSubscription.durationDays) ||
-                isLifetimeDate(activeSubscription.endsAtIso)),
+            (isLifetimeDuration(activeSubscription.durationDays) ||
+              isLifetimeDate(activeSubscription.endsAtIso)),
           )}
           plans={plans}
           methods={methods}
-          activeOngoingOrder={activeOngoingOrder}
+          activeOngoingOrder={activeOngoingProOrder}
+          activeFreePlanIds={activeFreePlanIds}
+          waitingFreePlanIds={waitingFreePlanIds}
+          initialClaimPlanId={initialClaimPlanId}
           onCheckoutOrder={(payload) =>
             runUserAction(
               () => checkoutParticipantOrderAction(payload),
               true,
+            )
+          }
+          onClaimFreePlan={(payload) =>
+            runUserAction(
+              () => claimFreeConditionalPlanAction(payload),
+              false,
             )
           }
         />
@@ -137,6 +166,9 @@ export function ParticipantBillingShell({
           isPremium={isPremium}
           activeSubscription={activeSubscription}
           userSummary={userSummary}
+          activeFreePlans={plans.filter(
+            (p) => !p.coversAll && activeFreePlanIds.includes(p.id),
+          )}
         />
       )}
 
@@ -151,4 +183,3 @@ export function ParticipantBillingShell({
     </div>
   );
 }
-

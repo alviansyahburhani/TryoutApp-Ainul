@@ -4,9 +4,20 @@ import { prisma } from "@/lib/prisma";
 import { AuthShell } from "@/components/auth-shell";
 import { OnboardingForm } from "@/components/onboarding-form";
 
-export default async function OnboardingPage() {
+export default async function OnboardingPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ next?: string }>;
+}) {
   const session = await auth();
   if (!session?.user?.id) redirect("/login");
+
+  const { next } = await searchParams;
+  const rawNext = (next ?? "").trim();
+  const safeNext =
+    rawNext.startsWith("/") && !rawNext.startsWith("//")
+      ? rawNext
+      : "/dashboard";
 
   const dbUser = await prisma.user.findUnique({
     where: { id: session.user.id },
@@ -23,9 +34,9 @@ export default async function OnboardingPage() {
 
   if (!dbUser) redirect("/login");
 
-  // Jika profil sudah pernah dilengkapi, langsung arahkan ke dashboard
+  // Jika profil sudah pernah dilengkapi, langsung arahkan ke tujuan (mis. /dashboard/billing?claim=...)
   if (dbUser.profileCompletedAt) {
-    redirect("/dashboard");
+    redirect(safeNext);
   }
 
   const whatsappLocal = dbUser.whatsapp?.startsWith("62")
@@ -39,6 +50,7 @@ export default async function OnboardingPage() {
     >
       <OnboardingForm
         mode="onboarding"
+        nextPath={safeNext}
         initialData={{
           name: dbUser.name ?? "",
           email: dbUser.email,

@@ -27,29 +27,34 @@ function formatRupiahLanding(amount: number): string {
 }
 
 function buildPlanBullets(plan: LandingPricingPlanItem): string[] {
+  const isFreeConditional = !plan.coversAll && plan.price === 0;
   const customLines = plan.description
     .split(/\r?\n/)
-    .map((line) => line.replace(/^[-•*]\s*/, "").trim())
+    .map((line) => line.replace(/^[-•*✓✔]\s*/, "").trim())
     .filter(Boolean);
 
+  // Jika Admin mengisi poin kustom di Kelola Paket, gunakan 100% murni poin buatan Admin (berlaku untuk semua kartu: Free maupun Pro)
+  if (customLines.length > 0) {
+    return customLines.slice(0, 8);
+  }
+
+  // Fallback otomatis hanya bila kolom poin kartu dikosongkan
   const durationText = isLifetimeDuration(plan.durationDays)
     ? "Lifetime Access"
     : `Masa aktif penuh ${plan.durationDays} hari`;
 
-  if (customLines.length >= 2) {
-    return [durationText, ...customLines.slice(0, 4)];
+  if (isFreeConditional) {
+    return [
+      durationText,
+      plan.tryoutsIncluded > 0
+        ? `Akses penuh ${plan.tryoutsIncluded} Paket Simulasi CAT pilihan`
+        : "Akses penuh Paket Simulasi CAT pilihan",
+      "Penilaian Passing Grade & pembahasan lengkap",
+      "Wajib memenuhi syarat pendaftaran Admin",
+    ];
   }
 
-  const bullets: string[] = [];
-  if (customLines.length === 1) {
-    bullets.push(customLines[0]);
-  }
-  bullets.push(
-    isLifetimeDuration(plan.durationDays)
-      ? "Lifetime Access"
-      : `Masa aktif penuh selama ${plan.durationDays} hari`,
-  );
-
+  const bullets: string[] = [durationText];
   if (plan.coversAll) {
     bullets.push("Buka seluruh bab Modul Materi PDF");
     bullets.push("Buka seluruh soal & pembahasan Simulasi CAT");
@@ -61,9 +66,8 @@ function buildPlanBullets(plan: LandingPricingPlanItem): string[] {
       bullets.push(`Akses ${plan.tryoutsIncluded} Paket Simulasi CAT pilihan`);
     }
   }
-
   bullets.push("Konsultasi langsung di ruang Chat Mentor & Admin");
-  return bullets.slice(0, 5);
+  return bullets;
 }
 
 export function LandingPricingSection({
@@ -160,27 +164,34 @@ export function LandingPricingSection({
           </div>
         ) : (
           <div
-            className={`mt-12 grid grid-cols-1 items-center gap-6 lg:gap-7 ${
-              arrangedPlans.length === 1
-                ? "mx-auto max-w-md"
-                : arrangedPlans.length === 2
-                  ? "mx-auto max-w-3xl md:grid-cols-2"
-                  : "lg:grid-cols-3"
-            }`}
+            className={`mt-12 grid grid-cols-1 items-center gap-6 lg:gap-7 ${arrangedPlans.length === 1
+              ? "mx-auto max-w-md"
+              : arrangedPlans.length === 2
+                ? "mx-auto max-w-3xl md:grid-cols-2"
+                : "lg:grid-cols-3"
+              }`}
           >
             {arrangedPlans.map((plan) => {
               const isFeatured = plan.id === featuredPlanId;
+              const isFreeConditional = !plan.coversAll && plan.price === 0;
               const bullets = buildPlanBullets(plan);
+              const targetAfterAuth = isFreeConditional
+                ? `/dashboard/billing?claim=${encodeURIComponent(plan.id)}`
+                : "/dashboard/billing";
+              const ctaHref = isFreeConditional
+                ? `/login?callbackUrl=${encodeURIComponent(targetAfterAuth)}`
+                : `/register?next=${encodeURIComponent(targetAfterAuth)}`;
 
               return (
                 <article
                   key={plan.id}
                   data-gsap="pricing-card"
-                  className={`relative flex flex-col justify-between overflow-hidden transition-transform duration-300 hover:-translate-y-1.5 ${
-                    isFeatured
-                      ? "rounded-[28px] border-2 border-[#C89B3C] bg-[linear-gradient(145deg,#FFFDF4_0%,#FCE7A2_44%,#DFB448_100%)] px-7 py-9 text-[#04182b] shadow-[0_26px_60px_-15px_rgba(215,174,70,0.45)] sm:px-9 sm:py-11"
+                  className={`relative flex flex-col justify-between overflow-hidden transition-transform duration-300 hover:-translate-y-1.5 ${isFeatured
+                    ? "rounded-[28px] border-2 border-[#C89B3C] bg-[linear-gradient(145deg,#FFFDF4_0%,#FCE7A2_44%,#DFB448_100%)] px-7 py-9 text-[#04182b] shadow-[0_26px_60px_-15px_rgba(215,174,70,0.45)] sm:px-9 sm:py-11"
+                    : isFreeConditional
+                      ? "rounded-[24px] border border-slate-300/35 bg-[linear-gradient(155deg,#1E293B_0%,#334155_54%,#475569_100%)] px-6 py-7 text-white shadow-[0_18px_42px_-15px_rgba(15,23,42,0.38)] ring-1 ring-white/10 sm:px-7 sm:py-8"
                       : "rounded-[24px] border border-white/12 bg-[linear-gradient(160deg,#051e36_0%,#083156_58%,#0c4678_100%)] px-6 py-7 text-white shadow-[0_18px_42px_-15px_rgba(4,24,43,0.3)] sm:px-7 sm:py-8"
-                  }`}
+                    }`}
                 >
                   {/* Pita Sudut MOST POPULAR pada Kartu Emas */}
                   {isFeatured && (
@@ -194,44 +205,68 @@ export function LandingPricingSection({
                     </div>
                   )}
 
+                  {/* Pita Sudut FREE ACCESS Perak pada Kartu Silver Titanium */}
+                  {isFreeConditional && (
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute top-0 right-0 h-28 w-28 overflow-hidden"
+                    >
+                      <div className="absolute top-[24px] -right-[44px] w-[164px] rotate-45 bg-[linear-gradient(135deg,#F8FAFC_0%,#E2E8F0_55%,#CBD5E1_100%)] py-1 text-center text-[9px] font-black tracking-[0.14em] text-[#0F172A] uppercase shadow-md ring-1 ring-white/80">
+                        FREE ACCESS
+                      </div>
+                    </div>
+                  )}
+
                   <div>
+                    {isFreeConditional && (
+                      <span className="mb-2.5 inline-block rounded-full bg-slate-200/15 px-3 py-0.5 text-[10px] font-extrabold tracking-wide text-slate-200 uppercase ring-1 ring-slate-300/35">
+                        Gratis
+                      </span>
+                    )}
+
                     {/* Harga Besar di Atas */}
                     <p
-                      className={`font-black tracking-tight ${
-                        isFeatured
-                          ? "pr-12 text-3xl text-[#04182b] sm:text-[42px] sm:leading-none"
+                      className={`font-black tracking-tight ${isFeatured
+                        ? "pr-12 text-3xl text-[#04182b] sm:text-[42px] sm:leading-none"
+                        : isFreeConditional
+                          ? "pr-12 text-2xl text-slate-50 sm:text-3xl"
                           : "text-2xl text-white sm:text-3xl"
-                      }`}
+                        }`}
                     >
                       {formatRupiahLanding(plan.price)}
                     </p>
 
                     {/* Nama Paket */}
                     <h3
-                      className={`mt-2.5 font-extrabold ${
-                        isFeatured
-                          ? "text-sm text-[#072c4d] sm:text-base"
+                      className={`mt-2.5 font-extrabold ${isFeatured
+                        ? "text-sm text-[#072c4d] sm:text-base"
+                        : isFreeConditional
+                          ? "text-xs text-slate-200 sm:text-sm"
                           : "text-xs text-sky-100 sm:text-sm"
-                      }`}
+                        }`}
                     >
                       {plan.name}
                     </h3>
 
                     {/* Daftar Poin Manfaat Paket */}
                     <ul
-                      className={`mt-6 space-y-2.5 text-xs leading-relaxed ${
-                        isFeatured
-                          ? "font-semibold text-[#04182b]/90 sm:text-[13px]"
+                      className={`mt-6 space-y-2.5 text-xs leading-relaxed ${isFeatured
+                        ? "font-semibold text-[#04182b]/90 sm:text-[13px]"
+                        : isFreeConditional
+                          ? "font-medium text-slate-100/90"
                           : "font-medium text-sky-100/85"
-                      }`}
+                        }`}
                     >
                       {bullets.map((item, idx) => (
                         <li key={idx} className="flex items-start gap-2.5">
                           <span
                             aria-hidden="true"
-                            className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${
-                              isFeatured ? "bg-[#04182b]" : "bg-[#38bdf8]"
-                            }`}
+                            className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${isFeatured
+                              ? "bg-[#04182b]"
+                              : isFreeConditional
+                                ? "bg-slate-300"
+                                : "bg-[#38bdf8]"
+                              }`}
                           />
                           <span>{item}</span>
                         </li>
@@ -239,16 +274,17 @@ export function LandingPricingSection({
                     </ul>
                   </div>
 
-                  {/* Tombol Bawah (Navy Kontras pada Kartu Emas, Putih pada Kartu Samping Biru) */}
+                  {/* Tombol Bawah */}
                   <Link
-                    href="/register"
-                    className={`mt-8 flex w-full items-center justify-center rounded-xl text-xs font-extrabold transition duration-200 ${
-                      isFeatured
-                        ? "h-12 bg-[#04182b] text-[#F3D77D] shadow-md hover:bg-[#072c4d] hover:text-white"
+                    href={ctaHref}
+                    className={`mt-8 flex w-full items-center justify-center rounded-xl text-xs font-extrabold transition duration-200 ${isFeatured
+                      ? "h-12 bg-[#04182b] text-[#F3D77D] shadow-md hover:bg-[#072c4d] hover:text-white"
+                      : isFreeConditional
+                        ? "h-10 bg-[linear-gradient(135deg,#F8FAFC_0%,#E2E8F0_55%,#CBD5E1_100%)] text-[#0F172A] shadow-xs hover:brightness-105"
                         : "h-10 bg-white text-[#072c4d] shadow-xs hover:bg-[#D7AE46] hover:text-[#04182b]"
-                    }`}
+                      }`}
                   >
-                    Pilih Paket Ini
+                    {isFreeConditional ? "Klaim Akses Gratis" : "Pilih Paket Ini"}
                   </Link>
                 </article>
               );
