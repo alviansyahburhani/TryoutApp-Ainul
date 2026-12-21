@@ -78,6 +78,7 @@ export default async function TryoutDetailPage({
         isPublished: tryout.isPublished,
       }}
       questions={questions}
+      userId={user.id}
       isAdmin={isAdmin}
       isPremium={user.isPremium}
     />

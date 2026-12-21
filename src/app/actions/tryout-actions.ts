@@ -682,6 +682,7 @@ export type SubmittedSectionBreakdown = {
 export type SubmitTryoutResult = {
   ok: boolean;
   error?: string;
+  expired?: boolean;
   attemptId?: string;
   totalScore?: number;
   maxPossibleScore?: number;
@@ -732,29 +733,6 @@ export async function startTryoutAttemptAction(params: {
   }
 
   const now = new Date();
-  const existingInProgress = await prisma.tryoutAttempt.findFirst({
-    where: {
-      userId: user.id,
-      tryoutId: tryout.id,
-      status: "ONGOING",
-      deadlineAt: { gt: now },
-    },
-    orderBy: { startedAt: "desc" },
-  });
-
-  if (existingInProgress) {
-    return {
-      ok: true,
-      attemptId: existingInProgress.id,
-      startedAtIso: existingInProgress.startedAt.toISOString(),
-      deadlineAtIso: existingInProgress.deadlineAt.toISOString(),
-    };
-  }
-
-  const prevAttemptCount = await prisma.tryoutAttempt.count({
-    where: { userId: user.id, tryoutId: tryout.id },
-  });
-
   const freeLimit = tryout.freeQuestionLimit ?? tryout.questions.length;
   const accessibleQuestionIds = tryout.questions
     .filter((_, idx) => user.isPremium || idx + 1 <= freeLimit)
@@ -764,27 +742,65 @@ export async function startTryoutAttemptAction(params: {
     now.getTime() + tryout.durationMinutes * 60 * 1000,
   );
 
-  const created = await prisma.tryoutAttempt.create({
-    data: {
-      userId: user.id,
-      tryoutId: tryout.id,
-      attemptNumber: prevAttemptCount + 1,
-      status: "ONGOING",
-      startedAt: now,
-      deadlineAt,
-      score: 0,
-      correctCount: 0,
-      wrongCount: 0,
-      emptyCount: 0,
-      questionOrder: accessibleQuestionIds,
-    },
+  const attempt = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM users WHERE id = ${user.id} FOR UPDATE`;
+
+    // Tutup otomatis attempt ONGOING lama yang batas waktunya sudah lewat
+    await tx.tryoutAttempt.updateMany({
+      where: {
+        userId: user.id,
+        tryoutId: tryout.id,
+        status: "ONGOING",
+        deadlineAt: { lte: now },
+      },
+      data: {
+        status: "FINISHED",
+        finishedAt: now,
+      },
+    });
+
+    const existingInProgress = await tx.tryoutAttempt.findFirst({
+      where: {
+        userId: user.id,
+        tryoutId: tryout.id,
+        status: "ONGOING",
+        deadlineAt: { gt: now },
+      },
+      orderBy: { startedAt: "desc" },
+    });
+
+    if (existingInProgress) {
+      return existingInProgress;
+    }
+
+    const lastAttempt = await tx.tryoutAttempt.findFirst({
+      where: { userId: user.id, tryoutId: tryout.id },
+      orderBy: { attemptNumber: "desc" },
+      select: { attemptNumber: true },
+    });
+
+    return tx.tryoutAttempt.create({
+      data: {
+        userId: user.id,
+        tryoutId: tryout.id,
+        attemptNumber: (lastAttempt?.attemptNumber ?? 0) + 1,
+        status: "ONGOING",
+        startedAt: now,
+        deadlineAt,
+        score: 0,
+        correctCount: 0,
+        wrongCount: 0,
+        emptyCount: 0,
+        questionOrder: accessibleQuestionIds,
+      },
+    });
   });
 
   return {
     ok: true,
-    attemptId: created.id,
-    startedAtIso: created.startedAt.toISOString(),
-    deadlineAtIso: created.deadlineAt.toISOString(),
+    attemptId: attempt.id,
+    startedAtIso: attempt.startedAt.toISOString(),
+    deadlineAtIso: attempt.deadlineAt.toISOString(),
   };
 }
 
@@ -931,53 +947,80 @@ export async function submitTryoutAttemptAction(params: {
     });
   }
 
-  // Validasi sesi pengerjaan & batas waktu di server (anti-manipulasi startedAtIso)
+  // Validasi sesi pengerjaan & batas waktu di server secara atomik (anti-manipulasi & anti-double-submit)
   const now = new Date();
-  const GRACE_PERIOD_MS = 30 * 1000;
+  const GRACE_PERIOD_MS = 2 * 60 * 1000;
 
-  const activeAttempt = await prisma.tryoutAttempt.findFirst({
-    where: {
-      ...(params.attemptId ? { id: params.attemptId } : {}),
-      userId: user.id,
-      tryoutId: tryout.id,
-      status: "ONGOING",
-    },
-    orderBy: { startedAt: "desc" },
+  const attemptOutcome = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM users WHERE id = ${user.id} FOR UPDATE`;
+
+    const activeAttempt = await tx.tryoutAttempt.findFirst({
+      where: {
+        ...(params.attemptId ? { id: params.attemptId } : {}),
+        userId: user.id,
+        tryoutId: tryout.id,
+        status: "ONGOING",
+      },
+      orderBy: { startedAt: "desc" },
+    });
+
+    if (!activeAttempt) {
+      return { kind: "missing" as const };
+    }
+
+    if (now.getTime() > activeAttempt.deadlineAt.getTime() + GRACE_PERIOD_MS) {
+      await tx.tryoutAttempt.update({
+        where: { id: activeAttempt.id },
+        data: { status: "FINISHED", finishedAt: now },
+      });
+      return { kind: "expired" as const };
+    }
+
+    await tx.attemptAnswer.deleteMany({
+      where: { attemptId: activeAttempt.id },
+    });
+
+    const saved = await tx.tryoutAttempt.update({
+      where: { id: activeAttempt.id },
+      data: {
+        status: "FINISHED",
+        finishedAt: now,
+        score: totalScore,
+        correctCount,
+        wrongCount,
+        emptyCount,
+        questionOrder: accessibleQuestions.map((q) => q.id),
+        ...(answerRowsToSave.length > 0
+          ? {
+              answers: {
+                create: answerRowsToSave,
+              },
+            }
+          : {}),
+      },
+    });
+
+    return { kind: "ok" as const, attempt: saved };
   });
 
-  if (!activeAttempt) {
+  if (attemptOutcome.kind === "missing") {
     return {
       ok: false,
-      error: "Sesi ujian tidak ditemukan atau sudah selesai.",
+      expired: true,
+      error: "Sesi ujian tidak ditemukan atau sudah dikumpulkan sebelumnya.",
     };
   }
 
-  if (now.getTime() > activeAttempt.deadlineAt.getTime() + GRACE_PERIOD_MS) {
+  if (attemptOutcome.kind === "expired") {
     return {
       ok: false,
-      error: "Waktu ujian telah habis. Pengiriman melebihi batas waktu.",
+      expired: true,
+      error:
+        "Waktu sesi ujian sebelumnya telah habis. Silakan mulai sesi simulasi baru.",
     };
   }
 
-  const updatedAttempt = await prisma.tryoutAttempt.update({
-    where: { id: activeAttempt.id },
-    data: {
-      status: "FINISHED",
-      finishedAt: now,
-      score: totalScore,
-      correctCount,
-      wrongCount,
-      emptyCount,
-      questionOrder: accessibleQuestions.map((q) => q.id),
-      ...(answerRowsToSave.length > 0
-        ? {
-            answers: {
-              create: answerRowsToSave,
-            },
-          }
-        : {}),
-    },
-  });
+  const updatedAttempt = attemptOutcome.attempt;
 
   const rawSectionGrades =
     tryout.sectionPassingGrades &&

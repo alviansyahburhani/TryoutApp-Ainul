@@ -165,6 +165,7 @@ function InspectProofLockedQuestionCard({
 export function CatExamRoom({
   tryoutData,
   questions,
+  userId,
   isAdmin,
   isPremium,
 }: {
@@ -181,11 +182,15 @@ export function CatExamRoom({
     isPublished: boolean;
   };
   questions: ExamQuestionItem[];
+  userId?: string;
   isAdmin: boolean;
   isPremium: boolean;
 }) {
   const router = useRouter();
-  const storageKey = `tryout_cat_state_${tryoutData.id}`;
+  const legacyStorageKey = `tryout_cat_state_${tryoutData.id}`;
+  const storageKey = userId
+    ? `tryout_cat_state_${userId}_${tryoutData.id}`
+    : legacyStorageKey;
 
   const [currentIndex, setCurrentIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string>>({});
@@ -193,10 +198,12 @@ export function CatExamRoom({
   const [pendingExitUrl, setPendingExitUrl] = useState<string | null>(null);
   const [attemptId, setAttemptId] = useState<string>("");
   const [startedAtIso, setStartedAtIso] = useState<string>("");
+  const [deadlineMs, setDeadlineMs] = useState<number>(0);
   const [secondsLeft, setSecondsLeft] = useState(
     tryoutData.durationMinutes * 60,
   );
   const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
   const [result, setResult] = useState<SubmitTryoutResult | null>(null);
 
@@ -220,12 +227,40 @@ export function CatExamRoom({
   }
 
   const autoSubmittedRef = useRef(false);
+  const latestExamRef = useRef<{
+    answers: Record<string, string>;
+    attemptId: string;
+    deadlineMs: number;
+    submitting: boolean;
+    hasResult: boolean;
+  }>({
+    answers: {},
+    attemptId: "",
+    deadlineMs: 0,
+    submitting: false,
+    hasResult: false,
+  });
 
-  // Pulihkan sesi ujian yang sedang berjalan dari sessionStorage jika halaman tidak sengaja ter-refresh
   useEffect(() => {
-    try {
-      const savedRaw = window.sessionStorage.getItem(storageKey);
-      if (savedRaw) {
+    latestExamRef.current = {
+      answers,
+      attemptId,
+      deadlineMs,
+      submitting,
+      hasResult: Boolean(result),
+    };
+  }, [answers, attemptId, deadlineMs, submitting, result]);
+
+  // Pulihkan sesi ujian yang sedang berjalan dari sessionStorage (terisolasi per userId) jika halaman tidak sengaja ter-refresh
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      try {
+        if (userId && storageKey !== legacyStorageKey) {
+          window.sessionStorage.removeItem(legacyStorageKey);
+        }
+        const savedRaw = window.sessionStorage.getItem(storageKey);
+        if (!savedRaw) return;
+
         const parsed = JSON.parse(savedRaw) as {
           hasStarted?: boolean;
           answers?: Record<string, string>;
@@ -233,22 +268,55 @@ export function CatExamRoom({
           startedAtIso?: string;
           deadlineMs?: number;
         };
-        if (parsed.hasStarted && parsed.deadlineMs) {
-          setHasStarted(true);
-          if (parsed.answers) setAnswers(parsed.answers);
-          if (parsed.attemptId) setAttemptId(parsed.attemptId);
-          if (parsed.startedAtIso) setStartedAtIso(parsed.startedAtIso);
-          const remaining = Math.max(
-            0,
-            Math.floor((parsed.deadlineMs - Date.now()) / 1000),
+
+        if (!parsed.hasStarted || !parsed.deadlineMs) return;
+
+        // Jika sesi lama sudah jauh melewati batas waktu ujian, bersihkan agar peserta tidak terjebak di timer 00:00
+        if (Date.now() > parsed.deadlineMs + 60_000) {
+          window.sessionStorage.removeItem(storageKey);
+          setSubmitError(
+            "Sesi pengerjaan sebelumnya telah melewati batas waktu ujian. Silakan mulai percobaan baru.",
           );
-          setSecondsLeft(remaining);
+          return;
         }
+
+        // Validasi hanya memulihkan pasangan questionId -> optionId yang benar-benar sah milik soal terbuka
+        const sanitizedAnswers: Record<string, string> = {};
+        if (parsed.answers && typeof parsed.answers === "object") {
+          for (const q of questions) {
+            if (q.isLocked) continue;
+            const candidateOptId = parsed.answers[q.id];
+            if (
+              typeof candidateOptId === "string" &&
+              q.options.some((opt) => opt.id === candidateOptId)
+            ) {
+              sanitizedAnswers[q.id] = candidateOptId;
+            }
+          }
+        }
+
+        const remaining = Math.max(
+          0,
+          Math.ceil((parsed.deadlineMs - Date.now()) / 1000),
+        );
+
+        latestExamRef.current.answers = sanitizedAnswers;
+        latestExamRef.current.attemptId = parsed.attemptId ?? "";
+        latestExamRef.current.deadlineMs = parsed.deadlineMs;
+
+        setAnswers(sanitizedAnswers);
+        if (parsed.attemptId) setAttemptId(parsed.attemptId);
+        if (parsed.startedAtIso) setStartedAtIso(parsed.startedAtIso);
+        setDeadlineMs(parsed.deadlineMs);
+        setSecondsLeft(remaining);
+        setHasStarted(true);
+      } catch {
+        // ignore
       }
-    } catch {
-      // ignore
-    }
-  }, [storageKey]);
+    }, 0);
+
+    return () => window.clearTimeout(timer);
+  }, [storageKey, legacyStorageKey, userId, questions]);
 
   // Saat ujian sudah dimulai (hasStarted = true dan belum selesai), otomatis kecilkan (collapse) Sidebar
   useEffect(() => {
@@ -261,23 +329,22 @@ export function CatExamRoom({
 
   // Simpan perubahan jawaban ke sessionStorage selama ujian sedang berlangsung
   useEffect(() => {
-    if (!hasStarted || !startedAtIso) return;
+    if (!hasStarted || !startedAtIso || !deadlineMs) return;
     try {
-      const savedRaw = window.sessionStorage.getItem(storageKey);
-      const prev = savedRaw ? JSON.parse(savedRaw) : {};
       window.sessionStorage.setItem(
         storageKey,
         JSON.stringify({
-          ...prev,
           hasStarted: true,
           answers,
+          attemptId,
           startedAtIso,
+          deadlineMs,
         }),
       );
     } catch {
       // ignore
     }
-  }, [hasStarted, answers, startedAtIso, storageKey]);
+  }, [hasStarted, answers, attemptId, startedAtIso, deadlineMs, storageKey]);
 
   // Proteksi Anti-Keluar Sembarangan ketika ujian sedang berlangsung:
   // 1) Tahan klik pada semua link navigasi (Sidebar, Topbar, Breadcrumb) & tampilkan Pop-Up Peringatan
@@ -320,24 +387,37 @@ export function CatExamRoom({
   }, [hasStarted, result, questions.length]);
 
   async function handleStartExamNow() {
+    setSubmitError("");
     const startRes = await startTryoutAttemptAction({
       tryoutId: tryoutData.id,
     });
     if (!startRes.ok || !startRes.attemptId || !startRes.deadlineAtIso) {
+      setSubmitError(
+        startRes.error || "Gagal memulai sesi ujian. Silakan coba lagi.",
+      );
       return;
     }
 
     const nowIso = startRes.startedAtIso ?? new Date().toISOString();
-    const deadlineMs = new Date(startRes.deadlineAtIso).getTime();
+    const nextDeadlineMs = new Date(startRes.deadlineAtIso).getTime();
     const remaining = Math.max(
       0,
-      Math.floor((deadlineMs - Date.now()) / 1000),
+      Math.ceil((nextDeadlineMs - Date.now()) / 1000),
     );
     autoSubmittedRef.current = false;
+    latestExamRef.current = {
+      answers: {},
+      attemptId: startRes.attemptId,
+      deadlineMs: nextDeadlineMs,
+      submitting: false,
+      hasResult: false,
+    };
+
     setAnswers({});
     setCurrentIndex(0);
     setAttemptId(startRes.attemptId);
     setStartedAtIso(nowIso);
+    setDeadlineMs(nextDeadlineMs);
     setSecondsLeft(remaining);
     setHasStarted(true);
 
@@ -354,7 +434,7 @@ export function CatExamRoom({
           answers: {},
           attemptId: startRes.attemptId,
           startedAtIso: nowIso,
-          deadlineMs,
+          deadlineMs: nextDeadlineMs,
         }),
       );
     } catch {
@@ -362,10 +442,25 @@ export function CatExamRoom({
     }
   }
 
+  function handleSelectOption(questionId: string, optionId: string) {
+    if (latestExamRef.current.submitting || latestExamRef.current.hasResult) {
+      return;
+    }
+    const nextAnswers = {
+      ...latestExamRef.current.answers,
+      [questionId]: optionId,
+    };
+    latestExamRef.current.answers = nextAnswers;
+    setSubmitError("");
+    setAnswers(nextAnswers);
+  }
+
   function handleConfirmDiscardAndExit() {
     const destination = pendingExitUrl || "/dashboard/tryouts";
     setPendingExitUrl(null);
     setHasStarted(false);
+    setDeadlineMs(0);
+    latestExamRef.current.answers = {};
     setAnswers({});
     try {
       window.sessionStorage.removeItem(storageKey);
@@ -379,49 +474,94 @@ export function CatExamRoom({
   }
 
   async function handleFinishExam() {
-    if (submitting || result) return;
+    if (latestExamRef.current.submitting || latestExamRef.current.hasResult) {
+      return;
+    }
+    latestExamRef.current.submitting = true;
     setSubmitting(true);
+    setSubmitError("");
     setConfirmSubmitOpen(false);
+
+    const latestAnswers = { ...latestExamRef.current.answers };
+    const latestAttemptId = latestExamRef.current.attemptId;
+
     try {
       const res = await submitTryoutAttemptAction({
         tryoutId: tryoutData.id,
         tryoutSlug: tryoutData.slug,
-        attemptId: attemptId || undefined,
-        answers,
+        attemptId: latestAttemptId || undefined,
+        answers: latestAnswers,
       });
+
       if (res.ok) {
+        latestExamRef.current.hasResult = true;
         setResult(res);
         try {
           window.sessionStorage.removeItem(storageKey);
         } catch {
           // ignore
         }
+        return;
       }
+
+      if (res.expired) {
+        try {
+          window.sessionStorage.removeItem(storageKey);
+        } catch {
+          // ignore
+        }
+        latestExamRef.current.answers = {};
+        latestExamRef.current.attemptId = "";
+        latestExamRef.current.deadlineMs = 0;
+        setAnswers({});
+        setAttemptId("");
+        setDeadlineMs(0);
+        setHasStarted(false);
+      }
+
+      setSubmitError(
+        res.error ||
+          "Gagal mengumpulkan jawaban ujian. Silakan klik Coba Kirim Ulang.",
+      );
+    } catch {
+      setSubmitError(
+        "Koneksi ke server terputus saat mengirim jawaban. Jawaban Anda tetap tersimpan di layar—klik Coba Kirim Ulang.",
+      );
     } finally {
+      latestExamRef.current.submitting = false;
       setSubmitting(false);
     }
   }
 
-  // Hitung mundur timer setiap 1 detik & Auto-Submit saat waktu habis (00:00)
+  const finishExamFnRef = useRef(handleFinishExam);
+  useEffect(() => {
+    finishExamFnRef.current = handleFinishExam;
+  });
+
+  // Hitung mundur timer akurat berbasis deadlineMs & Auto-Submit dengan jawaban paling mutakhir saat waktu habis (00:00)
   useEffect(() => {
     if (!hasStarted || questions.length === 0 || result || submitting) return;
 
     const interval = window.setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          window.clearInterval(interval);
-          if (!autoSubmittedRef.current) {
-            autoSubmittedRef.current = true;
-            handleFinishExam();
-          }
-          return 0;
+      const targetDeadline = latestExamRef.current.deadlineMs;
+      if (targetDeadline <= 0) return;
+
+      const remaining = Math.max(
+        0,
+        Math.ceil((targetDeadline - Date.now()) / 1000),
+      );
+      setSecondsLeft(remaining);
+
+      if (remaining <= 0) {
+        window.clearInterval(interval);
+        if (!autoSubmittedRef.current) {
+          autoSubmittedRef.current = true;
+          void finishExamFnRef.current();
         }
-        return prev - 1;
-      });
+      }
     }, 1000);
 
     return () => window.clearInterval(interval);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasStarted, questions.length, result, submitting]);
 
   async function handleAdminAddQuestionsSubmit() {
@@ -470,8 +610,18 @@ export function CatExamRoom({
   }
 
   function handleRetakeExam() {
+    latestExamRef.current = {
+      answers: {},
+      attemptId: "",
+      deadlineMs: 0,
+      submitting: false,
+      hasResult: false,
+    };
     setResult(null);
+    setSubmitError("");
     setAnswers({});
+    setAttemptId("");
+    setDeadlineMs(0);
     setCurrentIndex(0);
     setHasStarted(false);
     setSecondsLeft(tryoutData.durationMinutes * 60);
@@ -488,7 +638,7 @@ export function CatExamRoom({
     Boolean(answers[q.id]),
   ).length;
 
-  // Pintasan Keyboard Cepat CAT (A-E untuk memilih opsi, Panah Kiri/Kanan/Enter untuk pindah soal)
+  // Navigasi Keyboard Aman (HANYA Panah Kiri/Kanan untuk pindah nomor soal; huruf A-E dinonaktifkan agar tidak salah pencet)
   useEffect(() => {
     const isExamActive =
       hasStarted &&
@@ -502,6 +652,7 @@ export function CatExamRoom({
     if (!isExamActive) return;
 
     function handleKeyDown(e: KeyboardEvent) {
+      if (e.repeat) return;
       // Abaikan jika user sedang mengetik di dalam input / textarea / select
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName?.toLowerCase();
@@ -515,29 +666,8 @@ export function CatExamRoom({
       }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
 
-      const keyUpper = e.key.toUpperCase();
-
-      // 1. Tombol A, B, C, D, E -> pilih opsi jawaban pada soal yang sedang terbuka
-      if (
-        ["A", "B", "C", "D", "E"].includes(keyUpper) &&
-        currentQuestion &&
-        !currentQuestion.isLocked
-      ) {
-        const matchedOption = currentQuestion.options.find(
-          (opt) => opt.label.toUpperCase() === keyUpper,
-        );
-        if (matchedOption) {
-          e.preventDefault();
-          setAnswers((prev) => ({
-            ...prev,
-            [currentQuestion.id]: matchedOption.id,
-          }));
-        }
-        return;
-      }
-
-      // 2. Tombol Panah Kanan atau Enter -> lanjut ke Soal Selanjutnya
-      if (e.key === "ArrowRight" || e.key === "Enter") {
+      // 1. Tombol Panah Kanan -> lanjut ke Soal Selanjutnya
+      if (e.key === "ArrowRight") {
         if (currentIndex < questions.length - 1) {
           e.preventDefault();
           setCurrentIndex((i) => Math.min(questions.length - 1, i + 1));
@@ -545,7 +675,7 @@ export function CatExamRoom({
         return;
       }
 
-      // 3. Tombol Panah Kiri -> kembali ke Soal Sebelumnya
+      // 2. Tombol Panah Kiri -> kembali ke Soal Sebelumnya
       if (e.key === "ArrowLeft") {
         if (currentIndex > 0) {
           e.preventDefault();
@@ -565,7 +695,6 @@ export function CatExamRoom({
     pendingExitUrl,
     questions.length,
     currentIndex,
-    currentQuestion,
   ]);
 
   // Kirim metadata judul & kategori tryout ke Breadcrumb Topbar
@@ -585,6 +714,37 @@ export function CatExamRoom({
     <div className="space-y-4">
       {/* ==================== 1 LOADER SAJA: OVERLAY BLUR SERASI DENGAN GLOBAL LOADING.TSX ==================== */}
       {(submitting || addingQuestions) && <BrandLoadingOverlay />}
+
+      {submitError && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-xs font-bold text-red-900 shadow-2xs"
+        >
+          <span>{submitError}</span>
+          <div className="flex items-center gap-2">
+            {hasStarted && !result && (
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => {
+                  autoSubmittedRef.current = false;
+                  void handleFinishExam();
+                }}
+                className="cursor-pointer rounded-xl bg-red-700 px-3.5 py-1.5 text-xs font-extrabold text-white transition hover:bg-red-800 disabled:opacity-50"
+              >
+                Coba Kirim Ulang
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setSubmitError("")}
+              className="cursor-pointer rounded-lg px-2 py-1 text-xs font-extrabold hover:bg-red-100"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Header Atas Tryout (Serasi dengan Header Modul: Badge Orange, Judul, Deskripsi + Gambar Menyatu) */}
       <div className="relative overflow-hidden rounded-[28px] border border-[#0c4f82]/40 bg-[#072c4d] p-6 text-white shadow-xl sm:px-9 sm:py-8">
@@ -1069,14 +1229,12 @@ export function CatExamRoom({
                         key={opt.id}
                         type="button"
                         role="radio"
+                        disabled={submitting}
                         aria-checked={isSelected}
                         onClick={() =>
-                          setAnswers((prev) => ({
-                            ...prev,
-                            [currentQuestion.id]: opt.id,
-                          }))
+                          handleSelectOption(currentQuestion.id, opt.id)
                         }
-                        className={`flex w-full cursor-pointer items-start gap-3.5 rounded-2xl border p-4 text-left transition ${
+                        className={`flex w-full cursor-pointer items-start gap-3.5 rounded-2xl border p-4 text-left transition disabled:cursor-not-allowed disabled:opacity-70 ${
                           isSelected
                             ? "border-[#072c4d] bg-sky-50/90 ring-2 ring-[#072c4d]/20"
                             : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50"
@@ -1119,16 +1277,14 @@ export function CatExamRoom({
                   </button>
 
                   <div className="hidden items-center gap-1.5 text-[11px] font-semibold text-slate-400 sm:flex">
-                    <span>Pintasan Keyboard:</span>
+                    <span>Navigasi Keyboard:</span>
                     <kbd className="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-extrabold text-slate-600">
-                      A–E
+                      ←
                     </kbd>
-                    <span>Pilih Jawaban</span>
-                    <span>•</span>
                     <kbd className="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-extrabold text-slate-600">
-                      Enter
+                      →
                     </kbd>
-                    <span>Lanjut</span>
+                    <span>Pindah Nomor Soal</span>
                   </div>
 
                   {currentIndex < questions.length - 1 ? (
