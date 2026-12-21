@@ -54,6 +54,14 @@ export async function checkoutParticipantOrderAction(input: {
       };
     }
 
+    if (!user.profileCompletedAt || !user.whatsapp || !user.domicile) {
+      return {
+        ok: false,
+        error:
+          "Silakan lengkapi Nama Lengkap, Nomor WhatsApp, dan Alamat Domisili terlebih dahulu sebelum checkout Paket Pro.",
+      };
+    }
+
     const cleanIdem = input.idempotencyKey?.trim() || "";
 
     const [plan, method] = await Promise.all([

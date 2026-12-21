@@ -145,6 +145,7 @@ export async function saveProfileAction(
   });
 
   revalidatePath("/dashboard");
+  revalidatePath("/dashboard/billing");
   revalidatePath("/dashboard/profile");
   revalidatePath("/dashboard/users");
 
@@ -160,6 +161,73 @@ export async function saveProfileAction(
   return {
     success: "Profil kamu berhasil diperbarui!",
   };
+}
+
+export async function completeProfileModalAction(input: {
+  name: string;
+  gender: string;
+  whatsapp: string;
+  domicile: string;
+  institution?: string;
+}): Promise<{
+  ok: boolean;
+  error?: string;
+  fieldErrors?: ProfileFieldErrors;
+}> {
+  const session = await auth();
+  if (!session?.user?.id) {
+    return {
+      ok: false,
+      error: "Sesi login berakhir. Silakan muat ulang halaman dan login kembali.",
+    };
+  }
+
+  const whatsappLocal = normalizeWhatsappLocalPart(input.whatsapp ?? "");
+
+  const parsed = profileSchema.safeParse({
+    name: input.name ?? "",
+    gender: input.gender ?? "",
+    whatsappLocal,
+    domicile: input.domicile ?? "",
+    institution: input.institution ?? "",
+  });
+
+  if (!parsed.success) {
+    const fieldErrors: ProfileFieldErrors = {};
+    for (const issue of parsed.error.issues) {
+      const pathKey = issue.path[0];
+      const key: keyof ProfileFieldErrors =
+        pathKey === "whatsappLocal"
+          ? "whatsapp"
+          : (pathKey as keyof ProfileFieldErrors);
+      if (key && !fieldErrors[key]) {
+        fieldErrors[key] = issue.message;
+      }
+    }
+    return { ok: false, fieldErrors };
+  }
+
+  const { name, gender, domicile, institution } = parsed.data;
+  const fullWhatsapp = `62${parsed.data.whatsappLocal}`;
+
+  await prisma.user.update({
+    where: { id: session.user.id },
+    data: {
+      name,
+      gender,
+      whatsapp: fullWhatsapp,
+      domicile,
+      institution: institution || null,
+      profileCompletedAt: new Date(),
+    },
+  });
+
+  revalidatePath("/dashboard");
+  revalidatePath("/dashboard/billing");
+  revalidatePath("/dashboard/profile");
+  revalidatePath("/dashboard/users");
+
+  return { ok: true };
 }
 
 // =====================================================================

@@ -264,7 +264,7 @@ export async function sendChatMessageAction(input: {
 
 export async function deleteAdminChatInboxAction(input: {
   participantUserId: string;
-}): Promise<{ ok: boolean; error?: string }> {
+}): Promise<{ ok: boolean; deletedFilesCount?: number; error?: string }> {
   await requireAdminUser();
 
   const participantUserId = input.participantUserId.trim();
@@ -284,15 +284,25 @@ export async function deleteAdminChatInboxAction(input: {
   });
 
   if (!conversation) {
-    return { ok: true };
+    return { ok: true, deletedFilesCount: 0 };
   }
 
-  // Lindungi file bukti bayar pada Order yang lunas / sedang diproses agar histori invoice tetap utuh
+  const now = new Date();
+  // Lindungi file bukti bayar pada Order Pro Lunas (totalAmount > 0), Order yang masih diproses,
+  // serta Klaim Gratis yang masa aktifnya masih berjalan (endsAt > now).
   const protectedOrders = await prisma.order.findMany({
     where: {
       userId: participantUserId,
       proofUrl: { not: null },
-      status: { in: ["PAID", "WAITING_VERIFICATION", "PENDING"] },
+      OR: [
+        { status: { in: ["WAITING_VERIFICATION", "PENDING"] } },
+        { status: "PAID", totalAmount: { gt: 0 } },
+        {
+          status: "PAID",
+          totalAmount: 0,
+          subscription: { status: "ACTIVE", endsAt: { gt: now } },
+        },
+      ],
     },
     select: { proofUrl: true },
   });
@@ -303,23 +313,26 @@ export async function deleteAdminChatInboxAction(input: {
       .filter(Boolean),
   );
 
-  const deletableAttachments = conversation.messages
-    .map((m) => (m.attachmentUrl ?? "").trim())
-    .filter((url) => Boolean(url) && !protectedUrls.has(url));
+  const deletableAttachments = Array.from(
+    new Set(
+      conversation.messages
+        .map((m) => (m.attachmentUrl ?? "").trim())
+        .filter((url) => Boolean(url) && !protectedUrls.has(url)),
+    ),
+  );
 
-  // Kosongkan referensi proofUrl pada order lama yang sudah ditolak/batal/kedaluwarsa bila filenya ikut dibersihkan
+  // Kosongkan referensi proofUrl pada order lama yang tidak lagi dilindungi bila filenya ikut dibersihkan
   if (deletableAttachments.length > 0) {
     await prisma.order.updateMany({
       where: {
         userId: participantUserId,
-        status: { in: ["REJECTED", "CANCELLED", "EXPIRED"] },
         proofUrl: { in: deletableAttachments },
       },
       data: { proofUrl: null },
     });
   }
 
-  // Hapus percakapan dari Inbox beserta file fisik lampiran non-invoice di storage VPS
+  // Hapus percakapan dari Inbox beserta file fisik lampiran di storage VPS
   await prisma.conversation.delete({
     where: { id: conversation.id },
   });
@@ -331,5 +344,5 @@ export async function deleteAdminChatInboxAction(input: {
   revalidatePath("/dashboard/chat");
   revalidatePath("/dashboard/chat/konsultasi");
 
-  return { ok: true };
+  return { ok: true, deletedFilesCount: deletableAttachments.length };
 }

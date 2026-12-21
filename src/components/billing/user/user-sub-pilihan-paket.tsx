@@ -2,11 +2,14 @@
 
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   compressImageFileToWebp,
   uploadFileClient,
   validateClientImageFile,
 } from "@/lib/client-upload";
+import type { DashboardUserSummary } from "@/components/dashboard-shell";
+import { ProfileCompletionModal } from "@/components/profile-completion-modal";
 import {
   createClientIdempotencyKey,
   formatPlanDurationLabel,
@@ -21,6 +24,7 @@ import {
 export function UserSubPilihanPaket({
   isPremium,
   isLifetimePro = false,
+  userSummary,
   plans,
   methods,
   activeOngoingOrder,
@@ -32,6 +36,7 @@ export function UserSubPilihanPaket({
 }: {
   isPremium: boolean;
   isLifetimePro?: boolean;
+  userSummary: DashboardUserSummary;
   plans: AdminPlanItem[];
   methods: AdminPaymentMethodItem[];
   activeOngoingOrder: AdminOrderItem | null;
@@ -50,7 +55,11 @@ export function UserSubPilihanPaket({
     idempotencyKey: string;
   }) => Promise<{ ok: boolean; message?: string; error?: string }>;
 }) {
+  const router = useRouter();
   const [selectedPlan, setSelectedPlan] = useState<AdminPlanItem | null>(null);
+  const [pendingProPlanForProfile, setPendingProPlanForProfile] =
+    useState<AdminPlanItem | null>(null);
+  const [localProfileCompleted, setLocalProfileCompleted] = useState(false);
   const [selectedMethodId, setSelectedMethodId] = useState<string>(
     methods[0]?.id ?? "",
   );
@@ -95,7 +104,15 @@ export function UserSubPilihanPaket({
   const activeMethod =
     methods.find((m) => m.id === selectedMethodId) ?? methods[0] ?? null;
 
+  const isProfileReady = Boolean(
+    userSummary.isProfileComplete || localProfileCompleted,
+  );
+
   function openCheckoutModal(plan: AdminPlanItem) {
+    if (!isProfileReady) {
+      setPendingProPlanForProfile(plan);
+      return;
+    }
     setSelectedPlan(plan);
     setSelectedMethodId(methods[0]?.id ?? "");
     setFormError("");
@@ -728,6 +745,36 @@ export function UserSubPilihanPaket({
             </form>
           </div>
         </div>
+      )}
+
+      {/* ==================== MODAL 3: GERBANG DATA DIRI SEBELUM CHECKOUT PRO ==================== */}
+      {pendingProPlanForProfile && (
+        <ProfileCompletionModal
+          mode="checkout-required"
+          planName={pendingProPlanForProfile.name}
+          initialValues={{
+            name: userSummary.name === "Peserta" ? "" : userSummary.name,
+            gender: userSummary.gender ?? "",
+            whatsappLocal: userSummary.whatsapp?.startsWith("62")
+              ? userSummary.whatsapp.slice(2)
+              : (userSummary.whatsapp ?? ""),
+            domicile: userSummary.domicile ?? "",
+            institution: userSummary.institution ?? "",
+          }}
+          onClose={() => setPendingProPlanForProfile(null)}
+          onCompleted={() => {
+            const planToOpen = pendingProPlanForProfile;
+            setLocalProfileCompleted(true);
+            setPendingProPlanForProfile(null);
+            router.refresh();
+            if (planToOpen) {
+              setSelectedPlan(planToOpen);
+              setSelectedMethodId(methods[0]?.id ?? "");
+              setFormError("");
+              setIdempotencyKey(createClientIdempotencyKey());
+            }
+          }}
+        />
       )}
     </div>
   );

@@ -140,6 +140,7 @@ export function ParticipantBillingShell({
             (isLifetimeDuration(activeSubscription.durationDays) ||
               isLifetimeDate(activeSubscription.endsAtIso)),
           )}
+          userSummary={userSummary}
           plans={plans}
           methods={methods}
           activeOngoingOrder={activeOngoingProOrder}

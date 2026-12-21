@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { redirect } from "next/navigation";
 import { signOut } from "@/auth";
 import { requireAuthUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/prisma";
@@ -11,11 +10,6 @@ export default async function DashboardLayout({
   children: ReactNode;
 }) {
   const user = await requireAuthUser();
-
-  // Peserta baru yang belum menyelesaikan onboarding diarahkan otomatis ke /onboarding
-  if (user.role === "PARTICIPANT" && !user.profileCompletedAt) {
-    redirect("/onboarding");
-  }
 
   // Hitung badge real-time untuk Admin / Peserta
   const [pendingOrdersCount, unreadChatsCount] = await Promise.all([
@@ -37,15 +31,20 @@ export default async function DashboardLayout({
     }),
   ]);
 
+  const nowMs = new Date().getTime();
   const subscriptionDaysLeft = user.activeSubscription
     ? Math.max(
         0,
         Math.ceil(
-          (user.activeSubscription.endsAt.getTime() - Date.now()) /
+          (user.activeSubscription.endsAt.getTime() - nowMs) /
             (1000 * 60 * 60 * 24),
         ),
       )
     : null;
+
+  const isProfileComplete = Boolean(
+    user.profileCompletedAt && user.whatsapp && user.domicile,
+  );
 
   return (
     <DashboardShell
@@ -55,6 +54,9 @@ export default async function DashboardLayout({
         email: user.email,
         role: user.role,
         isPremium: user.isPremium,
+        isProfileComplete,
+        gender: user.gender ?? null,
+        whatsapp: user.whatsapp ?? null,
         institution: user.institution ?? null,
         domicile: user.domicile ?? null,
         planName: user.activeSubscription?.plan.name ?? null,

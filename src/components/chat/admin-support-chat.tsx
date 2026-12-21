@@ -84,6 +84,7 @@ export function AdminSupportChat({
   const [confirmDeleteInboxTarget, setConfirmDeleteInboxTarget] = useState<{
     userId: string;
     userName: string;
+    pendingOrderInvoiceNo: string | null;
   } | null>(null);
 
   const selectedConversation = useMemo(
@@ -296,9 +297,17 @@ export function AdminSupportChat({
     const uid = targetUserId ?? selectedUserIdRef.current;
     if (!uid || isBusyAction) return;
     const conv = conversations.find((c) => c.userId === uid);
+    const activeOrd = conv?.activeOrder;
+    const pendingInvoice =
+      activeOrd &&
+      (activeOrd.status === "WAITING_VERIFICATION" ||
+        activeOrd.status === "PENDING")
+        ? activeOrd.invoiceNo
+        : null;
     setConfirmDeleteInboxTarget({
       userId: uid,
       userName: conv?.userName || "Peserta",
+      pendingOrderInvoiceNo: pendingInvoice,
     });
   }
 
@@ -328,7 +337,7 @@ export function AdminSupportChat({
       }
       setFeedback({
         type: "success",
-        text: "Percakapan dihapus dari Inbox. Data order & bukti pembayaran tetap tersimpan.",
+        text: "Percakapan berhasil dihapus.",
       });
       await fetchWorkspaceSnapshot(selectedUserIdRef.current, false);
     } finally {
@@ -794,19 +803,46 @@ export function AdminSupportChat({
                     </span>
                   )}
 
-                  {selectedConversation.latestPaidOrder && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setInvoiceModalOrder(
-                          selectedConversation.latestPaidOrder!,
-                        )
-                      }
-                      className="h-8 cursor-pointer rounded-xl border border-[#072c4d] bg-white px-3 text-[11px] font-extrabold whitespace-nowrap text-[#072c4d] transition hover:bg-sky-50"
+                  {selectedConversation.latestPaidOrder &&
+                    selectedConversation.latestPaidOrder.totalAmount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setInvoiceModalOrder(
+                            selectedConversation.latestPaidOrder!,
+                          )
+                        }
+                        className="h-8 cursor-pointer rounded-xl border border-[#072c4d] bg-white px-3 text-[11px] font-extrabold whitespace-nowrap text-[#072c4d] transition hover:bg-sky-50"
+                      >
+                        Invoice (PDF)
+                      </button>
+                    )}
+                  <button
+                    type="button"
+                    disabled={isBusyAction}
+                    onClick={() =>
+                      requestDeleteChatInbox(selectedConversation.userId)
+                    }
+                    aria-label={`Hapus percakapan ${selectedConversation.userName}`}
+                    title="Hapus chat & bersihkan file lampiran"
+                    className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-xl border border-red-200 bg-red-50 px-2.5 text-[11px] font-extrabold text-red-700 transition hover:bg-red-100 disabled:opacity-50"
+                  >
+                    <svg
+                      className="h-3.5 w-3.5 shrink-0"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.1"
+                      aria-hidden="true"
                     >
-                      Invoice (PDF)
-                    </button>
-                  )}
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        d="M3 6h18M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2m3 0v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6h14z"
+                      />
+                    </svg>
+                    <span>Hapus Chat</span>
+                  </button>
                   <button
                     type="button"
                     onClick={handleCloseConversation}
@@ -992,18 +1028,21 @@ export function AdminSupportChat({
 
       <ConfirmActionModal
         open={Boolean(confirmDeleteInboxTarget)}
-        title="Hapus Percakapan dari Inbox?"
+        title="Hapus Percakapan Ini?"
         description={
           confirmDeleteInboxTarget ? (
             <>
-              Anda yakin ingin menghapus percakapan{" "}
-              <strong>{confirmDeleteInboxTarget.userName}</strong> dari Inbox?
-              Seluruh data order, invoice, dan bukti pembayaran peserta tetap
-              tersimpan aman.
+              Yakin ingin menghapus seluruh pesan dan foto pada percakapan
+              dengan{" "}
+              <strong className="text-slate-900">
+                {confirmDeleteInboxTarget.userName}
+              </strong>
+              ? Percakapan yang sudah dihapus tidak dapat dikembalikan lagi.
             </>
           ) : null
         }
-        confirmLabel="Ya, Hapus Inbox"
+        confirmLabel="Ya, Hapus"
+        cancelLabel="Batal"
         disabled={isBusyAction}
         onCancel={() => setConfirmDeleteInboxTarget(null)}
         onConfirm={() => {

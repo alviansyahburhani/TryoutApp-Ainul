@@ -252,9 +252,11 @@ export async function loadParticipantBillingData(user: {
   email: string;
   role: "ADMIN" | "PARTICIPANT";
   isPremium: boolean;
+  gender: "MALE" | "FEMALE" | null;
   whatsapp: string | null;
   institution: string | null;
   domicile: string | null;
+  profileCompletedAt: Date | null;
   activeSubscription: {
     startsAt: Date;
     endsAt: Date;
@@ -348,6 +350,11 @@ export async function loadParticipantBillingData(user: {
     email: user.email,
     role: user.role,
     isPremium: user.isPremium,
+    isProfileComplete: Boolean(
+      user.profileCompletedAt && user.whatsapp && user.domicile,
+    ),
+    gender: user.gender,
+    whatsapp: user.whatsapp,
     institution: user.institution,
     domicile: user.domicile,
     planName: user.activeSubscription?.plan.name ?? null,
