@@ -73,7 +73,7 @@ export function ModuleReader({
       setPdfDataUrl(res.url);
       setPdfLoading(false);
       setPdfInfo(
-        `✓ ${file.name} berhasil diunggah (${Math.max(1, Math.round(file.size / 1024))} KB)`,
+        `${file.name} berhasil diunggah (${Math.max(1, Math.round(file.size / 1024))} KB)`,
       );
     } catch (err) {
       setPdfLoading(false);

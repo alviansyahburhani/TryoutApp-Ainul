@@ -160,6 +160,28 @@ export function DashboardSidebar({
       ),
     },
     {
+      href: "/dashboard/leaderboard",
+      label: "Peringkat Tryout",
+      adminOnly: true,
+      icon: (
+        <svg
+          className="h-[18px] w-[18px] shrink-0"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.9"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M8 21h8" />
+          <path d="M12 17v4" />
+          <path d="M7 4h10v5a5 5 0 0 1-10 0V4Z" />
+          <path d="M17 5h3a2 2 0 0 1 0 4h-3" />
+          <path d="M7 5H4a2 2 0 0 0 0 4h3" />
+        </svg>
+      ),
+    },
+    {
       href: "/dashboard/billing",
       label: user.role === "ADMIN" ? "Verifikasi Billing" : "Billing & Paket",
       badge: user.role === "ADMIN" ? user.pendingOrdersCount : undefined,

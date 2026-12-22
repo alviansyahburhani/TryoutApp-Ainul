@@ -521,7 +521,7 @@ export function CatExamRoom({
 
       setSubmitError(
         res.error ||
-          "Gagal mengumpulkan jawaban ujian. Silakan klik Coba Kirim Ulang.",
+        "Gagal mengumpulkan jawaban ujian. Silakan klik Coba Kirim Ulang.",
       );
     } catch {
       setSubmitError(
@@ -902,14 +902,13 @@ export function CatExamRoom({
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-6">
               <div>
                 <span
-                  className={`inline-block rounded-full px-3.5 py-1 text-xs font-extrabold uppercase ${
-                    result.isPassed
+                  className={`inline-block rounded-full px-3.5 py-1 text-xs font-extrabold uppercase ${result.isPassed
                       ? "bg-emerald-100 text-emerald-900"
                       : "bg-amber-100 text-amber-900"
-                  }`}
+                    }`}
                 >
                   {result.isPassed
-                    ? "✓ Memenuhi Passing Grade"
+                    ? "Memenuhi Passing Grade"
                     : "Belum Memenuhi Passing Grade"}
                 </span>
                 <h2 className="mt-2 text-xl font-extrabold text-slate-900 sm:text-2xl">
@@ -998,11 +997,10 @@ export function CatExamRoom({
                         </span>
                         {sec.isPassed !== null && sec.isPassed !== undefined && (
                           <span
-                            className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase ${
-                              sec.isPassed
+                            className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase ${sec.isPassed
                                 ? "bg-emerald-100 text-emerald-700"
                                 : "bg-red-100 text-red-700"
-                            }`}
+                              }`}
                           >
                             {sec.isPassed ? "Lulus" : "Belum Lulus"}
                           </span>
@@ -1055,13 +1053,12 @@ export function CatExamRoom({
                     </div>
 
                     <span
-                      className={`rounded-full px-3 py-1 text-xs font-extrabold ${
-                        rev.earnedScore >= rev.maxQuestionScore
+                      className={`rounded-full px-3 py-1 text-xs font-extrabold ${rev.earnedScore >= rev.maxQuestionScore
                           ? "bg-emerald-100 text-emerald-900"
                           : rev.earnedScore > 0
                             ? "bg-sky-100 text-[#072c4d]"
                             : "bg-red-100 text-red-800"
-                      }`}
+                        }`}
                     >
                       +{rev.earnedScore} Poin (Kunci: {rev.correctLabel})
                     </span>
@@ -1094,23 +1091,21 @@ export function CatExamRoom({
                       return (
                         <div
                           key={opt.id}
-                          className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-xs ${
-                            isBestKey
+                          className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-xs ${isBestKey
                               ? "border-emerald-400 bg-emerald-50/80 font-bold text-emerald-950"
                               : isUserChoice
                                 ? "border-red-300 bg-red-50/70 font-bold text-red-950"
                                 : "border-slate-200 bg-slate-50/60 text-slate-700"
-                          }`}
+                            }`}
                         >
                           <div className="flex items-center gap-2.5">
                             <span
-                              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-extrabold ${
-                                isBestKey
+                              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-extrabold ${isBestKey
                                   ? "bg-emerald-600 text-white"
                                   : isUserChoice
                                     ? "bg-red-600 text-white"
                                     : "bg-white text-slate-700"
-                              }`}
+                                }`}
                             >
                               {opt.label}
                             </span>
@@ -1234,18 +1229,16 @@ export function CatExamRoom({
                         onClick={() =>
                           handleSelectOption(currentQuestion.id, opt.id)
                         }
-                        className={`flex w-full cursor-pointer items-start gap-3.5 rounded-2xl border p-4 text-left transition disabled:cursor-not-allowed disabled:opacity-70 ${
-                          isSelected
+                        className={`flex w-full cursor-pointer items-start gap-3.5 rounded-2xl border p-4 text-left transition disabled:cursor-not-allowed disabled:opacity-70 ${isSelected
                             ? "border-[#072c4d] bg-sky-50/90 ring-2 ring-[#072c4d]/20"
                             : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50"
-                        }`}
+                          }`}
                       >
                         <span
-                          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-xs font-extrabold transition ${
-                            isSelected
+                          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-xs font-extrabold transition ${isSelected
                               ? "bg-[#072c4d] text-white shadow-2xs"
                               : "border border-slate-200 bg-slate-100 text-slate-700"
-                          }`}
+                            }`}
                         >
                           {opt.label}
                         </span>
@@ -1323,9 +1316,8 @@ export function CatExamRoom({
                     Sisa Waktu Ujian
                   </p>
                   <p
-                    className={`mt-0.5 font-mono text-2xl font-extrabold ${
-                      secondsLeft <= 300 ? "text-red-600" : "text-[#072c4d]"
-                    }`}
+                    className={`mt-0.5 font-mono text-2xl font-extrabold ${secondsLeft <= 300 ? "text-red-600" : "text-[#072c4d]"
+                      }`}
                   >
                     {formatCountdown(secondsLeft)}
                   </p>
@@ -1400,20 +1392,19 @@ export function CatExamRoom({
                           ? `Soal #${q.sortOrder} (Terkunci Pro)`
                           : `Soal #${q.sortOrder} (${q.section})`
                       }
-                      className={`relative flex h-10 cursor-pointer items-center justify-center rounded-xl text-xs font-extrabold transition ${
-                        isCurrent
+                      className={`relative flex h-10 cursor-pointer items-center justify-center rounded-xl text-xs font-extrabold transition ${isCurrent
                           ? "ring-2 ring-[#072c4d] ring-offset-2 " +
-                            (q.isLocked
-                              ? "bg-amber-400 text-slate-950"
-                              : isAnswered
-                                ? "bg-emerald-600 text-white"
-                                : "bg-[#072c4d] text-white")
+                          (q.isLocked
+                            ? "bg-amber-400 text-slate-950"
+                            : isAnswered
+                              ? "bg-emerald-600 text-white"
+                              : "bg-[#072c4d] text-white")
                           : q.isLocked
                             ? "border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100"
                             : isAnswered
                               ? "bg-emerald-600 text-white hover:bg-emerald-700"
                               : "border border-slate-200 bg-slate-50 text-slate-700 hover:border-[#072c4d]"
-                      }`}
+                        }`}
                     >
                       <span>{q.sortOrder}</span>
                       {q.isLocked && (
@@ -1508,7 +1499,7 @@ export function CatExamRoom({
               {/* Kotak Tata Tertib & Peringatan Penting */}
               <div className="rounded-2xl border border-sky-200/80 bg-sky-50/60 p-4">
                 <h3 className="text-xs font-extrabold text-[#072c4d] uppercase">
-                   Ketentuan &amp; Tata Tertib Simulasi CAT:
+                  Ketentuan &amp; Tata Tertib Simulasi CAT:
                 </h3>
                 <ul className="mt-2.5 space-y-2 text-xs leading-relaxed text-slate-700">
                   <li className="flex items-start gap-2">

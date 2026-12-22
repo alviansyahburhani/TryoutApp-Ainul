@@ -197,20 +197,18 @@ export function UserSubRiwayatInvoice({
                   setActiveTab(tab.key);
                   setCurrentPage(1);
                 }}
-                className={`relative flex shrink-0 cursor-pointer items-center gap-2 px-4 py-3.5 text-xs font-extrabold whitespace-nowrap transition ${
-                  selected
+                className={`relative flex shrink-0 cursor-pointer items-center gap-2 px-4 py-3.5 text-xs font-extrabold whitespace-nowrap transition ${selected
                     ? "text-[#8A6418]"
                     : "text-slate-600 hover:text-[#072c4d]"
-                }`}
+                  }`}
               >
                 <span>{tab.label}</span>
                 {tab.count > 0 && (
                   <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
-                      selected
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${selected
                         ? "bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_58%,#B88928_100%)] text-[#04182b]"
                         : "bg-slate-200/90 text-slate-700"
-                    }`}
+                      }`}
                   >
                     {tab.count}
                   </span>
@@ -292,7 +290,7 @@ export function UserSubRiwayatInvoice({
                           <p className="font-bold text-[#0c4f82]">
                             Masa Aktif Paket:{" "}
                             {isLifetimeDuration(o.planDurationDays) ||
-                            isLifetimeDate(o.subscriptionEndsAtIso)
+                              isLifetimeDate(o.subscriptionEndsAtIso)
                               ? "Lifetime Access"
                               : `${formatBillingDateOnly(o.subscriptionStartsAtIso)} s/d ${formatBillingDateOnly(o.subscriptionEndsAtIso)}`}
                           </p>
@@ -367,7 +365,7 @@ export function UserSubRiwayatInvoice({
                               className="h-8 cursor-pointer rounded-xl border border-[#072c4d] bg-white px-3 text-[11px] font-extrabold text-[#072c4d] hover:bg-sky-50"
                             >
                               {copiedId === `rek-${o.id}`
-                                ? "✓ No. Rek Tersalin"
+                                ? "No. Rek Tersalin"
                                 : "Salin No. Rek"}
                             </button>
                           )}
@@ -460,13 +458,13 @@ export function UserSubRiwayatInvoice({
                     {(o.status === "CANCELLED" ||
                       o.status === "EXPIRED" ||
                       o.status === "REJECTED") && (
-                      <Link
-                        href="/dashboard/billing"
-                        className="inline-flex h-9 items-center rounded-xl border border-[#072c4d] bg-white px-4 text-xs font-extrabold text-[#072c4d] hover:bg-sky-50"
-                      >
-                        Pesan Ulang Paket
-                      </Link>
-                    )}
+                        <Link
+                          href="/dashboard/billing"
+                          className="inline-flex h-9 items-center rounded-xl border border-[#072c4d] bg-white px-4 text-xs font-extrabold text-[#072c4d] hover:bg-sky-50"
+                        >
+                          Pesan Ulang Paket
+                        </Link>
+                      )}
                   </div>
                 </div>
               </article>
