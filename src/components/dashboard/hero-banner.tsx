@@ -233,11 +233,10 @@ export function DashboardHeroBanner({
                       aria-selected={active}
                       aria-label={`Tampilkan banner ${idx + 1}: ${slide.heading}`}
                       onClick={() => setActiveIndex(idx)}
-                      className={`h-2 cursor-pointer rounded-full transition-all ${
-                        active
-                          ? "w-7 bg-[#F3D77D]"
-                          : "w-2 bg-white/40 hover:bg-white/70"
-                      }`}
+                      className={`h-2 cursor-pointer rounded-full transition-all ${active
+                        ? "w-7 bg-[#F3D77D]"
+                        : "w-2 bg-white/40 hover:bg-white/70"
+                        }`}
                     />
                   );
                 })}
@@ -248,7 +247,7 @@ export function DashboardHeroBanner({
       ) : isAdmin ? (
         /* Fallback Kosong Khusus Admin (Tanpa Dummy, Dilengkapi Tombol Tambah Banner) */
         <section
-          aria-label="Belum ada banner pengumuman"
+          aria-label="Belum ada pengumuman"
           className="relative overflow-hidden rounded-3xl border border-dashed border-[#0c4f82]/35 bg-[linear-gradient(135deg,#04182b_0%,#072c4d_60%,#0c4f82_100%)] p-6 text-white shadow-sm sm:p-8"
         >
           <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
@@ -257,7 +256,7 @@ export function DashboardHeroBanner({
                 Status Database Kosong
               </span>
               <h1 className="mt-2 text-lg font-extrabold text-white sm:text-xl">
-                Belum Ada Data Banner Pengumuman
+                Belum Ada Data Pengumuman
               </h1>
               <p className="mt-1 max-w-xl text-xs leading-relaxed text-sky-100/80 sm:text-sm">
                 Saat ini belum ada slide banner yang disimpan di database. Klik tombol di kanan untuk menambahkan banner resmi pertama bagi peserta.
@@ -279,7 +278,7 @@ export function DashboardHeroBanner({
       ) : (
         /* Fallback Kosong Khusus Peserta (Tanpa Gambar Dummy) */
         <section
-          aria-label="Belum ada banner pengumuman"
+          aria-label="Belum ada pengumuman"
           className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-slate-300 bg-white px-6 py-10 text-center shadow-2xs"
         >
           <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#072c4d]/[0.07] text-[#072c4d]/75">
@@ -299,7 +298,7 @@ export function DashboardHeroBanner({
             </svg>
           </div>
           <p className="mt-3 text-sm font-extrabold text-[#072c4d]">
-            Belum ada banner pengumuman saat ini
+            Belum ada pengumuman saat ini
           </p>
           <p className="mt-1 max-w-md text-xs text-slate-500">
             Informasi kegiatan dan pengumuman resmi terbaru dari ABDI Institute akan muncul di sini.
@@ -351,11 +350,10 @@ export function DashboardHeroBanner({
                   return (
                     <div
                       key={s.id}
-                      className={`flex items-center justify-between gap-3 rounded-2xl border p-2.5 ${
-                        isBeingEdited
-                          ? "border-[#072c4d] bg-sky-50/60"
-                          : "border-slate-200 bg-slate-50"
-                      }`}
+                      className={`flex items-center justify-between gap-3 rounded-2xl border p-2.5 ${isBeingEdited
+                        ? "border-[#072c4d] bg-sky-50/60"
+                        : "border-slate-200 bg-slate-50"
+                        }`}
                     >
                       <div className="flex min-w-0 items-center gap-3">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -449,7 +447,7 @@ export function DashboardHeroBanner({
                   htmlFor="banner-heading"
                   className="mb-1 block text-xs font-bold text-slate-800"
                 >
-                  Judul Utama Banner <span className="text-red-600">*</span>
+                  Judul Utama <span className="text-red-600">*</span>
                 </label>
                 <input
                   id="banner-heading"

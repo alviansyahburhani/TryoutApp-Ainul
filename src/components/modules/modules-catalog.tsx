@@ -344,13 +344,13 @@ export function ModulesCatalog({
         prev.map((slot, idx) =>
           idx === index
             ? {
-                ...slot,
-                loading: false,
-                error:
-                  err instanceof Error
-                    ? err.message
-                    : "Gagal mengunggah file PDF.",
-              }
+              ...slot,
+              loading: false,
+              error:
+                err instanceof Error
+                  ? err.message
+                  : "Gagal mengunggah file PDF.",
+            }
             : slot,
         ),
       );
@@ -437,11 +437,10 @@ export function ModulesCatalog({
                             toggleModulePublishAction(mod.id, !mod.isPublished)
                           }
                           title="Klik untuk ubah status Published / Draft"
-                          className={`cursor-pointer rounded-full px-2.5 py-0.5 text-[10px] font-extrabold backdrop-blur-xs transition ${
-                            mod.isPublished
-                              ? "bg-emerald-400/25 text-emerald-100 ring-1 ring-emerald-300/50 hover:bg-emerald-400/35"
-                              : "bg-amber-400 text-slate-950 hover:bg-amber-300"
-                          }`}
+                          className={`cursor-pointer rounded-full px-2.5 py-0.5 text-[10px] font-extrabold backdrop-blur-xs transition ${mod.isPublished
+                            ? "bg-emerald-400/25 text-emerald-100 ring-1 ring-emerald-300/50 hover:bg-emerald-400/35"
+                            : "bg-amber-400 text-slate-950 hover:bg-amber-300"
+                            }`}
                         >
                           {mod.isPublished ? "● Published" : "● Draft"}
                         </button>
@@ -553,11 +552,10 @@ export function ModulesCatalog({
                       onClick={() =>
                         toggleModulePublishAction(mod.id, !mod.isPublished)
                       }
-                      className={`flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-2.5 text-[11px] font-bold transition ${
-                        mod.isPublished
-                          ? "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100"
-                          : "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
-                      }`}
+                      className={`flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-2.5 text-[11px] font-bold transition ${mod.isPublished
+                        ? "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                        : "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                        }`}
                     >
                       <svg
                         className="h-3.5 w-3.5 shrink-0"
@@ -884,14 +882,14 @@ export function ModulesCatalog({
                             setEditingModule((prev) =>
                               prev
                                 ? {
-                                    ...prev,
-                                    chapters: prev.chapters
-                                      .filter((item) => item.id !== ch.id)
-                                      .map((item, i) => ({
-                                        ...item,
-                                        sortOrder: i + 1,
-                                      })),
-                                  }
+                                  ...prev,
+                                  chapters: prev.chapters
+                                    .filter((item) => item.id !== ch.id)
+                                    .map((item, i) => ({
+                                      ...item,
+                                      sortOrder: i + 1,
+                                    })),
+                                }
                                 : null,
                             );
                           }}
@@ -981,7 +979,7 @@ export function ModulesCatalog({
                           )}
                           {slot.pdfUrl && !slot.loading && (
                             <p className="mt-1.5 text-[11px] font-bold text-emerald-700">
-                              ✓ {slot.fileName} siap ditambahkan ({slot.fileSizeKb}{" "}
+                              {slot.fileName} siap ditambahkan ({slot.fileSizeKb}{" "}
                               KB)
                             </p>
                           )}
@@ -1335,7 +1333,7 @@ export function ModulesCatalog({
                       {slot.pdfUrl && !slot.loading && (
                         <div className="mt-2 flex items-center justify-between rounded-lg bg-emerald-50 px-3 py-1.5 text-[11px] font-semibold text-emerald-800">
                           <span className="truncate">
-                            ✓ {slot.fileName} siap ditampilkan ({slot.fileSizeKb} KB)
+                            {slot.fileName} siap ditampilkan ({slot.fileSizeKb} KB)
                           </span>
                         </div>
                       )}

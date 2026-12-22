@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { BrandLoadingOverlay } from "@/components/brand-loading-overlay";
+import { ParticipantLeaderboardPanel } from "@/components/leaderboard/participant-leaderboard-view";
 import {
   addQuestionsToTryoutAction,
   deleteQuestionAction,
@@ -168,6 +169,7 @@ export function CatExamRoom({
   userId,
   isAdmin,
   isPremium,
+  initialResult = null,
 }: {
   tryoutData: {
     id: string;
@@ -185,6 +187,7 @@ export function CatExamRoom({
   userId?: string;
   isAdmin: boolean;
   isPremium: boolean;
+  initialResult?: SubmitTryoutResult | null;
 }) {
   const router = useRouter();
   const legacyStorageKey = `tryout_cat_state_${tryoutData.id}`;
@@ -205,7 +208,9 @@ export function CatExamRoom({
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
-  const [result, setResult] = useState<SubmitTryoutResult | null>(null);
+  const [result, setResult] = useState<SubmitTryoutResult | null>(
+    initialResult ?? null,
+  );
 
   // Modal Admin: Tambah / Import Soal Baru langsung di dalam ruang tryout
   const [addQuestionsOpen, setAddQuestionsOpen] = useState(false);
@@ -215,6 +220,9 @@ export function CatExamRoom({
   const [addingQuestions, setAddingQuestions] = useState(false);
   const [addQuestionsError, setAddQuestionsError] = useState("");
   const [addAttempted, setAddAttempted] = useState(false);
+  const [resultTab, setResultTab] = useState<"review" | "leaderboard">(
+    "review",
+  );
 
   function preventEnterKeySubmit(e: React.KeyboardEvent) {
     if (e.key !== "Enter") return;
@@ -253,6 +261,7 @@ export function CatExamRoom({
 
   // Pulihkan sesi ujian yang sedang berjalan dari sessionStorage (terisolasi per userId) jika halaman tidak sengaja ter-refresh
   useEffect(() => {
+    if (initialResult) return;
     const timer = window.setTimeout(() => {
       try {
         if (userId && storageKey !== legacyStorageKey) {
@@ -316,7 +325,7 @@ export function CatExamRoom({
     }, 0);
 
     return () => window.clearTimeout(timer);
-  }, [storageKey, legacyStorageKey, userId, questions]);
+  }, [storageKey, legacyStorageKey, userId, questions, initialResult]);
 
   // Saat ujian sudah dimulai (hasStarted = true dan belum selesai), otomatis kecilkan (collapse) Sidebar
   useEffect(() => {
@@ -521,7 +530,7 @@ export function CatExamRoom({
 
       setSubmitError(
         res.error ||
-          "Gagal mengumpulkan jawaban ujian. Silakan klik Coba Kirim Ulang.",
+        "Gagal mengumpulkan jawaban ujian. Silakan klik Coba Kirim Ulang.",
       );
     } catch {
       setSubmitError(
@@ -618,6 +627,7 @@ export function CatExamRoom({
       hasResult: false,
     };
     setResult(null);
+    setResultTab("review");
     setSubmitError("");
     setAnswers({});
     setAttemptId("");
@@ -629,6 +639,9 @@ export function CatExamRoom({
       window.sessionStorage.removeItem(storageKey);
     } catch {
       // ignore
+    }
+    if (initialResult) {
+      router.replace(`/dashboard/tryouts/${tryoutData.slug}`);
     }
   }
 
@@ -902,14 +915,13 @@ export function CatExamRoom({
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-6">
               <div>
                 <span
-                  className={`inline-block rounded-full px-3.5 py-1 text-xs font-extrabold uppercase ${
-                    result.isPassed
+                  className={`inline-block rounded-full px-3.5 py-1 text-xs font-extrabold uppercase ${result.isPassed
                       ? "bg-emerald-100 text-emerald-900"
                       : "bg-amber-100 text-amber-900"
-                  }`}
+                    }`}
                 >
                   {result.isPassed
-                    ? "✓ Memenuhi Passing Grade"
+                    ? "Memenuhi Passing Grade"
                     : "Belum Memenuhi Passing Grade"}
                 </span>
                 <h2 className="mt-2 text-xl font-extrabold text-slate-900 sm:text-2xl">
@@ -998,11 +1010,10 @@ export function CatExamRoom({
                         </span>
                         {sec.isPassed !== null && sec.isPassed !== undefined && (
                           <span
-                            className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase ${
-                              sec.isPassed
+                            className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase ${sec.isPassed
                                 ? "bg-emerald-100 text-emerald-700"
                                 : "bg-red-100 text-red-700"
-                            }`}
+                              }`}
                           >
                             {sec.isPassed ? "Lulus" : "Belum Lulus"}
                           </span>
@@ -1029,13 +1040,86 @@ export function CatExamRoom({
             )}
           </div>
 
-          {/* Daftar Pembahasan Lengkap per Nomor Soal */}
-          <div className="space-y-4">
-            <h3 className="text-base font-extrabold text-slate-900">
-              Pembahasan Lengkap Setiap Nomor Soal
-            </h3>
+          {/* Segmented Switch: Pembahasan Soal vs Podium & Peringkat Peserta */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div
+              role="tablist"
+              aria-label="Evaluasi hasil ujian"
+              className="inline-flex flex-wrap rounded-2xl bg-slate-200/75 p-1.5"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={resultTab === "review"}
+                onClick={() => setResultTab("review")}
+                className={`flex cursor-pointer items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-extrabold transition sm:text-sm ${
+                  resultTab === "review"
+                    ? "bg-[#072c4d] text-white shadow-sm"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                <span>Pembahasan Soal</span>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold ${
+                    resultTab === "review"
+                      ? "bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_58%,#B88928_100%)] text-[#04182b]"
+                      : "bg-slate-300/70 text-slate-700"
+                  }`}
+                >
+                  {result.reviewItems?.length ?? 0}
+                </span>
+              </button>
 
-            {result.reviewItems?.map((rev) => {
+              <button
+                type="button"
+                role="tab"
+                aria-selected={resultTab === "leaderboard"}
+                onClick={() => setResultTab("leaderboard")}
+                className={`flex cursor-pointer items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-extrabold transition sm:text-sm ${
+                  resultTab === "leaderboard"
+                    ? "bg-[#072c4d] text-white shadow-sm"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                <svg
+                  aria-hidden="true"
+                  className={`h-4 w-4 ${
+                    resultTab === "leaderboard"
+                      ? "text-[#F3D77D]"
+                      : "text-[#B88928]"
+                  }`}
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M8 21h8" />
+                  <path d="M12 17v4" />
+                  <path d="M7 4h10v5a5 5 0 0 1-10 0V4Z" />
+                  <path d="M17 5h3a2 2 0 0 1 0 4h-3" />
+                  <path d="M7 5H4a2 2 0 0 0 0 4h3" />
+                </svg>
+                <span>Peringkat Peserta</span>
+              </button>
+            </div>
+          </div>
+
+          {resultTab === "leaderboard" ? (
+            <ParticipantLeaderboardPanel
+              tryoutId={tryoutData.id}
+              tryoutSlug={tryoutData.slug}
+              refreshKey={result.attemptId ?? "submitted"}
+            />
+          ) : (
+            /* Daftar Pembahasan Lengkap per Nomor Soal */
+            <div className="space-y-4">
+              <h3 className="text-base font-extrabold text-slate-900">
+                Pembahasan Lengkap Setiap Nomor Soal
+              </h3>
+
+              {result.reviewItems?.map((rev) => {
               const qObj = questions.find((item) => item.id === rev.questionId);
               if (!qObj) return null;
 
@@ -1055,13 +1139,12 @@ export function CatExamRoom({
                     </div>
 
                     <span
-                      className={`rounded-full px-3 py-1 text-xs font-extrabold ${
-                        rev.earnedScore >= rev.maxQuestionScore
+                      className={`rounded-full px-3 py-1 text-xs font-extrabold ${rev.earnedScore >= rev.maxQuestionScore
                           ? "bg-emerald-100 text-emerald-900"
                           : rev.earnedScore > 0
                             ? "bg-sky-100 text-[#072c4d]"
                             : "bg-red-100 text-red-800"
-                      }`}
+                        }`}
                     >
                       +{rev.earnedScore} Poin (Kunci: {rev.correctLabel})
                     </span>
@@ -1094,23 +1177,21 @@ export function CatExamRoom({
                       return (
                         <div
                           key={opt.id}
-                          className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-xs ${
-                            isBestKey
+                          className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-xs ${isBestKey
                               ? "border-emerald-400 bg-emerald-50/80 font-bold text-emerald-950"
                               : isUserChoice
                                 ? "border-red-300 bg-red-50/70 font-bold text-red-950"
                                 : "border-slate-200 bg-slate-50/60 text-slate-700"
-                          }`}
+                            }`}
                         >
                           <div className="flex items-center gap-2.5">
                             <span
-                              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-extrabold ${
-                                isBestKey
+                              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-extrabold ${isBestKey
                                   ? "bg-emerald-600 text-white"
                                   : isUserChoice
                                     ? "bg-red-600 text-white"
                                     : "bg-white text-slate-700"
-                              }`}
+                                }`}
                             >
                               {opt.label}
                             </span>
@@ -1155,7 +1236,8 @@ export function CatExamRoom({
                 </div>
               );
             })}
-          </div>
+            </div>
+          )}
         </div>
       ) : (
         /* ==================== KONDISI 3: RUANG UJIAN CAT AKTIF (SOAL DI KIRI + PANEL NOMOR & TIMER DI KANAN) ==================== */
@@ -1234,18 +1316,16 @@ export function CatExamRoom({
                         onClick={() =>
                           handleSelectOption(currentQuestion.id, opt.id)
                         }
-                        className={`flex w-full cursor-pointer items-start gap-3.5 rounded-2xl border p-4 text-left transition disabled:cursor-not-allowed disabled:opacity-70 ${
-                          isSelected
+                        className={`flex w-full cursor-pointer items-start gap-3.5 rounded-2xl border p-4 text-left transition disabled:cursor-not-allowed disabled:opacity-70 ${isSelected
                             ? "border-[#072c4d] bg-sky-50/90 ring-2 ring-[#072c4d]/20"
                             : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50"
-                        }`}
+                          }`}
                       >
                         <span
-                          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-xs font-extrabold transition ${
-                            isSelected
+                          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-xs font-extrabold transition ${isSelected
                               ? "bg-[#072c4d] text-white shadow-2xs"
                               : "border border-slate-200 bg-slate-100 text-slate-700"
-                          }`}
+                            }`}
                         >
                           {opt.label}
                         </span>
@@ -1323,9 +1403,8 @@ export function CatExamRoom({
                     Sisa Waktu Ujian
                   </p>
                   <p
-                    className={`mt-0.5 font-mono text-2xl font-extrabold ${
-                      secondsLeft <= 300 ? "text-red-600" : "text-[#072c4d]"
-                    }`}
+                    className={`mt-0.5 font-mono text-2xl font-extrabold ${secondsLeft <= 300 ? "text-red-600" : "text-[#072c4d]"
+                      }`}
                   >
                     {formatCountdown(secondsLeft)}
                   </p>
@@ -1400,20 +1479,19 @@ export function CatExamRoom({
                           ? `Soal #${q.sortOrder} (Terkunci Pro)`
                           : `Soal #${q.sortOrder} (${q.section})`
                       }
-                      className={`relative flex h-10 cursor-pointer items-center justify-center rounded-xl text-xs font-extrabold transition ${
-                        isCurrent
+                      className={`relative flex h-10 cursor-pointer items-center justify-center rounded-xl text-xs font-extrabold transition ${isCurrent
                           ? "ring-2 ring-[#072c4d] ring-offset-2 " +
-                            (q.isLocked
-                              ? "bg-amber-400 text-slate-950"
-                              : isAnswered
-                                ? "bg-emerald-600 text-white"
-                                : "bg-[#072c4d] text-white")
+                          (q.isLocked
+                            ? "bg-amber-400 text-slate-950"
+                            : isAnswered
+                              ? "bg-emerald-600 text-white"
+                              : "bg-[#072c4d] text-white")
                           : q.isLocked
                             ? "border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100"
                             : isAnswered
                               ? "bg-emerald-600 text-white hover:bg-emerald-700"
                               : "border border-slate-200 bg-slate-50 text-slate-700 hover:border-[#072c4d]"
-                      }`}
+                        }`}
                     >
                       <span>{q.sortOrder}</span>
                       {q.isLocked && (
@@ -1508,7 +1586,7 @@ export function CatExamRoom({
               {/* Kotak Tata Tertib & Peringatan Penting */}
               <div className="rounded-2xl border border-sky-200/80 bg-sky-50/60 p-4">
                 <h3 className="text-xs font-extrabold text-[#072c4d] uppercase">
-                   Ketentuan &amp; Tata Tertib Simulasi CAT:
+                  Ketentuan &amp; Tata Tertib Simulasi CAT:
                 </h3>
                 <ul className="mt-2.5 space-y-2 text-xs leading-relaxed text-slate-700">
                   <li className="flex items-start gap-2">

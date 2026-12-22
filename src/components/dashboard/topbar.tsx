@@ -175,6 +175,17 @@ export function DashboardTopbar({
       };
     }
 
+    // 5B. Halaman Pemantauan Peringkat Tryout (Admin)
+    if (pathname.startsWith("/dashboard/leaderboard")) {
+      return {
+        backHref: "/dashboard",
+        segments: [
+          { label: "Dashboard", href: "/dashboard" },
+          { label: "Peringkat Tryout" },
+        ],
+      };
+    }
+
     // 6. Halaman Data Pengguna (Admin)
     if (pathname.startsWith("/dashboard/users")) {
       return {

@@ -1,6 +1,7 @@
 import { requireAuthUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/prisma";
 import { loadAdminDashboardFullData } from "@/lib/admin-dashboard-data";
+import { loadUserCompletedTryoutMap } from "@/lib/tryout-review-data";
 import {
   DashboardHeroBanner,
   type BannerSlideItem,
@@ -21,6 +22,10 @@ import {
   type ParticipantTryoutScorePoint,
 } from "@/components/dashboard/statistics-chart-card";
 import { UpgradeProCard } from "@/components/dashboard/upgrade-pro-card";
+import {
+  DashboardParticipantLeaderboardSection,
+  type DashboardLeaderboardTryoutOption,
+} from "@/components/leaderboard/participant-leaderboard-view";
 
 export default async function DashboardOverviewPage() {
   const user = await requireAuthUser();
@@ -35,6 +40,7 @@ export default async function DashboardOverviewPage() {
   const [
     modules,
     tryouts,
+    allPublishedTryouts,
     userAttempts,
     dbBanners,
     totalModuleCount,
@@ -57,15 +63,30 @@ export default async function DashboardOverviewPage() {
         _count: { select: { questions: true, attempts: true } },
       },
     }),
+    prisma.tryout.findMany({
+      where: { isPublished: true },
+      orderBy: { sortOrder: "asc" },
+      select: {
+        id: true,
+        slug: true,
+        title: true,
+        category: true,
+      },
+    }),
     prisma.tryoutAttempt.findMany({
       where: { userId: user.id },
       orderBy: { startedAt: "desc" },
       select: {
         id: true,
+        tryoutId: true,
         status: true,
         score: true,
+        correctCount: true,
+        wrongCount: true,
+        emptyCount: true,
         startedAt: true,
         finishedAt: true,
+        _count: { select: { answers: true } },
         tryout: {
           select: {
             title: true,
@@ -130,21 +151,31 @@ export default async function DashboardOverviewPage() {
     themeIdx: idx % 3,
   }));
 
-  const displayTryouts: TryoutCardItem[] = tryouts.map((t, idx) => ({
-    id: t.id,
-    slug: t.slug,
-    title: t.title,
-    category: t.category ?? "SKD CAT",
-    authorName: t.authorName?.trim() || "Tim Mentor Alumni",
-    description:
-      t.description ??
-      "Simulasi CAT dengan sistem timer waktu nyata, bobot penilaian resmi, dan pembahasan lengkap.",
-    coverUrl: t.coverUrl ?? null,
-    questionCount: t._count.questions,
-    durationMinutes: t.durationMinutes,
-    freeQuestionLimit: t.freeQuestionLimit ?? 5,
-    themeIdx: idx % 3,
-  }));
+  const completedTryoutMap = await loadUserCompletedTryoutMap(
+    user.id,
+    tryouts.map((t) => t.id),
+  );
+
+  const displayTryouts: TryoutCardItem[] = tryouts.map((t, idx) => {
+    const completion = completedTryoutMap.get(t.id);
+    return {
+      id: t.id,
+      slug: t.slug,
+      title: t.title,
+      category: t.category ?? "SKD CAT",
+      authorName: t.authorName?.trim() || "Tim Mentor Alumni",
+      description:
+        t.description ??
+        "Simulasi CAT dengan sistem timer waktu nyata, bobot penilaian resmi, dan pembahasan lengkap.",
+      coverUrl: t.coverUrl ?? null,
+      questionCount: t._count.questions,
+      durationMinutes: t.durationMinutes,
+      freeQuestionLimit: t.freeQuestionLimit ?? 5,
+      themeIdx: idx % 3,
+      hasFinishedAttempt: completion?.hasFinishedAttempt ?? false,
+      lastScore: completion?.lastScore ?? null,
+    };
+  });
 
   const statsProps = {
     completedTryouts: completedAttempts.length,
@@ -241,10 +272,42 @@ export default async function DashboardOverviewPage() {
       }
     : null;
 
+  const submittedUserAttempts = completedAttempts.filter(
+    (a) =>
+      a._count.answers > 0 ||
+      a.correctCount + a.wrongCount + a.emptyCount > 0,
+  );
+  const attemptedTryoutIds = new Set(
+    submittedUserAttempts.map((a) => a.tryoutId),
+  );
+  const publishedIdSet = new Set(allPublishedTryouts.map((t) => t.id));
+  const latestAttemptedPublishedId =
+    submittedUserAttempts.find((a) => publishedIdSet.has(a.tryoutId))
+      ?.tryoutId ?? null;
+
+  const leaderboardTryoutOptions: DashboardLeaderboardTryoutOption[] =
+    allPublishedTryouts.map((t) => ({
+      id: t.id,
+      slug: t.slug,
+      title: t.title,
+      category: t.category ?? "SKD CAT",
+      hasAttempted: attemptedTryoutIds.has(t.id),
+    }));
+
+  const defaultLeaderboardTryoutId =
+    latestAttemptedPublishedId ?? leaderboardTryoutOptions[0]?.id ?? "";
+
   return (
     <div className="min-w-0 grid grid-cols-1 gap-6 lg:grid-cols-12">
       <div className="min-w-0 space-y-6 lg:col-span-8">
         <DashboardHeroBanner slides={bannerSlides} isAdmin={false} />
+
+        {leaderboardTryoutOptions.length > 0 && defaultLeaderboardTryoutId && (
+          <DashboardParticipantLeaderboardSection
+            tryoutOptions={leaderboardTryoutOptions}
+            defaultTryoutId={defaultLeaderboardTryoutId}
+          />
+        )}
 
         <div className="lg:hidden">
           <CircularStatsGrid {...statsProps} />

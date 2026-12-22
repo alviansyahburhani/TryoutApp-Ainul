@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { requireAuthUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/prisma";
+import { loadLatestUserTryoutReviewResult } from "@/lib/tryout-review-data";
 import {
   CatExamRoom,
   type ExamQuestionItem,
@@ -8,10 +9,12 @@ import {
 
 export default async function TryoutDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ slug: string }>;
+  searchParams: Promise<{ view?: string }>;
 }) {
-  const { slug } = await params;
+  const [{ slug }, { view }] = await Promise.all([params, searchParams]);
   const user = await requireAuthUser();
   const isAdmin = user.role === "ADMIN";
 
@@ -63,6 +66,15 @@ export default async function TryoutDetailPage({
     };
   });
 
+  const initialResult =
+    view === "pembahasan"
+      ? await loadLatestUserTryoutReviewResult({
+          tryoutId: tryout.id,
+          userId: user.id,
+          isPremium: user.isPremium,
+        })
+      : null;
+
   return (
     <CatExamRoom
       tryoutData={{
@@ -81,6 +93,7 @@ export default async function TryoutDetailPage({
       userId={user.id}
       isAdmin={isAdmin}
       isPremium={user.isPremium}
+      initialResult={initialResult}
     />
   );
 }
