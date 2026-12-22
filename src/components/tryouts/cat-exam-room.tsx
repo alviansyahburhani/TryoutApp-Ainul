@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { BrandLoadingOverlay } from "@/components/brand-loading-overlay";
+import { ParticipantLeaderboardPanel } from "@/components/leaderboard/participant-leaderboard-view";
 import {
   addQuestionsToTryoutAction,
   deleteQuestionAction,
@@ -215,6 +216,9 @@ export function CatExamRoom({
   const [addingQuestions, setAddingQuestions] = useState(false);
   const [addQuestionsError, setAddQuestionsError] = useState("");
   const [addAttempted, setAddAttempted] = useState(false);
+  const [resultTab, setResultTab] = useState<"review" | "leaderboard">(
+    "review",
+  );
 
   function preventEnterKeySubmit(e: React.KeyboardEvent) {
     if (e.key !== "Enter") return;
@@ -618,6 +622,7 @@ export function CatExamRoom({
       hasResult: false,
     };
     setResult(null);
+    setResultTab("review");
     setSubmitError("");
     setAnswers({});
     setAttemptId("");
@@ -1027,13 +1032,86 @@ export function CatExamRoom({
             )}
           </div>
 
-          {/* Daftar Pembahasan Lengkap per Nomor Soal */}
-          <div className="space-y-4">
-            <h3 className="text-base font-extrabold text-slate-900">
-              Pembahasan Lengkap Setiap Nomor Soal
-            </h3>
+          {/* Segmented Switch: Pembahasan Soal vs Podium & Peringkat Peserta */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div
+              role="tablist"
+              aria-label="Evaluasi hasil ujian"
+              className="inline-flex flex-wrap rounded-2xl bg-slate-200/75 p-1.5"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={resultTab === "review"}
+                onClick={() => setResultTab("review")}
+                className={`flex cursor-pointer items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-extrabold transition sm:text-sm ${
+                  resultTab === "review"
+                    ? "bg-[#072c4d] text-white shadow-sm"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                <span>Pembahasan Soal</span>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold ${
+                    resultTab === "review"
+                      ? "bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_58%,#B88928_100%)] text-[#04182b]"
+                      : "bg-slate-300/70 text-slate-700"
+                  }`}
+                >
+                  {result.reviewItems?.length ?? 0}
+                </span>
+              </button>
 
-            {result.reviewItems?.map((rev) => {
+              <button
+                type="button"
+                role="tab"
+                aria-selected={resultTab === "leaderboard"}
+                onClick={() => setResultTab("leaderboard")}
+                className={`flex cursor-pointer items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-extrabold transition sm:text-sm ${
+                  resultTab === "leaderboard"
+                    ? "bg-[#072c4d] text-white shadow-sm"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                <svg
+                  aria-hidden="true"
+                  className={`h-4 w-4 ${
+                    resultTab === "leaderboard"
+                      ? "text-[#F3D77D]"
+                      : "text-[#B88928]"
+                  }`}
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M8 21h8" />
+                  <path d="M12 17v4" />
+                  <path d="M7 4h10v5a5 5 0 0 1-10 0V4Z" />
+                  <path d="M17 5h3a2 2 0 0 1 0 4h-3" />
+                  <path d="M7 5H4a2 2 0 0 0 0 4h3" />
+                </svg>
+                <span>Peringkat Peserta</span>
+              </button>
+            </div>
+          </div>
+
+          {resultTab === "leaderboard" ? (
+            <ParticipantLeaderboardPanel
+              tryoutId={tryoutData.id}
+              tryoutSlug={tryoutData.slug}
+              refreshKey={result.attemptId ?? "submitted"}
+            />
+          ) : (
+            /* Daftar Pembahasan Lengkap per Nomor Soal */
+            <div className="space-y-4">
+              <h3 className="text-base font-extrabold text-slate-900">
+                Pembahasan Lengkap Setiap Nomor Soal
+              </h3>
+
+              {result.reviewItems?.map((rev) => {
               const qObj = questions.find((item) => item.id === rev.questionId);
               if (!qObj) return null;
 
@@ -1150,7 +1228,8 @@ export function CatExamRoom({
                 </div>
               );
             })}
-          </div>
+            </div>
+          )}
         </div>
       ) : (
         /* ==================== KONDISI 3: RUANG UJIAN CAT AKTIF (SOAL DI KIRI + PANEL NOMOR & TIMER DI KANAN) ==================== */

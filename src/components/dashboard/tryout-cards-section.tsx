@@ -1,4 +1,8 @@
+"use client";
+
+import { useState } from "react";
 import Link from "next/link";
+import { ParticipantLeaderboardModal } from "@/components/leaderboard/participant-leaderboard-view";
 
 export type TryoutCardItem = {
   id: string;
@@ -36,6 +40,8 @@ export function TryoutCardsSection({
   isAdmin: boolean;
 }) {
   const twoTryouts = tryouts.slice(0, 2);
+  const [leaderboardTryout, setLeaderboardTryout] =
+    useState<TryoutCardItem | null>(null);
 
   return (
     <section aria-labelledby="popular-tryouts-heading">
@@ -128,9 +134,9 @@ export function TryoutCardsSection({
                 </div>
               </div>
 
-              {/* Footer Kartu: Pembuat Tryout & Tombol Mulai */}
-              <div className="mt-2 flex items-center justify-between border-t border-slate-100 px-4 py-3">
-                <div className="flex items-center gap-2">
+              {/* Footer Kartu: Pembuat Tryout & Tombol Peringkat + Mulai */}
+              <div className="mt-2 flex items-center justify-between gap-2 border-t border-slate-100 px-4 py-3">
+                <div className="flex min-w-0 items-center gap-2">
                   <span
                     aria-hidden="true"
                     className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#072c4d] text-[11px] font-bold text-white uppercase"
@@ -147,16 +153,45 @@ export function TryoutCardsSection({
                   </div>
                 </div>
 
-                <Link
-                  href={
-                    to.slug
-                      ? `/dashboard/tryouts/${to.slug}`
-                      : "/dashboard/tryouts"
-                  }
-                  className="rounded-full bg-[#0c4f82] px-4 py-1.5 text-[11px] font-bold text-white shadow-xs transition hover:bg-[#072c4d]"
-                >
-                  {isAdmin ? "Kelola Soal" : "Mulai Tryout"}
-                </Link>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {!isAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => setLeaderboardTryout(to)}
+                      aria-label={`Lihat peringkat ${to.title}`}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#0c4f82]/30 bg-sky-50/70 px-3 py-1.5 text-[11px] font-extrabold text-[#072c4d] transition hover:border-[#0c4f82] hover:bg-sky-100/80"
+                    >
+                      <svg
+                        aria-hidden="true"
+                        className="h-3.5 w-3.5 text-[#D7AE46]"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.3"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <path d="M8 21h8" />
+                        <path d="M12 17v4" />
+                        <path d="M7 4h10v5a5 5 0 0 1-10 0V4Z" />
+                        <path d="M17 5h3a2 2 0 0 1 0 4h-3" />
+                        <path d="M7 5H4a2 2 0 0 0 0 4h3" />
+                      </svg>
+                      <span>Peringkat</span>
+                    </button>
+                  )}
+
+                  <Link
+                    href={
+                      to.slug
+                        ? `/dashboard/tryouts/${to.slug}`
+                        : "/dashboard/tryouts"
+                    }
+                    className="rounded-full bg-[#0c4f82] px-3.5 py-1.5 text-[11px] font-bold text-white shadow-xs transition hover:bg-[#072c4d]"
+                  >
+                    {isAdmin ? "Kelola Soal" : "Mulai Tryout"}
+                  </Link>
+                </div>
               </div>
             </article>
           ))}
@@ -172,6 +207,16 @@ export function TryoutCardsSection({
               : "Admin sedang menyiapkan paket simulasi tryout terbaru. Silakan cek kembali nanti."}
           </p>
         </div>
+      )}
+
+      {!isAdmin && (
+        <ParticipantLeaderboardModal
+          open={Boolean(leaderboardTryout)}
+          tryoutId={leaderboardTryout?.id ?? null}
+          tryoutSlug={leaderboardTryout?.slug}
+          tryoutTitle={leaderboardTryout?.title}
+          onClose={() => setLeaderboardTryout(null)}
+        />
       )}
     </section>
   );
