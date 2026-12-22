@@ -280,15 +280,17 @@ SUPABASE_SERVICE_ROLE_KEY="..."
   - Terhubung dengan filter Topbar dan navigasi breadcrumb bebas *hydration error*.
 
 ### 🚧 Sedang / Berikutnya
-- [ ] **Simulasi Tryout CAT (`/dashboard/tryouts` & `/dashboard/tryouts/[slug]`)**:
+- [x] **Simulasi Tryout CAT (`/dashboard/tryouts` & `/dashboard/tryouts/[slug]`)**:
   - Admin: Buat paket tryout, tambah soal manual, dan **Import Soal dari Excel/CSV** dengan preview validasi.
   - Peserta: Antarmuka ujian CAT dengan timer hitung mundur, navigasi nomor soal, auto-submit, perhitungan skor otomatis (TWK/TIU/TKP), pembahasan soal, dan pembatasan kuota gratis (`freeAttemptLimit`).
-- [ ] **Billing Manual (`/dashboard/billing`)**:
+- [x] **Billing Manual (`/dashboard/billing`)**:
   - Pilihan paket langganan, pembuatan invoice dengan kode unik 3 digit, upload bukti bayar, dan halaman verifikasi Admin (Approve/Reject) yang otomatis mengaktifkan `Subscription`.
-- [ ] **Web Chat Peserta & Admin (`/dashboard/chat`)**:
+- [x] **Web Chat Peserta & Admin (`/dashboard/chat`)**:
   - Kirim pesan dan lampiran bukti bayar untuk verifikasi manual serta konsultasi dengan alumni.
-- [ ] **Manajemen Peserta (`/dashboard/users`)**:
+- [x] **Manajemen Peserta (`/dashboard/users`)**:
   - Daftar peserta, link WhatsApp langsung, ban/unban akun, dan pemberian akses premium manual oleh Admin.
+- [x] **Ranking Tryout**:
+  - Peserta yang telah melakukan tryout dapat melihat peringkat berapa nilai peserta dari peserta yang mengerjakan tryout yang sama.
 
 ---
 
