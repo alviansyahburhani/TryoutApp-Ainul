@@ -278,8 +278,6 @@ SUPABASE_SERVICE_ROLE_KEY="..."
   - **Pembaca PDF Terproteksi Ala Scribd (`ProtectedPdfViewer`)**: Tanpa sidebar daftar isi, merender halaman PDF ke `<canvas>` anti-download, menyambung seluruh bab otomatis ke bawah (*Continuous Scroll*), kontrol halaman & zoom vertikal di sisi kiri, tombol layar penuh, serta **Lembar Blur Paywall Anti-Inspect Element** saat mencapai bab premium.
 - [x] **Halaman Katalog Awal Simulasi Tryout (`/dashboard/tryouts`)**:
   - Terhubung dengan filter Topbar dan navigasi breadcrumb bebas *hydration error*.
-
-### 🚧 Sedang / Berikutnya
 - [x] **Simulasi Tryout CAT (`/dashboard/tryouts` & `/dashboard/tryouts/[slug]`)**:
   - Admin: Buat paket tryout, tambah soal manual, dan **Import Soal dari Excel/CSV** dengan preview validasi.
   - Peserta: Antarmuka ujian CAT dengan timer hitung mundur, navigasi nomor soal, auto-submit, perhitungan skor otomatis (TWK/TIU/TKP), pembahasan soal, dan pembatasan kuota gratis (`freeAttemptLimit`).
