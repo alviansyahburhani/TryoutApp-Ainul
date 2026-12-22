@@ -105,9 +105,20 @@ export async function loadLatestUserTryoutReviewResult(params: {
   if (!latestSubmitted) return null;
 
   const freeLimit = tryout.freeQuestionLimit ?? tryout.questions.length;
-  const accessibleQuestions = tryout.questions.filter(
-    (_, idx) => params.isPremium || idx + 1 <= freeLimit,
-  );
+  const attemptQuestionSet =
+    latestSubmitted.questionOrder.length > 0
+      ? new Set(latestSubmitted.questionOrder)
+      : null;
+
+  // Batasi ketat pembahasan HANYA pada soal yang benar-benar termasuk dalam sesi attempt tersebut
+  // DAN masih berhak diakses oleh status langganan peserta saat ini (anti-bocor soal Pro 6..N saat baru upgrade).
+  const accessibleQuestions = tryout.questions.filter((q, idx) => {
+    const allowedNow = params.isPremium || idx + 1 <= freeLimit;
+    const wasInAttempt = attemptQuestionSet
+      ? attemptQuestionSet.has(q.id)
+      : idx + 1 <= freeLimit;
+    return allowedNow && wasInAttempt;
+  });
 
   const answerByQuestionId = new Map(
     latestSubmitted.answers.map((a) => [a.questionId, a]),
@@ -192,7 +203,7 @@ export async function loadLatestUserTryoutReviewResult(params: {
       earnedScore,
       maxQuestionScore: maxOptScore,
       isCorrect,
-      explanation: q.explanation ?? null,
+      explanation: tryout.showExplanation ? (q.explanation ?? null) : null,
       optionScores: q.options.map((o) => ({
         id: o.id,
         label: o.label,

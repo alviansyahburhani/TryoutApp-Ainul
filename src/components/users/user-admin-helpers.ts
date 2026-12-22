@@ -228,15 +228,18 @@ export function downloadUsersCsv(
   ];
 
   const escapeCsv = (val: string | number | null | undefined) => {
-    let s = String(val ?? "").replace(/"/g, '""');
-    // Mitigasi CSV Formula Injection saat dibuka di Excel / WPS / LibreOffice
-    if (/^[=+\-@\t\r]/.test(s)) {
+    let s = String(val ?? "")
+      .replace(/[\r\n\t]+/g, " ")
+      .replace(/[\x00-\x1F\x7F]/g, "")
+      .replace(/"/g, '""');
+    // Mitigasi ketat CSV / Spreadsheet Formula Injection saat dibuka di Excel / WPS / LibreOffice
+    if (/^[\s\u00A0"']*[=+\-@|%]/.test(s)) {
       s = `'${s}`;
     }
     return `"${s}"`;
   };
 
-  // Format nomor WhatsApp dengan pemisah strip (+62 852-4xxx-xxxx) agar semua versi Excel/WPS/Sheets selalu membacanya sebagai teks utuh (anti E+11)
+  // Format nomor WhatsApp dengan pemisah strip ('+62 852-4xxx-xxxx) agar semua versi Excel/WPS/Sheets selalu membacanya sebagai teks literal (anti formula & anti E+11)
   const formatWhatsappForCsv = (rawWa: string | null | undefined) => {
     if (!rawWa) return `"-"`;
     const digits = rawWa.replace(/\D/g, "");
@@ -246,10 +249,10 @@ export function downloadUsersCsv(
       const p1 = local.slice(0, 3);
       const p2 = local.slice(3, 7);
       const p3 = local.slice(7);
-      const formatted = `+62 ${[p1, p2, p3].filter(Boolean).join("-")}`;
+      const formatted = `'+62 ${[p1, p2, p3].filter(Boolean).join("-")}`;
       return `"${formatted}"`;
     }
-    return `"\t+${digits}"`;
+    return `"'+${digits}"`;
   };
 
   const lines = [

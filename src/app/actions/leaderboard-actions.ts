@@ -1,12 +1,27 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import { requireAdminUser, requireAuthUser } from "@/lib/auth-guard";
 import {
   loadTryoutLeaderboardData,
   type LeaderboardParticipantRow,
 } from "@/lib/leaderboard-data";
 import { prisma } from "@/lib/prisma";
+import { rateLimit } from "@/lib/rate-limit";
+
+const safeIdSchema = z.string().trim().min(1).max(64);
+const resetUserLeaderboardSchema = z
+  .object({
+    tryoutId: safeIdSchema,
+    userId: safeIdSchema,
+  })
+  .strict();
+const resetTryoutLeaderboardSchema = z
+  .object({
+    tryoutId: safeIdSchema,
+  })
+  .strict();
 
 export type ParticipantPublicRankItem = {
   rank: number;
@@ -78,11 +93,20 @@ export async function getParticipantTryoutLeaderboardAction(
 }> {
   const user = await requireAuthUser();
 
-  if (!tryoutId) {
+  const parsedTryoutId = safeIdSchema.safeParse(tryoutId);
+  if (!parsedTryoutId.success) {
     return { ok: false, error: "ID paket tryout tidak valid." };
   }
 
-  const payload = await loadTryoutLeaderboardData(tryoutId, {
+  const rl = await rateLimit(`leaderboard-view:${user.id}`, 30, 60);
+  if (!rl.success) {
+    return {
+      ok: false,
+      error: "Terlalu banyak permintaan memuat peringkat. Silakan tunggu sebentar.",
+    };
+  }
+
+  const payload = await loadTryoutLeaderboardData(parsedTryoutId.data, {
     includeAdmins: false,
     includeWrongAnswerDetails: false,
   });
@@ -149,17 +173,26 @@ export async function resetUserTryoutLeaderboardAction(params: {
 }): Promise<{ ok: boolean; deletedCount?: number; error?: string }> {
   const admin = await requireAdminUser();
 
-  if (!params.tryoutId || !params.userId) {
-    return { ok: false, error: "Parameter tryout atau peserta tidak lengkap." };
+  const parsedParams = resetUserLeaderboardSchema.safeParse(params);
+  if (!parsedParams.success) {
+    return { ok: false, error: "Parameter tryout atau peserta tidak valid." };
+  }
+
+  const rl = await rateLimit(`admin-lb-reset:${admin.id}`, 20, 60);
+  if (!rl.success) {
+    return {
+      ok: false,
+      error: "Terlalu banyak aksi reset dalam waktu singkat. Tunggu sebentar.",
+    };
   }
 
   const [tryout, targetUser] = await Promise.all([
     prisma.tryout.findUnique({
-      where: { id: params.tryoutId },
+      where: { id: parsedParams.data.tryoutId },
       select: { id: true, slug: true, title: true },
     }),
     prisma.user.findUnique({
-      where: { id: params.userId },
+      where: { id: parsedParams.data.userId },
       select: { id: true, name: true, email: true },
     }),
   ]);
@@ -207,12 +240,21 @@ export async function resetAllTryoutLeaderboardAction(params: {
 }): Promise<{ ok: boolean; deletedCount?: number; error?: string }> {
   const admin = await requireAdminUser();
 
-  if (!params.tryoutId) {
-    return { ok: false, error: "ID paket tryout tidak ditemukan." };
+  const parsedParams = resetTryoutLeaderboardSchema.safeParse(params);
+  if (!parsedParams.success) {
+    return { ok: false, error: "ID paket tryout tidak valid." };
+  }
+
+  const rl = await rateLimit(`admin-lb-reset:${admin.id}`, 20, 60);
+  if (!rl.success) {
+    return {
+      ok: false,
+      error: "Terlalu banyak aksi reset dalam waktu singkat. Tunggu sebentar.",
+    };
   }
 
   const tryout = await prisma.tryout.findUnique({
-    where: { id: params.tryoutId },
+    where: { id: parsedParams.data.tryoutId },
     select: { id: true, slug: true, title: true },
   });
 
