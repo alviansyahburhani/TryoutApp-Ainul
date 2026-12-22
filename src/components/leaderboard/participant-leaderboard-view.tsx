@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import {
   getParticipantTryoutLeaderboardAction,
   type ParticipantPublicRankItem,
   type ParticipantTryoutLeaderboardView,
 } from "@/app/actions/leaderboard-actions";
+import { TryoutPackageDropdown } from "@/components/leaderboard/tryout-package-dropdown";
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -165,11 +166,13 @@ export function ParticipantLeaderboardPanel({
   tryoutSlug,
   showStartCtaIfNotAttempted = false,
   refreshKey = 0,
+  headerAction,
 }: {
   tryoutId: string;
   tryoutSlug?: string;
   showStartCtaIfNotAttempted?: boolean;
   refreshKey?: number | string;
+  headerAction?: ReactNode;
 }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -213,11 +216,21 @@ export function ParticipantLeaderboardPanel({
 
   if (loading) {
     return (
-      <div className="rounded-3xl border border-slate-200/90 bg-white p-8 text-center shadow-xs">
-        <div className="mx-auto h-9 w-9 animate-spin rounded-full border-3 border-slate-200 border-t-[#0c4f82]" />
-        <p className="mt-3 text-xs font-bold text-slate-600">
-          Memuat Podium &amp; Papan Peringkat...
-        </p>
+      <div className="rounded-3xl border border-slate-200/90 bg-white p-4 shadow-xs sm:p-6">
+        {headerAction && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-100 pb-4">
+            <h3 className="text-base font-extrabold text-slate-900 sm:text-lg">
+              Podium &amp; Peringkat Tryout
+            </h3>
+            {headerAction}
+          </div>
+        )}
+        <div className="py-8 text-center">
+          <div className="mx-auto h-9 w-9 animate-spin rounded-full border-3 border-slate-200 border-t-[#0c4f82]" />
+          <p className="mt-3 text-xs font-bold text-slate-600">
+            Memuat Podium &amp; Papan Peringkat...
+          </p>
+        </div>
       </div>
     );
   }
@@ -290,9 +303,9 @@ export function ParticipantLeaderboardPanel({
   return (
     <div className="rounded-3xl border border-slate-200/90 bg-white p-4 shadow-xs sm:p-6">
       {/* Header Ringkas Klasemen */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
-        <div>
-          <div className="flex items-center gap-2">
+      <div className="flex flex-col gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-full bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_58%,#B88928_100%)] px-2.5 py-0.5 text-[10px] font-extrabold tracking-wider text-[#04182b] uppercase">
               {data.tryout.category}
             </span>
@@ -301,10 +314,12 @@ export function ParticipantLeaderboardPanel({
               {data.tryout.passingScore}
             </span>
           </div>
-          <h3 className="mt-1 text-base font-extrabold text-slate-900 sm:text-lg">
+          <h3 className="mt-1 truncate text-base font-extrabold text-slate-900 sm:text-lg">
             Podium &amp; Peringkat Tryout
           </h3>
         </div>
+
+        {headerAction && <div className="shrink-0">{headerAction}</div>}
       </div>
 
       {/* ==================== PANGGUNG TANGGA PODIUM JUARA 1 - 3 ==================== */}
@@ -612,5 +627,83 @@ export function ParticipantLeaderboardModal({
         />
       </div>
     </div>
+  );
+}
+
+export type DashboardLeaderboardTryoutOption = {
+  id: string;
+  slug: string;
+  title: string;
+  category: string;
+  hasAttempted: boolean;
+};
+
+/**
+ * Widget Podium & Update Peringkat Live di Beranda Dashboard Peserta (tepat di bawah Hero Banner).
+ * Default otomatis memilih paket tryout terakhir yang dikerjakan peserta agar peserta langsung melihat
+ * update posisi peringkat miliknya.
+ */
+export function DashboardParticipantLeaderboardSection({
+  tryoutOptions,
+  defaultTryoutId,
+}: {
+  tryoutOptions: DashboardLeaderboardTryoutOption[];
+  defaultTryoutId: string;
+}) {
+  const [selectedId, setSelectedId] = useState(defaultTryoutId);
+  const [refreshTick, setRefreshTick] = useState(0);
+
+  if (tryoutOptions.length === 0) return null;
+
+  const activeOption =
+    tryoutOptions.find((t) => t.id === selectedId) ?? tryoutOptions[0];
+
+  const selectorControls = (
+    <div className="flex items-center gap-1.5">
+      <TryoutPackageDropdown
+        selectedId={activeOption.id}
+        onSelect={setSelectedId}
+        items={tryoutOptions.map((opt) => ({
+          id: opt.id,
+          title: opt.title,
+          category: opt.category,
+          subtitle: opt.hasAttempted ? "Sudah dikerjakan" : "Belum dikerjakan",
+          statusDotColor: opt.hasAttempted ? "bg-emerald-500" : "bg-slate-300",
+        }))}
+      />
+
+      <button
+        type="button"
+        onClick={() => setRefreshTick((n) => n + 1)}
+        title="Perbarui posisi peringkat terbaru"
+        aria-label="Perbarui posisi peringkat terbaru"
+        className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-2xl border border-slate-200/90 bg-white text-slate-600 shadow-2xs transition hover:border-[#0c4f82] hover:bg-sky-50 hover:text-[#072c4d]"
+      >
+        <svg
+          aria-hidden="true"
+          className="h-3.5 w-3.5"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.3"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+        </svg>
+      </button>
+    </div>
+  );
+
+  return (
+    <section aria-label="Update peringkat tryout Anda">
+      <ParticipantLeaderboardPanel
+        tryoutId={activeOption.id}
+        tryoutSlug={activeOption.slug}
+        showStartCtaIfNotAttempted
+        refreshKey={refreshTick}
+        headerAction={selectorControls}
+      />
+    </section>
   );
 }

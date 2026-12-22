@@ -154,13 +154,27 @@ export async function loadAdminTryoutLeaderboardOptions(): Promise<
       },
       attempts: {
         where: { status: "FINISHED" },
-        select: { userId: true },
+        select: {
+          userId: true,
+          correctCount: true,
+          wrongCount: true,
+          emptyCount: true,
+          _count: { select: { answers: true } },
+        },
       },
     },
   });
 
   return tryouts.map((t) => {
-    const uniqueUsers = new Set(t.attempts.map((a) => a.userId));
+    const uniqueUsers = new Set(
+      t.attempts
+        .filter(
+          (a) =>
+            a._count.answers > 0 ||
+            a.correctCount + a.wrongCount + a.emptyCount > 0,
+        )
+        .map((a) => a.userId),
+    );
     return {
       id: t.id,
       slug: t.slug,
@@ -381,12 +395,14 @@ export async function loadTryoutLeaderboardData(
   const unrankedRows: Omit<LeaderboardParticipantRow, "rank">[] = [];
 
   for (const [, userAttempts] of attemptsByUser) {
-    // Pilih percobaan pertama yang benar-benar dikumpulkan (ada jawaban atau skor > 0);
-    // fallback ke percobaan selesai paling awal jika semuanya kosong (auto-expired).
-    const officialAttempt =
-      userAttempts.find(
-        (a) => a.answers.length > 0 || Number(a.score ?? 0) > 0,
-      ) ?? userAttempts[0];
+    // Hanya hitung percobaan yang benar-benar dikumpulkan (submit), bukan sesi kosong yang kadaluarsa otomatis.
+    // Mengambil percobaan PERTAMA yang dikumpulkan (walaupun dijawab kosong seluruhnya, karena setelah submit
+    // peserta sudah melihat kunci & pembahasan), sehingga tes ke-2 dst. tidak pernah mengubah skor peringkat resmi.
+    const officialAttempt = userAttempts.find(
+      (a) =>
+        a.answers.length > 0 ||
+        a.correctCount + a.wrongCount + a.emptyCount > 0,
+    );
 
     if (!officialAttempt) continue;
 

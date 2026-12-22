@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { BrandLoadingOverlay } from "@/components/brand-loading-overlay";
 import { ConfirmActionModal } from "@/components/confirm-action-modal";
+import { TryoutPackageDropdown } from "@/components/leaderboard/tryout-package-dropdown";
 import { MathText } from "@/components/tryouts/math-text";
 import {
   resetAllTryoutLeaderboardAction,
@@ -596,25 +597,20 @@ export function AdminLeaderboardClient({
 
       {/* ==================== BARIS KONTROL ATAS RAPAT KANAN (ALA DATA PENGGUNA) ==================== */}
       <div className="flex flex-wrap items-center justify-end gap-2.5">
-        {/* Dropdown Pilih Paket Tryout */}
-        <div className="min-w-[240px] flex-1 sm:flex-initial">
-          <label htmlFor="admin-lb-tryout-select" className="sr-only">
-            Pilih Paket Tryout
-          </label>
-          <select
-            id="admin-lb-tryout-select"
-            value={selectedTryoutId ?? ""}
-            onChange={(e) => handleSelectTryout(e.target.value)}
-            className="h-10 w-full cursor-pointer rounded-full border border-slate-200 bg-white px-4 text-xs font-extrabold text-slate-800 shadow-2xs transition focus:border-[#072c4d] focus:outline-none sm:max-w-md"
-          >
-            {tryoutOptions.map((opt) => (
-              <option key={opt.id} value={opt.id}>
-                [{opt.category}] {opt.title} ({opt.finishedParticipantsCount}{" "}
-                peserta)
-              </option>
-            ))}
-          </select>
-        </div>
+        {/* Dropdown Pilih Paket Tryout Modern */}
+        <TryoutPackageDropdown
+          selectedId={selectedTryoutId ?? tryoutOptions[0]?.id ?? ""}
+          onSelect={handleSelectTryout}
+          items={tryoutOptions.map((opt) => ({
+            id: opt.id,
+            title: opt.title,
+            category: opt.category,
+            subtitle: `${opt.finishedParticipantsCount} peserta selesai • ${
+              opt.isPublished ? "Published" : "Draft"
+            }`,
+            statusDotColor: opt.isPublished ? "bg-emerald-500" : "bg-amber-400",
+          }))}
+        />
 
         {/* Tombol Reset Seluruh Peringkat Paket Ini */}
         {leaderboard && (

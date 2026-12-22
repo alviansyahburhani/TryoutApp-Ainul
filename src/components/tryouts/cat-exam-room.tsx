@@ -169,6 +169,7 @@ export function CatExamRoom({
   userId,
   isAdmin,
   isPremium,
+  initialResult = null,
 }: {
   tryoutData: {
     id: string;
@@ -186,6 +187,7 @@ export function CatExamRoom({
   userId?: string;
   isAdmin: boolean;
   isPremium: boolean;
+  initialResult?: SubmitTryoutResult | null;
 }) {
   const router = useRouter();
   const legacyStorageKey = `tryout_cat_state_${tryoutData.id}`;
@@ -206,7 +208,9 @@ export function CatExamRoom({
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
-  const [result, setResult] = useState<SubmitTryoutResult | null>(null);
+  const [result, setResult] = useState<SubmitTryoutResult | null>(
+    initialResult ?? null,
+  );
 
   // Modal Admin: Tambah / Import Soal Baru langsung di dalam ruang tryout
   const [addQuestionsOpen, setAddQuestionsOpen] = useState(false);
@@ -257,6 +261,7 @@ export function CatExamRoom({
 
   // Pulihkan sesi ujian yang sedang berjalan dari sessionStorage (terisolasi per userId) jika halaman tidak sengaja ter-refresh
   useEffect(() => {
+    if (initialResult) return;
     const timer = window.setTimeout(() => {
       try {
         if (userId && storageKey !== legacyStorageKey) {
@@ -320,7 +325,7 @@ export function CatExamRoom({
     }, 0);
 
     return () => window.clearTimeout(timer);
-  }, [storageKey, legacyStorageKey, userId, questions]);
+  }, [storageKey, legacyStorageKey, userId, questions, initialResult]);
 
   // Saat ujian sudah dimulai (hasStarted = true dan belum selesai), otomatis kecilkan (collapse) Sidebar
   useEffect(() => {
@@ -634,6 +639,9 @@ export function CatExamRoom({
       window.sessionStorage.removeItem(storageKey);
     } catch {
       // ignore
+    }
+    if (initialResult) {
+      router.replace(`/dashboard/tryouts/${tryoutData.slug}`);
     }
   }
 
