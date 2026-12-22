@@ -150,9 +150,12 @@ function downloadLeaderboardCsv(
   statusTab: StatusTab,
 ) {
   const escapeCsv = (val: string | number | null | undefined) => {
-    let s = String(val ?? "").replace(/"/g, '""');
-    // Mitigasi CSV Formula Injection saat dibuka di Excel / WPS / LibreOffice
-    if (/^[=+\-@\t\r]/.test(s)) {
+    let s = String(val ?? "")
+      .replace(/[\r\n\t]+/g, " ")
+      .replace(/[\x00-\x1F\x7F]/g, "")
+      .replace(/"/g, '""');
+    // Mitigasi ketat CSV / Spreadsheet Formula Injection (termasuk setelah spasi, kutip, atau non-breaking space di awal sel)
+    if (/^[\s\u00A0"']*[=+\-@|%]/.test(s)) {
       s = `'${s}`;
     }
     return `"${s}"`;
@@ -167,10 +170,10 @@ function downloadLeaderboardCsv(
       const p1 = local.slice(0, 3);
       const p2 = local.slice(3, 7);
       const p3 = local.slice(7);
-      const formatted = `+62 ${[p1, p2, p3].filter(Boolean).join("-")}`;
+      const formatted = `'+62 ${[p1, p2, p3].filter(Boolean).join("-")}`;
       return `"${formatted}"`;
     }
-    return `"\t+${digits}"`;
+    return `"'+${digits}"`;
   };
 
   const sectionHeaders = leaderboard.sections.map(

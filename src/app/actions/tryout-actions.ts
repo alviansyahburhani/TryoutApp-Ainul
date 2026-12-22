@@ -707,6 +707,24 @@ export type SubmitTryoutResult = {
   }>;
 };
 
+export type StartedExamQuestionPayload = {
+  id: string;
+  sortOrder: number;
+  section: string;
+  type: "SINGLE_CHOICE" | "WEIGHTED_CHOICE";
+  content: string;
+  imageUrl: string | null;
+  options: Array<{
+    id: string;
+    label: string;
+    content: string;
+    imageUrl: string | null;
+  }>;
+  isLocked: boolean;
+};
+
+const safeIdSchema = z.string().trim().min(1).max(64);
+
 export async function startTryoutAttemptAction(params: {
   tryoutId: string;
 }): Promise<{
@@ -714,16 +732,45 @@ export async function startTryoutAttemptAction(params: {
   attemptId?: string;
   startedAtIso?: string;
   deadlineAtIso?: string;
+  questions?: StartedExamQuestionPayload[];
   error?: string;
 }> {
   const user = await requireAuthUser();
 
+  const parsedTryoutId = safeIdSchema.safeParse(params?.tryoutId);
+  if (!parsedTryoutId.success) {
+    return { ok: false, error: "ID paket tryout tidak valid." };
+  }
+
+  const rl = await rateLimit(`tryout-start:${user.id}`, 15, 60);
+  if (!rl.success) {
+    return {
+      ok: false,
+      error: "Terlalu banyak permintaan memulai ujian. Silakan tunggu sebentar.",
+    };
+  }
+
   const tryout = await prisma.tryout.findUnique({
-    where: { id: params.tryoutId },
+    where: { id: parsedTryoutId.data },
     include: {
       questions: {
         orderBy: { sortOrder: "asc" },
-        select: { id: true },
+        select: {
+          id: true,
+          section: true,
+          type: true,
+          content: true,
+          imageUrl: true,
+          options: {
+            orderBy: { sortOrder: "asc" },
+            select: {
+              id: true,
+              label: true,
+              content: true,
+              imageUrl: true,
+            },
+          },
+        },
       },
     },
   });
@@ -796,11 +843,48 @@ export async function startTryoutAttemptAction(params: {
     });
   });
 
+  // Kirim teks soal & opsi HANYA setelah sesi ONGOING tercatat di database (anti-inspect sebelum timer berjalan).
+  // Kunci jawaban (isCorrect, score) dan pembahasan SAMA SEKALI TIDAK disertakan di sini.
+  const allowedQuestionSet = new Set(
+    attempt.questionOrder.length > 0
+      ? attempt.questionOrder
+      : accessibleQuestionIds,
+  );
+
+  const deliveredQuestions: StartedExamQuestionPayload[] = tryout.questions.map(
+    (q, idx) => {
+      const sortOrder = idx + 1;
+      const isLocked =
+        (!user.isPremium && sortOrder > freeLimit) ||
+        !allowedQuestionSet.has(q.id);
+
+      return {
+        id: q.id,
+        sortOrder,
+        section: q.section ?? "TWK",
+        type:
+          q.type === "WEIGHTED_CHOICE" ? "WEIGHTED_CHOICE" : "SINGLE_CHOICE",
+        content: isLocked ? "" : q.content,
+        imageUrl: isLocked ? null : q.imageUrl,
+        options: isLocked
+          ? []
+          : q.options.map((opt) => ({
+              id: opt.id,
+              label: opt.label,
+              content: opt.content,
+              imageUrl: opt.imageUrl,
+            })),
+        isLocked,
+      };
+    },
+  );
+
   return {
     ok: true,
     attemptId: attempt.id,
     startedAtIso: attempt.startedAt.toISOString(),
     deadlineAtIso: attempt.deadlineAt.toISOString(),
+    questions: deliveredQuestions,
   };
 }
 
@@ -937,7 +1021,7 @@ export async function submitTryoutAttemptAction(params: {
       earnedScore,
       maxQuestionScore: maxOptScore,
       isCorrect,
-      explanation: q.explanation ?? null,
+      explanation: tryout.showExplanation ? (q.explanation ?? null) : null,
       optionScores: q.options.map((o) => ({
         id: o.id,
         label: o.label,

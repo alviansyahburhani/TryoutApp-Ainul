@@ -165,11 +165,12 @@ function InspectProofLockedQuestionCard({
 
 export function CatExamRoom({
   tryoutData,
-  questions,
+  questions: initialQuestions,
   userId,
   isAdmin,
   isPremium,
   initialResult = null,
+  activeServerAttempt = null,
 }: {
   tryoutData: {
     id: string;
@@ -188,12 +189,21 @@ export function CatExamRoom({
   isAdmin: boolean;
   isPremium: boolean;
   initialResult?: SubmitTryoutResult | null;
+  activeServerAttempt?: {
+    attemptId: string;
+    startedAtIso: string;
+    deadlineAtIso: string;
+  } | null;
 }) {
   const router = useRouter();
   const legacyStorageKey = `tryout_cat_state_${tryoutData.id}`;
   const storageKey = userId
     ? `tryout_cat_state_${userId}_${tryoutData.id}`
     : legacyStorageKey;
+
+  const [questions, setQuestions] =
+    useState<ExamQuestionItem[]>(initialQuestions);
+  const [startingExam, setStartingExam] = useState(false);
 
   const [currentIndex, setCurrentIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string>>({});
@@ -259,7 +269,12 @@ export function CatExamRoom({
     };
   }, [answers, attemptId, deadlineMs, submitting, result]);
 
-  // Pulihkan sesi ujian yang sedang berjalan dari sessionStorage (terisolasi per userId) jika halaman tidak sengaja ter-refresh
+  // Sinkronkan daftar soal jika Admin menambah/menghapus soal lalu memicu router.refresh()
+  useEffect(() => {
+    setQuestions(initialQuestions);
+  }, [initialQuestions]);
+
+  // Pulihkan sesi ujian yang sedang berjalan dari server (activeServerAttempt) + jawaban sementara di sessionStorage
   useEffect(() => {
     if (initialResult) return;
     const timer = window.setTimeout(() => {
@@ -267,56 +282,63 @@ export function CatExamRoom({
         if (userId && storageKey !== legacyStorageKey) {
           window.sessionStorage.removeItem(legacyStorageKey);
         }
-        const savedRaw = window.sessionStorage.getItem(storageKey);
-        if (!savedRaw) return;
 
-        const parsed = JSON.parse(savedRaw) as {
-          hasStarted?: boolean;
-          answers?: Record<string, string>;
-          attemptId?: string;
-          startedAtIso?: string;
-          deadlineMs?: number;
-        };
-
-        if (!parsed.hasStarted || !parsed.deadlineMs) return;
-
-        // Jika sesi lama sudah jauh melewati batas waktu ujian, bersihkan agar peserta tidak terjebak di timer 00:00
-        if (Date.now() > parsed.deadlineMs + 60_000) {
+        // Hanya izinkan pemulihan sesi jika benar-benar ada attempt ONGOING aktif di server
+        if (!activeServerAttempt) {
           window.sessionStorage.removeItem(storageKey);
-          setSubmitError(
-            "Sesi pengerjaan sebelumnya telah melewati batas waktu ujian. Silakan mulai percobaan baru.",
-          );
           return;
         }
 
-        // Validasi hanya memulihkan pasangan questionId -> optionId yang benar-benar sah milik soal terbuka
+        const serverDeadlineMs = new Date(
+          activeServerAttempt.deadlineAtIso,
+        ).getTime();
+        if (
+          Number.isNaN(serverDeadlineMs) ||
+          Date.now() > serverDeadlineMs + 60_000
+        ) {
+          window.sessionStorage.removeItem(storageKey);
+          return;
+        }
+
         const sanitizedAnswers: Record<string, string> = {};
-        if (parsed.answers && typeof parsed.answers === "object") {
-          for (const q of questions) {
-            if (q.isLocked) continue;
-            const candidateOptId = parsed.answers[q.id];
-            if (
-              typeof candidateOptId === "string" &&
-              q.options.some((opt) => opt.id === candidateOptId)
-            ) {
-              sanitizedAnswers[q.id] = candidateOptId;
+        const savedRaw = window.sessionStorage.getItem(storageKey);
+        if (savedRaw) {
+          const parsed = JSON.parse(savedRaw) as {
+            attemptId?: string;
+            answers?: Record<string, string>;
+          };
+          if (
+            (!parsed.attemptId ||
+              parsed.attemptId === activeServerAttempt.attemptId) &&
+            parsed.answers &&
+            typeof parsed.answers === "object"
+          ) {
+            for (const q of initialQuestions) {
+              if (q.isLocked) continue;
+              const candidateOptId = parsed.answers[q.id];
+              if (
+                typeof candidateOptId === "string" &&
+                q.options.some((opt) => opt.id === candidateOptId)
+              ) {
+                sanitizedAnswers[q.id] = candidateOptId;
+              }
             }
           }
         }
 
         const remaining = Math.max(
           0,
-          Math.ceil((parsed.deadlineMs - Date.now()) / 1000),
+          Math.ceil((serverDeadlineMs - Date.now()) / 1000),
         );
 
         latestExamRef.current.answers = sanitizedAnswers;
-        latestExamRef.current.attemptId = parsed.attemptId ?? "";
-        latestExamRef.current.deadlineMs = parsed.deadlineMs;
+        latestExamRef.current.attemptId = activeServerAttempt.attemptId;
+        latestExamRef.current.deadlineMs = serverDeadlineMs;
 
         setAnswers(sanitizedAnswers);
-        if (parsed.attemptId) setAttemptId(parsed.attemptId);
-        if (parsed.startedAtIso) setStartedAtIso(parsed.startedAtIso);
-        setDeadlineMs(parsed.deadlineMs);
+        setAttemptId(activeServerAttempt.attemptId);
+        setStartedAtIso(activeServerAttempt.startedAtIso);
+        setDeadlineMs(serverDeadlineMs);
         setSecondsLeft(remaining);
         setHasStarted(true);
       } catch {
@@ -325,7 +347,14 @@ export function CatExamRoom({
     }, 0);
 
     return () => window.clearTimeout(timer);
-  }, [storageKey, legacyStorageKey, userId, questions, initialResult]);
+  }, [
+    storageKey,
+    legacyStorageKey,
+    userId,
+    initialQuestions,
+    initialResult,
+    activeServerAttempt,
+  ]);
 
   // Saat ujian sudah dimulai (hasStarted = true dan belum selesai), otomatis kecilkan (collapse) Sidebar
   useEffect(() => {
@@ -396,58 +425,70 @@ export function CatExamRoom({
   }, [hasStarted, result, questions.length]);
 
   async function handleStartExamNow() {
+    if (startingExam) return;
     setSubmitError("");
-    const startRes = await startTryoutAttemptAction({
-      tryoutId: tryoutData.id,
-    });
-    if (!startRes.ok || !startRes.attemptId || !startRes.deadlineAtIso) {
-      setSubmitError(
-        startRes.error || "Gagal memulai sesi ujian. Silakan coba lagi.",
-      );
-      return;
-    }
-
-    const nowIso = startRes.startedAtIso ?? new Date().toISOString();
-    const nextDeadlineMs = new Date(startRes.deadlineAtIso).getTime();
-    const remaining = Math.max(
-      0,
-      Math.ceil((nextDeadlineMs - Date.now()) / 1000),
-    );
-    autoSubmittedRef.current = false;
-    latestExamRef.current = {
-      answers: {},
-      attemptId: startRes.attemptId,
-      deadlineMs: nextDeadlineMs,
-      submitting: false,
-      hasResult: false,
-    };
-
-    setAnswers({});
-    setCurrentIndex(0);
-    setAttemptId(startRes.attemptId);
-    setStartedAtIso(nowIso);
-    setDeadlineMs(nextDeadlineMs);
-    setSecondsLeft(remaining);
-    setHasStarted(true);
-
-    // Kecilkan sidebar otomatis saat mulai mengerjakan soal
-    window.dispatchEvent(
-      new CustomEvent("tryout:sidebar", { detail: { collapsed: true } }),
-    );
-
+    setStartingExam(true);
     try {
-      window.sessionStorage.setItem(
-        storageKey,
-        JSON.stringify({
-          hasStarted: true,
-          answers: {},
-          attemptId: startRes.attemptId,
-          startedAtIso: nowIso,
-          deadlineMs: nextDeadlineMs,
-        }),
+      const startRes = await startTryoutAttemptAction({
+        tryoutId: tryoutData.id,
+      });
+      if (!startRes.ok || !startRes.attemptId || !startRes.deadlineAtIso) {
+        setSubmitError(
+          startRes.error || "Gagal memulai sesi ujian. Silakan coba lagi.",
+        );
+        return;
+      }
+
+      if (startRes.questions) {
+        setQuestions(startRes.questions);
+      }
+
+      const nowIso = startRes.startedAtIso ?? new Date().toISOString();
+      const nextDeadlineMs = new Date(startRes.deadlineAtIso).getTime();
+      const remaining = Math.max(
+        0,
+        Math.ceil((nextDeadlineMs - Date.now()) / 1000),
       );
+      autoSubmittedRef.current = false;
+      latestExamRef.current = {
+        answers: {},
+        attemptId: startRes.attemptId,
+        deadlineMs: nextDeadlineMs,
+        submitting: false,
+        hasResult: false,
+      };
+
+      setAnswers({});
+      setCurrentIndex(0);
+      setAttemptId(startRes.attemptId);
+      setStartedAtIso(nowIso);
+      setDeadlineMs(nextDeadlineMs);
+      setSecondsLeft(remaining);
+      setHasStarted(true);
+
+      // Kecilkan sidebar otomatis saat mulai mengerjakan soal
+      window.dispatchEvent(
+        new CustomEvent("tryout:sidebar", { detail: { collapsed: true } }),
+      );
+
+      try {
+        window.sessionStorage.setItem(
+          storageKey,
+          JSON.stringify({
+            hasStarted: true,
+            answers: {},
+            attemptId: startRes.attemptId,
+            startedAtIso: nowIso,
+            deadlineMs: nextDeadlineMs,
+          }),
+        );
+      } catch {
+        // ignore
+      }
     } catch {
-      // ignore
+      setSubmitError("Terjadi kesalahan jaringan saat memulai sesi ujian.");
+    } finally {
+      setStartingExam(false);
     }
   }
 
@@ -635,6 +676,17 @@ export function CatExamRoom({
     setCurrentIndex(0);
     setHasStarted(false);
     setSecondsLeft(tryoutData.durationMinutes * 60);
+    if (!isAdmin) {
+      // Kosongkan kembali isi soal di client sampai peserta benar-benar klik "Mulai Kerjakan Sekarang"
+      setQuestions((prev) =>
+        prev.map((q) => ({
+          ...q,
+          content: "",
+          imageUrl: null,
+          options: [],
+        })),
+      );
+    }
     try {
       window.sessionStorage.removeItem(storageKey);
     } catch {
@@ -726,7 +778,9 @@ export function CatExamRoom({
   return (
     <div className="space-y-4">
       {/* ==================== 1 LOADER SAJA: OVERLAY BLUR SERASI DENGAN GLOBAL LOADING.TSX ==================== */}
-      {(submitting || addingQuestions) && <BrandLoadingOverlay />}
+      {(submitting || addingQuestions || startingExam) && (
+        <BrandLoadingOverlay />
+      )}
 
       {submitError && (
         <div

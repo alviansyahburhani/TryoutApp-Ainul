@@ -153,9 +153,14 @@ export async function loadAdminTryoutLeaderboardOptions(): Promise<
         select: { questions: true },
       },
       attempts: {
-        where: { status: "FINISHED" },
+        where: {
+          status: "FINISHED",
+          attemptNumber: 1,
+          user: { isBanned: false },
+        },
         select: {
           userId: true,
+          attemptNumber: true,
           correctCount: true,
           wrongCount: true,
           emptyCount: true,
@@ -170,8 +175,9 @@ export async function loadAdminTryoutLeaderboardOptions(): Promise<
       t.attempts
         .filter(
           (a) =>
-            a._count.answers > 0 ||
-            a.correctCount + a.wrongCount + a.emptyCount > 0,
+            a.attemptNumber === 1 &&
+            (a._count.answers > 0 ||
+              a.correctCount + a.wrongCount + a.emptyCount > 0),
         )
         .map((a) => a.userId),
     );
@@ -207,6 +213,7 @@ export async function loadTryoutLeaderboardData(
   },
 ): Promise<TryoutLeaderboardPayload | null> {
   const includeWrongDetails = Boolean(options?.includeWrongAnswerDetails);
+  const includeAdminPii = options?.includeAdmins !== false;
 
   const tryout = await prisma.tryout.findUnique({
     where: { id: tryoutId },
@@ -341,14 +348,18 @@ export async function loadTryoutLeaderboardData(
       ? sectionGradeEntries.reduce((sum, [, v]) => sum + v, 0)
       : (tryout.passingScore ?? Math.round(maxPossibleScore * 0.65));
 
-  // Ambil seluruh attempt FINISHED pada paket tryout ini
+  // Ambil attempt FINISHED pada paket tryout ini:
+  // - Akun yang sedang dibekukan (isBanned: true) didiskualifikasi otomatis dari papan peringkat resmi.
+  // - Pada mode Peserta (!includeAdminPii), database HANYA mengambil attemptNumber = 1 milik PARTICIPANT aktif
+  //   dan SAMA SEKALI TIDAK men-SELECT kolom PII (email, whatsapp, institution) ke memori server.
   const finishedAttempts = await prisma.tryoutAttempt.findMany({
     where: {
       tryoutId: tryout.id,
       status: "FINISHED",
-      ...(options?.includeAdmins === false
-        ? { user: { role: "PARTICIPANT" } }
-        : {}),
+      ...(includeAdminPii ? {} : { attemptNumber: 1 }),
+      user: includeAdminPii
+        ? { isBanned: false }
+        : { role: "PARTICIPANT", isBanned: false },
     },
     orderBy: [{ attemptNumber: "asc" }, { startedAt: "asc" }],
     select: {
@@ -366,11 +377,11 @@ export async function loadTryoutLeaderboardData(
         select: {
           id: true,
           name: true,
-          email: true,
           image: true,
-          whatsapp: true,
-          institution: true,
           role: true,
+          email: includeAdminPii,
+          whatsapp: includeAdminPii,
+          institution: includeAdminPii,
         },
       },
       answers: {
@@ -395,13 +406,17 @@ export async function loadTryoutLeaderboardData(
   const unrankedRows: Omit<LeaderboardParticipantRow, "rank">[] = [];
 
   for (const [, userAttempts] of attemptsByUser) {
-    // Hanya hitung percobaan yang benar-benar dikumpulkan (submit), bukan sesi kosong yang kadaluarsa otomatis.
-    // Mengambil percobaan PERTAMA yang dikumpulkan (walaupun dijawab kosong seluruhnya, karena setelah submit
-    // peserta sudah melihat kunci & pembahasan), sehingga tes ke-2 dst. tidak pernah mengubah skor peringkat resmi.
+    // Aturan Anti-Curang CAT Ketat:
+    // 1) HANYA Percobaan #1 (attemptNumber === 1) yang berhak masuk ke Papan Peringkat Resmi.
+    //    Jika peserta sengaja membuka soal di Percobaan #1 lalu menutup tab sampai waktu habis (tanpa submit)
+    //    demi mengerjakan ulang di Percobaan #2 dengan durasi instan, Percobaan #2 TIDAK diizinkan masuk peringkat
+    //    (kecuali di-reset resmi oleh Admin jika terjadi kendala teknis nyata).
+    // 2) Percobaan #1 tersebut wajib benar-benar dikumpulkan (submit), termasuk jika dikumpulkan kosong seluruhnya.
     const officialAttempt = userAttempts.find(
       (a) =>
-        a.answers.length > 0 ||
-        a.correctCount + a.wrongCount + a.emptyCount > 0,
+        a.attemptNumber === 1 &&
+        (a.answers.length > 0 ||
+          a.correctCount + a.wrongCount + a.emptyCount > 0),
     );
 
     if (!officialAttempt) continue;
@@ -550,6 +565,25 @@ export async function loadTryoutLeaderboardData(
       },
     );
 
+    const rawEmail =
+      includeAdminPii &&
+      "email" in officialAttempt.user &&
+      typeof officialAttempt.user.email === "string"
+        ? officialAttempt.user.email
+        : "";
+    const rawWhatsapp =
+      includeAdminPii &&
+      "whatsapp" in officialAttempt.user &&
+      typeof officialAttempt.user.whatsapp === "string"
+        ? officialAttempt.user.whatsapp
+        : null;
+    const rawInstitution =
+      includeAdminPii &&
+      "institution" in officialAttempt.user &&
+      typeof officialAttempt.user.institution === "string"
+        ? officialAttempt.user.institution.trim() || null
+        : null;
+
     unrankedRows.push({
       attemptId: officialAttempt.id,
       attemptNumber: officialAttempt.attemptNumber,
@@ -557,12 +591,12 @@ export async function loadTryoutLeaderboardData(
       userId: officialAttempt.user.id,
       userName:
         officialAttempt.user.name?.trim() ||
-        officialAttempt.user.email.split("@")[0] ||
+        (includeAdminPii && rawEmail ? rawEmail.split("@")[0] : "") ||
         "Peserta",
-      userEmail: officialAttempt.user.email,
+      userEmail: rawEmail,
       userImage: officialAttempt.user.image ?? null,
-      userWhatsapp: officialAttempt.user.whatsapp ?? null,
-      institution: officialAttempt.user.institution?.trim() || null,
+      userWhatsapp: rawWhatsapp,
+      institution: rawInstitution,
       totalScore,
       maxPossibleScore,
       passingScore,
