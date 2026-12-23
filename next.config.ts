@@ -5,7 +5,8 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   experimental: {
     serverActions: {
-      bodySizeLimit: "30mb",
+      // Seluruh upload PDF & gambar melewati /api/upload, sehingga batas 2 MB aman untuk form teks/JSON soal & melindungi RAM VPS
+      bodySizeLimit: "2mb",
     },
   },
   async rewrites() {

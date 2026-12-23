@@ -9,8 +9,13 @@ const globalForPrisma = globalThis as unknown as {
 };
 
 function createPrismaClient() {
-  // Runtime aplikasi memakai transaction pooler Supabase (port 6543)
-  const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL! });
+  // Runtime aplikasi memakai transaction pooler Supabase (port 6543) dengan pool ramping agar hemat RAM VPS
+  const adapter = new PrismaPg({
+    connectionString: process.env.DATABASE_URL!,
+    max: 10,
+    idleTimeoutMillis: 20_000,
+    connectionTimeoutMillis: 10_000,
+  });
   return new PrismaClient({ adapter });
 }
 
@@ -22,7 +27,5 @@ const isCurrentSchema =
 export const prisma =
   cachedClient && isCurrentSchema ? cachedClient : createPrismaClient();
 
-if (process.env.NODE_ENV !== "production") {
-  globalForPrisma.prisma = prisma;
-  globalForPrisma.prismaSchemaVersion = PRISMA_SCHEMA_VERSION;
-}
+globalForPrisma.prisma = prisma;
+globalForPrisma.prismaSchemaVersion = PRISMA_SCHEMA_VERSION;

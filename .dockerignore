@@ -15,6 +15,7 @@ public/uploads/*
 storage_uploads
 fiturtyoutfree.md
 .git
+.github
 .gitignore
 .vercel
 .vscode
