@@ -718,7 +718,9 @@ export function TryoutsCatalog({
                     </span>
                     {!isFreeProgram && (
                       <span className="rounded-md bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-900">
-                        Gratis s/d Soal {to.freeQuestionLimit}
+                        {to.freeQuestionLimit > 0
+                          ? `Gratis s/d Soal ${to.freeQuestionLimit}`
+                          : "Khusus Member Pro"}
                       </span>
                     )}
                   </div>

@@ -564,9 +564,9 @@ export function UserSubPilihanPaket({
 
               <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-[11px] leading-relaxed text-slate-600">
                 Batas waktu pembayaran adalah <strong>24 jam</strong> sejak
-                checkout. Nomor rekening / barcode QRIS akan muncul di tab{" "}
-                <strong>Proses Pembayaran</strong>, dan bukti bayar cukup
-                dikirim lewat ruang <strong>Chat Admin</strong>.
+                checkout. Nomor rekening / barcode QRIS beserta tombol{" "}
+                <strong>Upload Bukti Bayar</strong> akan langsung tersedia pada
+                kartu pesanan Anda di menu <strong>Pesanan &amp; Invoice</strong>.
               </div>
 
               <div className="flex items-center justify-end gap-2 pt-2">
@@ -641,7 +641,7 @@ export function UserSubPilihanPaket({
                   <ul className="mt-1.5 space-y-1 text-[11px] font-bold text-slate-800">
                     {claimPlan.tryoutTitles.map((t, idx) => (
                       <li key={idx} className="flex items-center gap-1.5">
-                        <span className="text-slate-700">✓</span>
+                        <span className="text-slate-700"></span>
                         <span>{t}</span>
                       </li>
                     ))}

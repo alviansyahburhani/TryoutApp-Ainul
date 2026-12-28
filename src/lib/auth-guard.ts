@@ -48,6 +48,7 @@ export async function requireAuthUser() {
           endsAt: true,
           planName: true,
           planDurationDays: true,
+          planCoversAll: true,
           order: {
             select: { totalAmount: true },
           },

@@ -152,6 +152,61 @@ async function fetchConversationMessages(
   }));
 }
 
+/**
+ * Memilih 1 pesanan aktif yang paling membutuhkan tindakan peserta di Ruang Chat:
+ * 1) Tagihan Paket Pro `PENDING` (belum ada bukti bayar) selalu diprioritaskan paling atas
+ *    agar tidak tertutup oleh Klaim Gratis yang sudah berstatus Menunggu Accept.
+ * 2) Pesanan `WAITING_VERIFICATION` (Pro lebih dulu, lalu Klaim Gratis).
+ * 3) Pesanan yang baru `REJECTED` dalam 48 jam terakhir (jika belum ada pesanan aktif baru)
+ *    agar peserta bisa langsung mengunggah ulang bukti perbaikan dari Ruang Chat.
+ */
+export async function findPriorityChatOrderForUser(
+  userId: string,
+  now = new Date(),
+): Promise<AdminOrderItem | null> {
+  const recentCutoff = new Date(now.getTime() - 48 * 60 * 60 * 1000);
+  const candidates = await prisma.order.findMany({
+    where: {
+      userId,
+      OR: [
+        { status: "PENDING", expiresAt: { gt: now } },
+        { status: "WAITING_VERIFICATION" },
+        { status: "REJECTED", updatedAt: { gte: recentCutoff } },
+      ],
+    },
+    orderBy: { createdAt: "desc" },
+    take: 8,
+    include: ORDER_INCLUDE_FOR_CHAT,
+  });
+
+  if (candidates.length === 0) return null;
+
+  const pendingPro = candidates.find(
+    (o) => o.status === "PENDING" && o.totalAmount > 0,
+  );
+  if (pendingPro) return mapDbOrderToAdminOrderItem(pendingPro);
+
+  const pendingAny = candidates.find((o) => o.status === "PENDING");
+  if (pendingAny) return mapDbOrderToAdminOrderItem(pendingAny);
+
+  const waitingPro = candidates.find(
+    (o) => o.status === "WAITING_VERIFICATION" && o.totalAmount > 0,
+  );
+  if (waitingPro) return mapDbOrderToAdminOrderItem(waitingPro);
+
+  const waitingFree = candidates.find(
+    (o) => o.status === "WAITING_VERIFICATION",
+  );
+  if (waitingFree) return mapDbOrderToAdminOrderItem(waitingFree);
+
+  const rejectedPro = candidates.find(
+    (o) => o.status === "REJECTED" && o.totalAmount > 0,
+  );
+  if (rejectedPro) return mapDbOrderToAdminOrderItem(rejectedPro);
+
+  return mapDbOrderToAdminOrderItem(candidates[0]);
+}
+
 export async function loadParticipantChatRoomData(params: {
   userId: string;
   userName: string;
@@ -162,22 +217,12 @@ export async function loadParticipantChatRoomData(params: {
   const now = new Date();
   await syncExpiredBillingRecords(params.userId, now);
 
-  const [conversation, activeDbOrder] = await Promise.all([
+  const [conversation, activeOrder] = await Promise.all([
     prisma.conversation.findUnique({
       where: { userId: params.userId },
       select: { id: true },
     }),
-    prisma.order.findFirst({
-      where: {
-        userId: params.userId,
-        OR: [
-          { status: "WAITING_VERIFICATION" },
-          { status: "PENDING", expiresAt: { gt: now } },
-        ],
-      },
-      orderBy: { createdAt: "desc" },
-      include: ORDER_INCLUDE_FOR_CHAT,
-    }),
+    findPriorityChatOrderForUser(params.userId, now),
   ]);
 
   if (conversation && params.markRead !== false) {
@@ -198,7 +243,7 @@ export async function loadParticipantChatRoomData(params: {
     activePlanName: params.activePlanName ?? null,
     conversationId: conversation?.id ?? null,
     messages,
-    activeOrder: activeDbOrder ? mapDbOrderToAdminOrderItem(activeDbOrder) : null,
+    activeOrder,
   };
 }
 

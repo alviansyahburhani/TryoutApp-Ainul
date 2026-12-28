@@ -18,6 +18,7 @@ export function ActiveOrderTopStrip({
   viewerRole,
   onOpenProof,
   onOpenInvoice,
+  onUploadProof,
   onApproveOrder,
   onRequestRejectOrder,
 }: {
@@ -25,6 +26,7 @@ export function ActiveOrderTopStrip({
   viewerRole: "ADMIN" | "PARTICIPANT";
   onOpenProof: (url: string, caption?: string) => void;
   onOpenInvoice: (order: AdminOrderItem) => void;
+  onUploadProof?: (order: AdminOrderItem) => void;
   onApproveOrder?: (orderId: string) => void;
   onRequestRejectOrder?: (order: AdminOrderItem) => void;
 }) {
@@ -47,10 +49,13 @@ export function ActiveOrderTopStrip({
   return (
     <>
       <div
-        className={`border-b px-4 py-3 text-xs sm:px-5 ${order.status === "WAITING_VERIFICATION"
-          ? "border-amber-200 bg-amber-50/80"
-          : "border-sky-200 bg-sky-50/75"
-          }`}
+        className={`border-b px-4 py-3 text-xs sm:px-5 ${
+          order.status === "REJECTED"
+            ? "border-red-200 bg-red-50/80"
+            : order.status === "WAITING_VERIFICATION"
+              ? "border-amber-200 bg-amber-50/80"
+              : "border-sky-200 bg-sky-50/75"
+        }`}
       >
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="min-w-0">
@@ -81,9 +86,21 @@ export function ActiveOrderTopStrip({
               {viewerRole === "PARTICIPANT" ? (
                 order.status === "PENDING" ? (
                   <>
-                    Sudah transfer? Cukup lampirkan foto bukti transfer di kolom
-                    chat bawah, status otomatis berubah menjadi{" "}
+                    Sudah transfer? Klik{" "}
+                    <strong className="text-amber-900">
+                      Upload Bukti Bayar
+                    </strong>{" "}
+                    di kanan atau lewat ikon galeri di bawah agar status berubah
+                    menjadi{" "}
                     <strong className="text-amber-900">Menunggu Accept</strong>.
+                  </>
+                ) : order.status === "REJECTED" ? (
+                  <>
+                    Bukti sebelumnya belum disetujui
+                    {order.rejectReason ? ` ("${order.rejectReason}")` : ""}.
+                    Klik{" "}
+                    <strong className="text-red-800">Upload Ulang Bukti</strong>{" "}
+                    untuk memperbaiki.
                   </>
                 ) : isFreeClaim ? (
                   <>
@@ -122,13 +139,24 @@ export function ActiveOrderTopStrip({
 
           <div className="flex shrink-0 flex-wrap items-center gap-2">
             {viewerRole === "PARTICIPANT" && order.status === "PENDING" && (
-              <button
-                type="button"
-                onClick={() => setPayInfoOpen(true)}
-                className="h-8 cursor-pointer rounded-xl border border-[#072c4d] bg-white px-3 text-[11px] font-extrabold whitespace-nowrap text-[#072c4d] transition hover:bg-sky-50"
-              >
-                Lihat Rekening / QRIS
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => setPayInfoOpen(true)}
+                  className="h-8 cursor-pointer rounded-xl border border-[#072c4d] bg-white px-3 text-[11px] font-extrabold whitespace-nowrap text-[#072c4d] transition hover:bg-sky-50"
+                >
+                  Lihat Rekening / QRIS
+                </button>
+                {onUploadProof && (
+                  <button
+                    type="button"
+                    onClick={() => onUploadProof(order)}
+                    className="h-8 cursor-pointer rounded-xl bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] px-3.5 text-[11px] font-extrabold whitespace-nowrap text-[#04182b] shadow-2xs transition hover:brightness-105"
+                  >
+                    Upload Bukti Bayar
+                  </button>
+                )}
+              </>
             )}
 
             {order.proofUrl && (
@@ -147,6 +175,25 @@ export function ActiveOrderTopStrip({
                 {isFreeClaim ? "Lihat Bukti Syarat" : "Lihat Bukti"}
               </button>
             )}
+
+            {viewerRole === "PARTICIPANT" &&
+              (order.status === "WAITING_VERIFICATION" ||
+                order.status === "REJECTED") &&
+              onUploadProof && (
+                <button
+                  type="button"
+                  onClick={() => onUploadProof(order)}
+                  className={`h-8 cursor-pointer rounded-xl px-3 text-[11px] font-extrabold whitespace-nowrap transition ${
+                    order.status === "REJECTED"
+                      ? "bg-[#072c4d] text-white shadow-2xs hover:bg-[#04182b]"
+                      : "border border-[#072c4d] bg-white text-[#072c4d] hover:bg-sky-50"
+                  }`}
+                >
+                  {order.status === "REJECTED"
+                    ? "Upload Ulang Bukti"
+                    : "Ganti Bukti"}
+                </button>
+              )}
 
             {viewerRole === "ADMIN" &&
               (order.status === "WAITING_VERIFICATION" ||

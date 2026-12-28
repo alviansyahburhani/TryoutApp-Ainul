@@ -14,6 +14,7 @@ import {
   type AdminOrderItem,
 } from "@/components/billing/billing-types";
 import { InvoicePreviewModal } from "@/components/billing/invoice-preview-modal";
+import { OrderProofUploadModal } from "@/components/billing/order-proof-upload-modal";
 
 type ShopeeOrderTab =
   | "ALL"
@@ -45,6 +46,9 @@ export function UserSubRiwayatInvoice({
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const [invoiceOrder, setInvoiceOrder] = useState<AdminOrderItem | null>(null);
+  const [uploadProofOrder, setUploadProofOrder] =
+    useState<AdminOrderItem | null>(null);
+  const [proofBannerText, setProofBannerText] = useState<string | null>(null);
   const [viewProofUrl, setViewProofUrl] = useState<string | null>(null);
   const [previewQrisOrder, setPreviewQrisOrder] =
     useState<AdminOrderItem | null>(null);
@@ -159,6 +163,22 @@ export function UserSubRiwayatInvoice({
 
   return (
     <div className="space-y-5">
+      {proofBannerText && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-xs font-bold text-emerald-950 shadow-2xs"
+        >
+          <span>{proofBannerText}</span>
+          <button
+            type="button"
+            onClick={() => setProofBannerText(null)}
+            className="cursor-pointer rounded-lg px-2 py-1 text-xs font-extrabold hover:bg-black/5"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
       {/* Header & Baris Tab Status Pesanan Ala Shopee */}
       <section className="overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-3 px-6 pt-5 pb-4">
@@ -411,7 +431,7 @@ export function UserSubRiwayatInvoice({
                 <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-100 bg-slate-50/40 px-5 py-3.5 text-xs">
                   <span className="text-[11px] font-medium text-slate-500">
                     {o.status === "PENDING"
-                      ? "Sudah transfer? Kirim foto bukti bayar Anda langsung di ruang Chat Admin."
+                      ? "Sudah transfer? Klik tombol Upload Bukti Bayar pada kartu pesanan ini."
                       : o.status === "WAITING_VERIFICATION"
                         ? isFreeClaim
                           ? "Bukti syarat klaim gratis Anda sedang diperiksa oleh Admin."
@@ -422,8 +442,10 @@ export function UserSubRiwayatInvoice({
                             : "Pesanan selesai & paket Pro telah aktif."
                           : o.status === "EXPIRED"
                             ? "Pesanan otomatis dibatalkan karena melewati batas waktu 24 jam."
-                            : isFreeClaim
-                              ? "Klaim gratis belum disetujui. Silakan lengkapi syarat & klaim ulang."
+                            : o.status === "REJECTED"
+                              ? isFreeClaim
+                                ? "Bukti syarat belum sesuai. Klik Upload Ulang Bukti pada kartu ini untuk memperbaiki."
+                                : "Bukti pembayaran ditolak. Klik Upload Ulang Bukti pada kartu ini untuk memperbaiki."
                               : "Pesanan tidak dilanjutkan."}
                   </span>
 
@@ -437,12 +459,15 @@ export function UserSubRiwayatInvoice({
                         >
                           Batalkan Pesanan
                         </button>
-                        <Link
-                          href="/dashboard/chat"
-                          className="inline-flex h-9 items-center rounded-xl bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] px-4 text-xs font-extrabold text-[#04182b] shadow-2xs transition hover:brightness-105"
-                        >
-                          Kirim Bukti via Chat
-                        </Link>
+                        {remainingMs > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setUploadProofOrder(o)}
+                            className="inline-flex h-9 cursor-pointer items-center rounded-xl bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] px-4 text-xs font-extrabold text-[#04182b] shadow-2xs transition hover:brightness-105"
+                          >
+                            Upload Bukti Bayar
+                          </button>
+                        )}
                       </>
                     )}
 
@@ -457,6 +482,13 @@ export function UserSubRiwayatInvoice({
                             {isFreeClaim ? "Lihat Bukti Syarat" : "Lihat Bukti Saya"}
                           </button>
                         )}
+                        <button
+                          type="button"
+                          onClick={() => setUploadProofOrder(o)}
+                          className="h-9 cursor-pointer rounded-xl border border-[#072c4d] bg-white px-3.5 text-xs font-extrabold text-[#072c4d] hover:bg-sky-50"
+                        >
+                          Ganti Bukti
+                        </button>
                         <Link
                           href="/dashboard/chat"
                           className="inline-flex h-9 items-center rounded-xl bg-[#072c4d] px-4 text-xs font-extrabold text-white hover:bg-[#04182b]"
@@ -484,20 +516,28 @@ export function UserSubRiwayatInvoice({
                         </button>
                       ))}
 
-                    {(o.status === "CANCELLED" ||
-                      o.status === "EXPIRED" ||
-                      o.status === "REJECTED") && (
-                        <Link
-                          href={
-                            isFreeClaim && o.planId
-                              ? `/dashboard/billing?claim=${encodeURIComponent(o.planId)}`
-                              : "/dashboard/billing"
-                          }
-                          className="inline-flex h-9 items-center rounded-xl border border-[#072c4d] bg-white px-4 text-xs font-extrabold text-[#072c4d] hover:bg-sky-50"
-                        >
-                          {isFreeClaim ? "Klaim Ulang Paket" : "Pesan Ulang Paket"}
-                        </Link>
-                      )}
+                    {o.status === "REJECTED" && (
+                      <button
+                        type="button"
+                        onClick={() => setUploadProofOrder(o)}
+                        className="inline-flex h-9 cursor-pointer items-center rounded-xl bg-[#072c4d] px-4 text-xs font-extrabold text-white shadow-2xs hover:bg-[#04182b]"
+                      >
+                        Upload Ulang Bukti
+                      </button>
+                    )}
+
+                    {(o.status === "CANCELLED" || o.status === "EXPIRED") && (
+                      <Link
+                        href={
+                          isFreeClaim && o.planId
+                            ? `/dashboard/billing?claim=${encodeURIComponent(o.planId)}`
+                            : "/dashboard/billing"
+                        }
+                        className="inline-flex h-9 items-center rounded-xl border border-[#072c4d] bg-white px-4 text-xs font-extrabold text-[#072c4d] hover:bg-sky-50"
+                      >
+                        {isFreeClaim ? "Klaim Ulang Paket" : "Pesan Ulang Paket"}
+                      </Link>
+                    )}
                   </div>
                 </div>
               </article>
@@ -610,6 +650,20 @@ export function UserSubRiwayatInvoice({
         <InvoicePreviewModal
           order={invoiceOrder}
           onClose={() => setInvoiceOrder(null)}
+        />
+      )}
+
+      {/* Modal Resmi Upload / Upload Ulang Bukti Pesanan Terkunci ke orderId */}
+      {uploadProofOrder && (
+        <OrderProofUploadModal
+          key={uploadProofOrder.id}
+          order={uploadProofOrder}
+          onClose={() => setUploadProofOrder(null)}
+          onSuccess={(msg) => {
+            setUploadProofOrder(null);
+            setProofBannerText(msg);
+            router.refresh();
+          }}
         />
       )}
     </div>

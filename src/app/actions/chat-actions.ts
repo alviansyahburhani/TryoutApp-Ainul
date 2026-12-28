@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { rateLimit } from "@/lib/rate-limit";
 import { deleteFilesFromStorage, isTrustedStorageUrl } from "@/lib/storage";
 import {
+  findPriorityChatOrderForUser,
   mapDbOrderToAdminOrderItem,
   markConversationMessagesRead,
   ORDER_INCLUDE_FOR_CHAT,
@@ -65,7 +66,6 @@ export async function sendChatMessageAction(input: {
     }
 
     const now = new Date();
-    let autoAttachedInvoiceNo: string | null = null;
     let createdMessageId = "";
 
     await prisma.$transaction(async (tx) => {
@@ -101,65 +101,8 @@ export async function sendChatMessageAction(input: {
         },
       });
 
-      let msgType: "TEXT" | "IMAGE" | "PAYMENT_PROOF" = cleanAttachment
-        ? "IMAGE"
-        : "TEXT";
-      let linkedOrderId: string | null = null;
-
-      // Deteksi otomatis Bukti Pembayaran jika Peserta mengirim foto saat ada pesanan aktif
-      if (sender.role === "PARTICIPANT" && cleanAttachment) {
-        const activeOrder = await tx.order.findFirst({
-          where: {
-            userId: sender.id,
-            OR: [
-              { status: "PENDING", expiresAt: { gt: now } },
-              { status: "WAITING_VERIFICATION" },
-            ],
-          },
-          orderBy: { createdAt: "desc" },
-        });
-
-        if (activeOrder) {
-          await tx.order.update({
-            where: { id: activeOrder.id },
-            data: {
-              status: "WAITING_VERIFICATION",
-              proofUrl: cleanAttachment,
-              proofUploadedAt: now,
-              userNote: cleanBody || activeOrder.userNote,
-            },
-          });
-          msgType = "PAYMENT_PROOF";
-          linkedOrderId = activeOrder.id;
-          autoAttachedInvoiceNo = activeOrder.invoiceNo;
-        } else {
-          const recentCutoff = new Date(now.getTime() - 48 * 60 * 60 * 1000);
-          const recentRejectedOrder = await tx.order.findFirst({
-            where: {
-              userId: sender.id,
-              status: "REJECTED",
-              updatedAt: { gte: recentCutoff },
-            },
-            orderBy: { updatedAt: "desc" },
-          });
-
-          if (recentRejectedOrder) {
-            await tx.order.update({
-              where: { id: recentRejectedOrder.id },
-              data: {
-                status: "WAITING_VERIFICATION",
-                proofUrl: cleanAttachment,
-                proofUploadedAt: now,
-                rejectReason: null,
-                userNote: cleanBody || recentRejectedOrder.userNote,
-              },
-            });
-            msgType = "PAYMENT_PROOF";
-            linkedOrderId = recentRejectedOrder.id;
-            autoAttachedInvoiceNo = recentRejectedOrder.invoiceNo;
-          }
-        }
-      }
+      // Kolom chat murni untuk percakapan & konsultasi (tidak pernah menebak/menimpa bukti pesanan Pro maupun Klaim Gratis).
+      const msgType: "TEXT" | "IMAGE" = cleanAttachment ? "IMAGE" : "TEXT";
 
       const created = await tx.message.create({
         data: {
@@ -168,7 +111,7 @@ export async function sendChatMessageAction(input: {
           type: msgType,
           body: cleanBody || null,
           attachmentUrl: cleanAttachment,
-          orderId: linkedOrderId,
+          orderId: null,
         },
       });
 
@@ -193,17 +136,7 @@ export async function sendChatMessageAction(input: {
           },
         },
       }),
-      prisma.order.findFirst({
-        where: {
-          userId: participantUserId,
-          OR: [
-            { status: "WAITING_VERIFICATION" },
-            { status: "PENDING", expiresAt: { gt: now } },
-          ],
-        },
-        orderBy: { createdAt: "desc" },
-        include: ORDER_INCLUDE_FOR_CHAT,
-      }),
+      findPriorityChatOrderForUser(participantUserId, now),
     ]);
 
     if (fullMsg) {
@@ -215,9 +148,6 @@ export async function sendChatMessageAction(input: {
 
     revalidatePath("/dashboard", "layout");
     revalidatePath("/dashboard/chat");
-    if (autoAttachedInvoiceNo) {
-      revalidatePath("/dashboard/billing", "layout");
-    }
 
     const messageItem: ChatMessageItem | undefined = fullMsg
       ? {
@@ -245,11 +175,9 @@ export async function sendChatMessageAction(input: {
 
     return {
       ok: true,
-      autoAttachedInvoiceNo,
+      autoAttachedInvoiceNo: null,
       messageItem,
-      updatedActiveOrder: latestActiveOrder
-        ? mapDbOrderToAdminOrderItem(latestActiveOrder)
-        : null,
+      updatedActiveOrder: latestActiveOrder,
     };
   } catch (err) {
     if (err instanceof Error && err.message === "TARGET_NOT_FOUND") {

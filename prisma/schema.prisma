@@ -246,6 +246,7 @@ model Subscription {
   planId           String?
   planName         String?
   planDurationDays Int?
+  planCoversAll    Boolean            @default(true) // Stempel permanen: true = Member Pro, false = Tryout Gratis Bersyarat
   orderId          String?            @unique
   status      SubscriptionStatus @default(ACTIVE)
   startsAt    DateTime           @default(now())

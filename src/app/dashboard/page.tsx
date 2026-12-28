@@ -57,12 +57,13 @@ export default async function DashboardOverviewPage() {
       take: 2,
       include: {
         planItems: {
-          where: { plan: { isActive: true, coversAll: false } },
+          where: { plan: { coversAll: false } },
           select: {
             plan: {
               select: {
                 id: true,
                 name: true,
+                isActive: true,
                 durationDays: true,
                 requirementsText: true,
                 items: {
@@ -73,7 +74,6 @@ export default async function DashboardOverviewPage() {
               },
             },
           },
-          take: 1,
         },
         _count: { select: { questions: true, attempts: true } },
       },
@@ -180,18 +180,25 @@ export default async function DashboardOverviewPage() {
   );
 
   const displayTryouts: TryoutCardItem[] = tryouts.map((t, idx) => {
-    const linkedFreePlan = t.planItems[0]?.plan ?? null;
+    const activeFreePlan =
+      t.planItems.find((it) => it.plan.isActive)?.plan ?? null;
+    const anyFreePlan = activeFreePlan ?? t.planItems[0]?.plan ?? null;
     const activeFreeInfo = user.unlockedTryoutAccess[t.id] ?? null;
+    const isWaitingForAnyPlan = Boolean(
+      anyFreePlan && waitingFreePlanSet.has(anyFreePlan.id),
+    );
+    const visibleFreePlan =
+      activeFreePlan ?? (isWaitingForAnyPlan ? anyFreePlan : null);
     let freeAccessStatus: TryoutCardItem["freeAccessStatus"] = null;
 
-    if (linkedFreePlan || activeFreeInfo) {
+    if (visibleFreePlan || activeFreeInfo) {
       if (user.isPremium) {
         freeAccessStatus = "PRO";
       } else if (activeFreeInfo) {
         freeAccessStatus = "ACTIVE";
-      } else if (linkedFreePlan && waitingFreePlanSet.has(linkedFreePlan.id)) {
+      } else if (isWaitingForAnyPlan) {
         freeAccessStatus = "WAITING";
-      } else if (linkedFreePlan) {
+      } else if (activeFreePlan) {
         freeAccessStatus = "AVAILABLE";
       }
     }
@@ -208,30 +215,30 @@ export default async function DashboardOverviewPage() {
       coverUrl: t.coverUrl ?? null,
       questionCount: t._count.questions,
       durationMinutes: t.durationMinutes,
-      freeQuestionLimit: t.freeQuestionLimit ?? 5,
+      freeQuestionLimit: anyFreePlan ? 0 : (t.freeQuestionLimit ?? 5),
       themeIdx: idx % 3,
-      freePlanId: linkedFreePlan?.id ?? activeFreeInfo?.planId ?? null,
+      freePlanId: visibleFreePlan?.id ?? activeFreeInfo?.planId ?? null,
       freeAccessStatus,
       freeAccessEndsAtLabel: activeFreeInfo
         ? formatBriefDateId(new Date(activeFreeInfo.endsAtIso))
         : null,
       freeClaimInfo:
-        linkedFreePlan &&
+        visibleFreePlan &&
         (freeAccessStatus === "AVAILABLE" || freeAccessStatus === "WAITING")
           ? {
-              planId: linkedFreePlan.id,
-              planName: linkedFreePlan.name,
-              durationDays: linkedFreePlan.durationDays,
-              requirementsText: linkedFreePlan.requirementsText ?? "",
-              tryoutTitles: linkedFreePlan.items
+              planId: visibleFreePlan.id,
+              planName: visibleFreePlan.name,
+              durationDays: visibleFreePlan.durationDays,
+              requirementsText: visibleFreePlan.requirementsText ?? "",
+              tryoutTitles: visibleFreePlan.items
                 .filter((it) => it.tryout?.isPublished)
                 .map((it) => it.tryout?.title ?? "")
                 .filter(Boolean),
               isWaitingVerification: freeAccessStatus === "WAITING",
               lastRejectedReason:
-                latestFreeOrderByPlan.get(linkedFreePlan.id)?.status ===
+                latestFreeOrderByPlan.get(visibleFreePlan.id)?.status ===
                 "REJECTED"
-                  ? latestFreeOrderByPlan.get(linkedFreePlan.id)
+                  ? latestFreeOrderByPlan.get(visibleFreePlan.id)
                       ?.rejectReason ?? null
                   : null,
             }

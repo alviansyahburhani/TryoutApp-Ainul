@@ -135,15 +135,37 @@ function InspectProofLockedQuestionCard({
           </span>
 
           <h3 className="mt-2.5 text-lg font-extrabold text-slate-900 sm:text-xl">
-            Batas Nomor Soal Gratis Tercapai
+            {freeQuestionLimit <= 0
+              ? "Paket Tryout Ini Terkunci"
+              : "Batas Nomor Soal Gratis Tercapai"}
           </h3>
 
           <p className="mt-2 text-xs leading-relaxed text-slate-600">
-            Pada paket tryout ini, akun gratis dibatasi hingga{" "}
-            <strong>Soal Nomor {freeQuestionLimit}</strong>. Upgrade ke paket{" "}
-            <strong>Pro / Premium</strong> untuk membuka{" "}
-            <strong>Soal Nomor {question.sortOrder}</strong> beserta seluruh soal
-            dan pembahasan lengkap.
+            {freeQuestionLimit <= 0 ? (
+              freeClaimOption ? (
+                <>
+                  Seluruh soal pada paket tryout program gratis ini terkunci
+                  sampai persyaratan Anda diperiksa dan disetujui Admin, atau
+                  upgrade ke <strong>Paket Pro</strong> untuk membuka seluruh
+                  soal dan pembahasan secara instan.
+                </>
+              ) : (
+                <>
+                  Pendaftaran klaim gratis untuk paket tryout ini sedang ditutup
+                  oleh Admin. Upgrade ke paket <strong>Pro / Premium</strong>{" "}
+                  untuk membuka <strong>Soal Nomor {question.sortOrder}</strong>{" "}
+                  beserta seluruh soal dan pembahasan lengkap.
+                </>
+              )
+            ) : (
+              <>
+                Pada paket tryout ini, akun gratis dibatasi hingga{" "}
+                <strong>Soal Nomor {freeQuestionLimit}</strong>. Upgrade ke
+                paket <strong>Pro / Premium</strong> untuk membuka{" "}
+                <strong>Soal Nomor {question.sortOrder}</strong> beserta seluruh
+                soal dan pembahasan lengkap.
+              </>
+            )}
           </p>
 
           {freeClaimOption?.isWaitingVerification && (
@@ -220,6 +242,9 @@ export function CatExamRoom({
   const fullAccess = hasFullAccess ?? isPremium;
   const isLockedByFreeRequirements = Boolean(
     !isAdmin && !fullAccess && freeClaimOption,
+  );
+  const isCompletelyLockedForFreeUser = Boolean(
+    !isAdmin && !fullAccess && tryoutData.freeQuestionLimit <= 0,
   );
   const router = useRouter();
   const storageKey = `tryout_cat_state_${tryoutData.id}`;
@@ -1338,7 +1363,8 @@ export function CatExamRoom({
         questions.length > 0 &&
         !addQuestionsOpen &&
         !manualRequirementsOpen &&
-        !isLockedByFreeRequirements && (
+        !isLockedByFreeRequirements &&
+        !isCompletelyLockedForFreeUser && (
           <div
             role="dialog"
             aria-modal="true"

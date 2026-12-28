@@ -5,6 +5,7 @@ import Link from "next/link";
 import { sendChatMessageAction } from "@/app/actions/chat-actions";
 import type { AdminOrderItem } from "@/components/billing/billing-types";
 import { InvoicePreviewModal } from "@/components/billing/invoice-preview-modal";
+import { OrderProofUploadModal } from "@/components/billing/order-proof-upload-modal";
 import { ActiveOrderTopStrip } from "@/components/chat/chat-order-cards";
 import { ChatThreadPanel } from "@/components/chat/chat-thread-panel";
 import {
@@ -41,6 +42,25 @@ export function ParticipantSupportChat({
   } | null>(null);
   const [invoiceModalOrder, setInvoiceModalOrder] =
     useState<AdminOrderItem | null>(null);
+  const [proofUploadOrder, setProofUploadOrder] =
+    useState<AdminOrderItem | null>(null);
+
+  async function refreshRoomNow() {
+    try {
+      const res = await fetch("/api/chat/sync?markRead=1", {
+        cache: "no-store",
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!data?.ok || !data.room) return;
+      setMessages(dedupeMessagesById(data.room.messages));
+      setActiveOrder(data.room.activeOrder ?? null);
+      setIsPremium(Boolean(data.room.isPremium));
+      setActivePlanName(data.room.activePlanName ?? null);
+    } catch {
+      // Abaikan gangguan sesaat
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -120,16 +140,11 @@ export function ParticipantSupportChat({
       senderName: initialData.currentUserName,
       senderRole: "PARTICIPANT",
       senderImage: null,
-      type:
-        payload.attachmentUrl && activeOrder
-          ? "PAYMENT_PROOF"
-          : payload.attachmentUrl
-            ? "IMAGE"
-            : "TEXT",
+      type: payload.attachmentUrl ? "IMAGE" : "TEXT",
       body: payload.body || null,
       attachmentUrl: payload.attachmentUrl,
-      orderId: payload.attachmentUrl && activeOrder ? activeOrder.id : null,
-      order: payload.attachmentUrl && activeOrder ? activeOrder : null,
+      orderId: null,
+      order: null,
       readAtIso: null,
       createdAtIso: nowIso,
       optimistic: true,
@@ -156,12 +171,6 @@ export function ParticipantSupportChat({
     );
     if (res.updatedActiveOrder !== undefined) {
       setActiveOrder(res.updatedActiveOrder ?? null);
-    }
-    if (res.autoAttachedInvoiceNo) {
-      setToastBanner({
-        type: "success",
-        text: `Bukti bayar otomatis tertaut ke pesanan #${res.autoAttachedInvoiceNo}! Status pesanan Anda kini Menunggu Accept dari Admin.`,
-      });
     }
     return true;
   }
@@ -222,7 +231,7 @@ export function ParticipantSupportChat({
               <p className="truncate text-xs text-slate-500">
                 {isPremium
                   ? "Bebas diskusi soal/materi bersama Mentor (bisa paste screenshot soal Ctrl+V) maupun bantuan langganan di satu tempat."
-                  : "Tanyakan seputar paket, kendala akun, atau kirim foto bukti transfer cukup lewat 1 kolom di bawah."}
+                  : "Tanyakan seputar paket, konsultasi, atau bantuan kendala akun langsung kepada Admin."}
               </p>
             </div>
           </div>
@@ -266,6 +275,7 @@ export function ParticipantSupportChat({
               setLightboxData({ url, caption: caption || "Bukti Pembayaran" })
             }
             onOpenInvoice={(ord) => setInvoiceModalOrder(ord)}
+            onUploadProof={(ord) => setProofUploadOrder(ord)}
           />
         )}
 
@@ -282,20 +292,19 @@ export function ParticipantSupportChat({
           emptyStateDesc={
             isPremium
               ? "Sebagai Member Pro, Anda bebas menanyakan materi modul, pembahasan soal sulit, maupun bantuan akun langsung di ruangan ini."
-              : "Anda dapat langsung mengetik pertanyaan atau menekan ikon gambar di bawah untuk mengirim foto bukti pembayaran."
+              : "Ketik pertanyaan atau lampirkan gambar untuk berdiskusi langsung dengan Admin."
           }
           placeholderText={
-            activeOrder
-              ? "Tulis pesan atau lampirkan foto bukti transfer (bisa Ctrl+V)..."
-              : isPremium
-                ? "Tulis pertanyaan materi/soal atau pesan ke Admin & Mentor (bisa Ctrl+V gambar)..."
-                : "Tulis pesan untuk Admin (Enter untuk kirim)..."
+            isPremium
+              ? "Tulis pertanyaan materi/soal atau pesan ke Admin & Mentor (bisa Ctrl+V gambar)..."
+              : "Tulis pesan atau pertanyaan untuk Admin (Enter untuk kirim)..."
           }
           onSendMessage={handleSendMessage}
           onOpenProof={(url, caption) =>
             setLightboxData({ url, caption: caption || "Lampiran Gambar" })
           }
           onOpenInvoice={(ord) => setInvoiceModalOrder(ord)}
+          onRequestUploadOrderProof={(ord) => setProofUploadOrder(ord)}
         />
       </section>
 
@@ -340,6 +349,20 @@ export function ParticipantSupportChat({
         <InvoicePreviewModal
           order={invoiceModalOrder}
           onClose={() => setInvoiceModalOrder(null)}
+        />
+      )}
+
+      {/* Modal Resmi Upload / Ganti Bukti Pesanan dari Pita Atas Ruang Chat */}
+      {proofUploadOrder && (
+        <OrderProofUploadModal
+          key={proofUploadOrder.id}
+          order={proofUploadOrder}
+          onClose={() => setProofUploadOrder(null)}
+          onSuccess={(msg) => {
+            setProofUploadOrder(null);
+            setToastBanner({ type: "success", text: msg });
+            void refreshRoomNow();
+          }}
         />
       )}
     </div>

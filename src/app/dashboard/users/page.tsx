@@ -57,6 +57,7 @@ export default async function AdminUsersPage() {
           updatedAt: true,
           planName: true,
           planDurationDays: true,
+          planCoversAll: true,
           plan: {
             select: { name: true, durationDays: true, coversAll: true },
           },

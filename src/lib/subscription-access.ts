@@ -4,10 +4,12 @@ import type { Prisma } from "@/generated/prisma/client";
  * Filter Prisma untuk membedakan langganan Member Pro Penuh (`coversAll: true`)
  * dari langganan Paket Tryout Gratis Bersyarat (`coversAll: false`).
  *
- * Tetap backward-compatible apabila sebuah Plan Pro lama pernah dihapus (`planId: null`),
- * selama bukan berasal dari klaim gratis (`totalAmount = 0`).
+ * Menggunakan stempel permanen `planCoversAll: true` sehingga penghapusan Paket Gratis
+ * tidak pernah menaikkan status peserta gratis menjadi Member Pro, sembari tetap
+ * backward-compatible apabila sebuah Plan Pro berbayar lama dihapus (`planId: null`).
  */
 export const PRO_SUBSCRIPTION_WHERE: Prisma.SubscriptionWhereInput = {
+  planCoversAll: true,
   OR: [
     { plan: { coversAll: true } },
     {
@@ -23,9 +25,13 @@ export const PRO_SUBSCRIPTION_WHERE: Prisma.SubscriptionWhereInput = {
 export function isProSubscriptionRecord(sub: {
   planId?: string | null;
   orderId?: string | null;
+  planCoversAll?: boolean | null;
   plan?: { coversAll: boolean } | null;
   order?: { totalAmount: number } | null;
 }): boolean {
+  if (sub.planCoversAll === false) {
+    return false;
+  }
   if (sub.plan) {
     return sub.plan.coversAll === true;
   }

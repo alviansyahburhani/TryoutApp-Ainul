@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireAdminUser, requireAuthUser } from "@/lib/auth-guard";
+import { revalidateBillingEcosystemPaths } from "@/lib/billing-domain";
 import { prisma } from "@/lib/prisma";
 import { rateLimit } from "@/lib/rate-limit";
 import { hasFullTryoutAccess } from "@/lib/subscription-access";
@@ -517,11 +518,16 @@ export async function toggleTryoutPublishAction(
 
 export async function deleteTryoutAction(tryoutId: string) {
   const admin = await requireAdminUser();
+  const now = new Date();
 
   const existing = await prisma.tryout.findUnique({
     where: { id: tryoutId },
     select: {
       coverUrl: true,
+      planItems: {
+        where: { plan: { coversAll: false } },
+        select: { planId: true },
+      },
       questions: {
         select: {
           imageUrl: true,
@@ -531,27 +537,101 @@ export async function deleteTryoutAction(tryoutId: string) {
     },
   });
 
-  await prisma.tryout.delete({ where: { id: tryoutId } });
-
-  if (existing) {
-    await deleteFilesFromStorage([
-      existing.coverUrl,
-      ...existing.questions.flatMap((q) => [
-        q.imageUrl,
-        ...q.options.map((o) => o.imageUrl),
-      ]),
-    ]);
+  if (!existing) {
+    revalidateTryoutPaths();
+    return;
   }
 
-  await prisma.auditLog.create({
-    data: {
-      actorId: admin.id,
-      action: "TRYOUT_DELETED",
-      targetType: "Tryout",
-      targetId: tryoutId,
-    },
+  const linkedFreePlanIds = Array.from(
+    new Set(existing.planItems.map((item) => item.planId)),
+  );
+
+  await prisma.$transaction(async (tx) => {
+    await tx.tryout.delete({ where: { id: tryoutId } });
+
+    let closedFreePlansCount = 0;
+
+    // Jika paket gratis bersyarat kehilangan satu-satunya tryout di dalamnya (tidak ada tryout tersisa),
+    // langsung nonaktifkan paket gratis tersebut, batalkan klaim menggantung, & cabut akses gratis peserta meskipun waktu masih tersisa.
+    if (linkedFreePlanIds.length > 0) {
+      const remainingFreePlans = await tx.plan.findMany({
+        where: {
+          id: { in: linkedFreePlanIds },
+          coversAll: false,
+        },
+        select: {
+          id: true,
+          _count: {
+            select: {
+              items: { where: { tryoutId: { not: null } } },
+            },
+          },
+        },
+      });
+
+      const emptyFreePlanIds = remainingFreePlans
+        .filter((p) => p._count.items === 0)
+        .map((p) => p.id);
+
+      if (emptyFreePlanIds.length > 0) {
+        closedFreePlansCount = emptyFreePlanIds.length;
+
+        await tx.plan.updateMany({
+          where: { id: { in: emptyFreePlanIds } },
+          data: { isActive: false, isPopular: false },
+        });
+
+        await tx.subscription.updateMany({
+          where: {
+            planId: { in: emptyFreePlanIds },
+            status: "ACTIVE",
+          },
+          data: {
+            status: "REVOKED",
+            endsAt: now,
+            planCoversAll: false,
+            updatedAt: now,
+          },
+        });
+
+        await tx.order.updateMany({
+          where: {
+            planId: { in: emptyFreePlanIds },
+            status: { in: ["PENDING", "WAITING_VERIFICATION"] },
+          },
+          data: {
+            status: "CANCELLED",
+            rejectReason:
+              "Program Tryout Gratis dihentikan karena paket tryout terkait telah dihapus oleh Admin.",
+          },
+        });
+      }
+    }
+
+    await tx.auditLog.create({
+      data: {
+        actorId: admin.id,
+        action: "TRYOUT_DELETED",
+        targetType: "Tryout",
+        targetId: tryoutId,
+        ...(closedFreePlansCount > 0
+          ? { meta: { closedFreePlansCount } }
+          : {}),
+      },
+    });
   });
 
+  await deleteFilesFromStorage([
+    existing.coverUrl,
+    ...existing.questions.flatMap((q) => [
+      q.imageUrl,
+      ...q.options.map((o) => o.imageUrl),
+    ]),
+  ]);
+
+  if (linkedFreePlanIds.length > 0) {
+    revalidateBillingEcosystemPaths();
+  }
   revalidateTryoutPaths();
 }
 
@@ -722,7 +802,7 @@ export async function startTryoutAttemptAction(params: {
     where: { id: params.tryoutId },
     include: {
       planItems: {
-        where: { plan: { isActive: true, coversAll: false } },
+        where: { plan: { coversAll: false } },
         select: { id: true },
         take: 1,
       },
@@ -825,7 +905,7 @@ export async function submitTryoutAttemptAction(params: {
     where: { id: params.tryoutId },
     include: {
       planItems: {
-        where: { plan: { isActive: true, coversAll: false } },
+        where: { plan: { coversAll: false } },
         select: { id: true },
         take: 1,
       },

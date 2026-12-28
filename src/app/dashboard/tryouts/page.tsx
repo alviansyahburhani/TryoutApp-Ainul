@@ -21,12 +21,13 @@ export default async function TryoutsListPage({
           orderBy: { sortOrder: "asc" },
           include: {
             planItems: {
-              where: { plan: { isActive: true, coversAll: false } },
+              where: { plan: { coversAll: false } },
               select: {
                 plan: {
                   select: {
                     id: true,
                     name: true,
+                    isActive: true,
                     durationDays: true,
                     requirementsText: true,
                     items: {
@@ -37,7 +38,6 @@ export default async function TryoutsListPage({
                   },
                 },
               },
-              take: 1,
             },
             questions: {
               orderBy: { sortOrder: "asc" },
@@ -51,7 +51,9 @@ export default async function TryoutsListPage({
           },
         });
         return dbTryouts.map((t, idx) => {
-          const linkedFreePlan = t.planItems[0]?.plan ?? null;
+          const activeFreePlan =
+            t.planItems.find((it) => it.plan.isActive)?.plan ?? null;
+          const anyFreePlan = activeFreePlan ?? t.planItems[0]?.plan ?? null;
           return {
             id: t.id,
             slug: t.slug,
@@ -63,7 +65,7 @@ export default async function TryoutsListPage({
               "Simulasi CAT dengan sistem timer waktu nyata, bobot penilaian resmi, dan pembahasan lengkap.",
             coverUrl: t.coverUrl ?? null,
             durationMinutes: t.durationMinutes,
-            freeQuestionLimit: t.freeQuestionLimit ?? 5,
+            freeQuestionLimit: anyFreePlan ? 0 : (t.freeQuestionLimit ?? 5),
             passingScore: t.passingScore ?? 311,
             questionCount: t.questions.length,
             questions: t.questions.map((qItem) => ({
@@ -74,17 +76,17 @@ export default async function TryoutsListPage({
             })),
             isPublished: t.isPublished,
             themeIdx: idx % 3,
-            freePlanId: linkedFreePlan?.id ?? null,
-            freePlanName: linkedFreePlan?.name ?? null,
-            freeAccessStatus: linkedFreePlan ? "AVAILABLE" : null,
+            freePlanId: activeFreePlan?.id ?? null,
+            freePlanName: activeFreePlan?.name ?? null,
+            freeAccessStatus: activeFreePlan ? "AVAILABLE" : null,
             freeAccessEndsAtLabel: null,
-            freeClaimInfo: linkedFreePlan
+            freeClaimInfo: activeFreePlan
               ? {
-                  planId: linkedFreePlan.id,
-                  planName: linkedFreePlan.name,
-                  durationDays: linkedFreePlan.durationDays,
-                  requirementsText: linkedFreePlan.requirementsText ?? "",
-                  tryoutTitles: linkedFreePlan.items
+                  planId: activeFreePlan.id,
+                  planName: activeFreePlan.name,
+                  durationDays: activeFreePlan.durationDays,
+                  requirementsText: activeFreePlan.requirementsText ?? "",
+                  tryoutTitles: activeFreePlan.items
                     .map((it) => it.tryout?.title ?? "")
                     .filter(Boolean),
                   isWaitingVerification: false,
@@ -100,12 +102,13 @@ export default async function TryoutsListPage({
             orderBy: { sortOrder: "asc" },
             include: {
               planItems: {
-                where: { plan: { isActive: true, coversAll: false } },
+                where: { plan: { coversAll: false } },
                 select: {
                   plan: {
                     select: {
                       id: true,
                       name: true,
+                      isActive: true,
                       durationDays: true,
                       requirementsText: true,
                       items: {
@@ -118,7 +121,6 @@ export default async function TryoutsListPage({
                     },
                   },
                 },
-                take: 1,
               },
               _count: { select: { questions: true } },
             },
@@ -154,21 +156,25 @@ export default async function TryoutsListPage({
         );
 
         return dbTryouts.map((t, idx) => {
-          const linkedFreePlan = t.planItems[0]?.plan ?? null;
+          const activeFreePlan =
+            t.planItems.find((it) => it.plan.isActive)?.plan ?? null;
+          const anyFreePlan = activeFreePlan ?? t.planItems[0]?.plan ?? null;
           const activeFreeInfo = user.unlockedTryoutAccess[t.id] ?? null;
+          const isWaitingForAnyPlan = Boolean(
+            anyFreePlan && waitingPlanIdSet.has(anyFreePlan.id),
+          );
+          const visibleFreePlan =
+            activeFreePlan ?? (isWaitingForAnyPlan ? anyFreePlan : null);
           let freeAccessStatus: CatalogTryoutItem["freeAccessStatus"] = null;
 
-          if (linkedFreePlan || activeFreeInfo) {
+          if (visibleFreePlan || activeFreeInfo) {
             if (user.isPremium) {
               freeAccessStatus = "PRO";
             } else if (activeFreeInfo) {
               freeAccessStatus = "ACTIVE";
-            } else if (
-              linkedFreePlan &&
-              waitingPlanIdSet.has(linkedFreePlan.id)
-            ) {
+            } else if (isWaitingForAnyPlan) {
               freeAccessStatus = "WAITING";
-            } else if (linkedFreePlan) {
+            } else if (activeFreePlan) {
               freeAccessStatus = "AVAILABLE";
             }
           }
@@ -184,38 +190,38 @@ export default async function TryoutsListPage({
               "Simulasi CAT dengan sistem timer waktu nyata, bobot penilaian resmi, dan pembahasan lengkap.",
             coverUrl: t.coverUrl ?? null,
             durationMinutes: t.durationMinutes,
-            freeQuestionLimit: t.freeQuestionLimit ?? 5,
+            freeQuestionLimit: anyFreePlan ? 0 : (t.freeQuestionLimit ?? 5),
             passingScore: t.passingScore ?? 311,
             questionCount: t._count.questions,
             // Jangan kirim isi teks soal Pro terkunci ke komponen client peserta
             questions: [],
             isPublished: t.isPublished,
             themeIdx: idx % 3,
-            freePlanId: linkedFreePlan?.id ?? activeFreeInfo?.planId ?? null,
+            freePlanId: visibleFreePlan?.id ?? activeFreeInfo?.planId ?? null,
             freePlanName:
-              linkedFreePlan?.name ?? activeFreeInfo?.planName ?? null,
+              visibleFreePlan?.name ?? activeFreeInfo?.planName ?? null,
             freeAccessStatus,
             freeAccessEndsAtLabel: activeFreeInfo
               ? formatBriefDateId(new Date(activeFreeInfo.endsAtIso))
               : null,
             freeClaimInfo:
-              linkedFreePlan &&
+              visibleFreePlan &&
               (freeAccessStatus === "AVAILABLE" ||
                 freeAccessStatus === "WAITING")
                 ? {
-                    planId: linkedFreePlan.id,
-                    planName: linkedFreePlan.name,
-                    durationDays: linkedFreePlan.durationDays,
-                    requirementsText: linkedFreePlan.requirementsText ?? "",
-                    tryoutTitles: linkedFreePlan.items
+                    planId: visibleFreePlan.id,
+                    planName: visibleFreePlan.name,
+                    durationDays: visibleFreePlan.durationDays,
+                    requirementsText: visibleFreePlan.requirementsText ?? "",
+                    tryoutTitles: visibleFreePlan.items
                       .filter((it) => it.tryout?.isPublished)
                       .map((it) => it.tryout?.title ?? "")
                       .filter(Boolean),
                     isWaitingVerification: freeAccessStatus === "WAITING",
                     lastRejectedReason:
-                      latestOrderByPlanId.get(linkedFreePlan.id)?.status ===
+                      latestOrderByPlanId.get(visibleFreePlan.id)?.status ===
                       "REJECTED"
-                        ? latestOrderByPlanId.get(linkedFreePlan.id)
+                        ? latestOrderByPlanId.get(visibleFreePlan.id)
                             ?.rejectReason ?? null
                         : null,
                   }

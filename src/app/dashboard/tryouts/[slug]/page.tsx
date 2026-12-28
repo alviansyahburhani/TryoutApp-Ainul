@@ -21,12 +21,13 @@ export default async function TryoutDetailPage({
     where: { slug },
     include: {
       planItems: {
-        where: { plan: { isActive: true, coversAll: false } },
+        where: { plan: { coversAll: false } },
         select: {
           plan: {
             select: {
               id: true,
               name: true,
+              isActive: true,
               durationDays: true,
               requirementsText: true,
               items: {
@@ -37,7 +38,6 @@ export default async function TryoutDetailPage({
             },
           },
         },
-        take: 1,
       },
       questions: {
         orderBy: { sortOrder: "asc" },
@@ -56,8 +56,12 @@ export default async function TryoutDetailPage({
 
   const freeQuestionLimit = tryout.freeQuestionLimit ?? 5;
   const fullAccess = hasFullTryoutAccess(user, tryout.id);
-  const linkedFreePlan = tryout.planItems[0]?.plan ?? null;
-  // Jika tryout ini masuk Program Gratis Bersyarat, peserta Free TIDAK BISA mengakses soal sama sekali sebelum di-Accept Admin
+  const activeLinkedFreePlan =
+    tryout.planItems.find((it) => it.plan.isActive)?.plan ?? null;
+  const linkedFreePlan =
+    activeLinkedFreePlan ?? tryout.planItems[0]?.plan ?? null;
+  // Selama tryout terikat ke Paket Gratis Bersyarat (baik paketnya sedang aktif maupun dinonaktifkan/ditutup pendaftaran baru),
+  // peserta yang belum di-Accept Admin TIDAK BISA mengakses 5 soal pertama sama sekali (anti-bocor).
   const effectiveFreeLimit = linkedFreePlan ? 0 : freeQuestionLimit;
 
   let freeClaimOption: FreeTryoutClaimInfo | null = null;
@@ -75,22 +79,28 @@ export default async function TryoutDetailPage({
         })
       : null;
 
-    freeClaimOption = {
-      planId: linkedFreePlan.id,
-      planName: linkedFreePlan.name,
-      durationDays: linkedFreePlan.durationDays,
-      requirementsText: linkedFreePlan.requirementsText ?? "",
-      tryoutTitles: linkedFreePlan.items
-        .filter((it) => isAdmin || it.tryout?.isPublished)
-        .map((it) => it.tryout?.title ?? "")
-        .filter(Boolean),
-      isWaitingVerification:
-        latestClaimOrder?.status === "WAITING_VERIFICATION",
-      lastRejectedReason:
-        latestClaimOrder?.status === "REJECTED"
-          ? latestClaimOrder.rejectReason
-          : null,
-    };
+    const canShowClaimOption =
+      linkedFreePlan.isActive ||
+      latestClaimOrder?.status === "WAITING_VERIFICATION";
+
+    if (canShowClaimOption) {
+      freeClaimOption = {
+        planId: linkedFreePlan.id,
+        planName: linkedFreePlan.name,
+        durationDays: linkedFreePlan.durationDays,
+        requirementsText: linkedFreePlan.requirementsText ?? "",
+        tryoutTitles: linkedFreePlan.items
+          .filter((it) => isAdmin || it.tryout?.isPublished)
+          .map((it) => it.tryout?.title ?? "")
+          .filter(Boolean),
+        isWaitingVerification:
+          latestClaimOrder?.status === "WAITING_VERIFICATION",
+        lastRejectedReason:
+          latestClaimOrder?.status === "REJECTED"
+            ? latestClaimOrder.rejectReason
+            : null,
+      };
+    }
   }
 
   // Logika Pembatasan Berdasarkan Nomor Soal (100% Anti-Inspect Element):

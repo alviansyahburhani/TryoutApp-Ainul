@@ -496,6 +496,266 @@ export async function claimFreeConditionalPlanAction(input: {
 }
 
 /**
+ * Unggah atau unggah ulang bukti pembayaran / bukti syarat secara eksplisit berdasarkan `orderId`:
+ * - Mengunci tepat ke ID pesanan yang dipilih peserta (0% risiko tertukar antara Pesanan Pro vs Klaim Gratis).
+ * - Menerima pesanan berstatus `PENDING` (upload bukti bayar pertama), `REJECTED` (upload ulang bukti perbaikan),
+ *   maupun `WAITING_VERIFICATION` (ganti foto bukti jika peserta salah pilih gambar sebelum diperiksa Admin).
+ * - Otomatis mengirim kartu bukti ke Inbox Chat Admin agar Admin tetap bisa langsung menekan Accept/Tolak dari Chat.
+ */
+export async function submitParticipantOrderProofAction(input: {
+  orderId: string;
+  proofUrl: string;
+  userNote?: string;
+  idempotencyKey?: string;
+}): Promise<UserBillingActionResult> {
+  const cleanOrderId = (input.orderId ?? "").trim();
+  const cleanProofUrl = (input.proofUrl ?? "").trim();
+  let proofPersisted = false;
+
+  async function cleanupOrphanUploadedProof() {
+    if (
+      proofPersisted ||
+      !cleanProofUrl ||
+      !isTrustedStorageUrl(cleanProofUrl)
+    ) {
+      return;
+    }
+    try {
+      const [usedByOrder, usedByMsg] = await Promise.all([
+        prisma.order.count({ where: { proofUrl: cleanProofUrl } }),
+        prisma.message.count({ where: { attachmentUrl: cleanProofUrl } }),
+      ]);
+      if (usedByOrder === 0 && usedByMsg === 0) {
+        await deleteFileFromStorage(cleanProofUrl);
+      }
+    } catch {
+      // Abaikan error pembersihan agar pesan utama tetap kembali ke peserta
+    }
+  }
+
+  try {
+    const user = await requireAuthUser();
+    if (user.role !== "PARTICIPANT") {
+      await cleanupOrphanUploadedProof();
+      return {
+        ok: false,
+        error: "Hanya akun Peserta yang dapat mengunggah bukti pesanan.",
+      };
+    }
+
+    if (!cleanOrderId) {
+      await cleanupOrphanUploadedProof();
+      return { ok: false, error: "ID pesanan tidak ditemukan." };
+    }
+
+    if (
+      !cleanProofUrl ||
+      !isTrustedStorageUrl(cleanProofUrl) ||
+      (cleanProofUrl.startsWith("/uploads/") &&
+        !cleanProofUrl.startsWith("/uploads/proofs/"))
+    ) {
+      return {
+        ok: false,
+        error:
+          "File bukti tidak valid atau belum selesai diunggah. Silakan pilih ulang gambar bukti Anda.",
+      };
+    }
+
+    if (cleanProofUrl.startsWith("/uploads/")) {
+      const physicalPath = await resolveExistingLocalUploadPath(cleanProofUrl);
+      if (!physicalPath) {
+        return {
+          ok: false,
+          error:
+            "File gambar bukti tidak ditemukan di server. Silakan pilih dan unggah ulang foto bukti Anda.",
+        };
+      }
+    }
+
+    const cleanNote = (input.userNote ?? "").trim().slice(0, 240);
+    const cleanIdem = input.idempotencyKey?.trim() || "";
+    const now = new Date();
+    let updatedInvoiceNo = "";
+    let isFreeClaimOrder = false;
+
+    await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM orders WHERE id = ${cleanOrderId} FOR UPDATE`;
+
+      if (cleanIdem) {
+        const existingKey = await tx.rateLimitBucket.findUnique({
+          where: { key: `idem:order-proof:${cleanIdem}` },
+        });
+        if (existingKey) {
+          throw new UserBillingGuardError(
+            "Bukti untuk pesanan ini sudah terkirim sebelumnya (klik ganda berhasil dicegah).",
+          );
+        }
+        await tx.rateLimitBucket.create({
+          data: {
+            key: `idem:order-proof:${cleanIdem}`,
+            count: 1,
+            resetAt: new Date(now.getTime() + 24 * 60 * 60 * 1000),
+          },
+        });
+      }
+
+      const order = await tx.order.findFirst({
+        where: { id: cleanOrderId, userId: user.id },
+        include: {
+          plan: {
+            select: {
+              id: true,
+              name: true,
+              durationDays: true,
+              coversAll: true,
+              isActive: true,
+            },
+          },
+        },
+      });
+
+      if (!order) {
+        throw new UserBillingGuardError("Data pesanan tidak ditemukan.");
+      }
+
+      if (order.status === "PAID") {
+        throw new UserBillingGuardError(
+          `Pesanan #${order.invoiceNo} sudah disetujui Admin dan tidak memerlukan unggah bukti lagi.`,
+        );
+      }
+
+      if (order.status === "CANCELLED" || order.status === "EXPIRED") {
+        throw new UserBillingGuardError(
+          `Pesanan #${order.invoiceNo} sudah tidak aktif (${order.status}). Silakan buat pesanan baru.`,
+        );
+      }
+
+      if (order.status === "PENDING" && order.expiresAt <= now) {
+        await tx.order.update({
+          where: { id: order.id },
+          data: { status: "EXPIRED" },
+        });
+        throw new UserBillingGuardError(
+          `Batas waktu pembayaran 24 jam untuk pesanan #${order.invoiceNo} telah habis. Silakan buat pesanan baru.`,
+        );
+      }
+
+      isFreeClaimOrder = order.plan
+        ? !order.plan.coversAll
+        : order.totalAmount === 0;
+
+      if (isFreeClaimOrder) {
+        if (user.isPremium) {
+          throw new UserBillingGuardError(
+            "Akun Anda sudah berstatus Member Pro sehingga seluruh Tryout sudah terbuka penuh.",
+          );
+        }
+        if (order.status === "REJECTED" && (!order.plan || !order.plan.isActive)) {
+          throw new UserBillingGuardError(
+            "Program Tryout Gratis ini sudah ditutup oleh Admin sehingga tidak dapat diajukan ulang.",
+          );
+        }
+      }
+
+      const wasReplacingWaitingProof = order.status === "WAITING_VERIFICATION";
+      const wasResubmittingRejected = order.status === "REJECTED";
+      updatedInvoiceNo = order.invoiceNo;
+
+      await tx.order.update({
+        where: { id: order.id },
+        data: {
+          status: "WAITING_VERIFICATION",
+          proofUrl: cleanProofUrl,
+          proofUploadedAt: now,
+          rejectReason: null,
+          userNote: cleanNote || order.userNote,
+        },
+      });
+
+      const conversation = await tx.conversation.upsert({
+        where: { userId: user.id },
+        create: {
+          userId: user.id,
+          status: "OPEN",
+          lastMessageAt: now,
+        },
+        update: {
+          status: "OPEN",
+          lastMessageAt: now,
+        },
+      });
+
+      const resolvedPlanName =
+        order.plan?.name ?? order.planName ?? "Paket Belajar";
+      const resolvedDays =
+        order.plan?.durationDays ?? order.planDurationDays ?? 30;
+      const actionPrefix = wasReplacingWaitingProof
+        ? "Pembaruan Bukti"
+        : wasResubmittingRejected
+          ? "Unggah Ulang Bukti"
+          : isFreeClaimOrder
+            ? "Bukti Syarat Klaim Gratis"
+            : "Bukti Pembayaran";
+
+      const proofChatBody = [
+        `${actionPrefix} — #${order.invoiceNo}`,
+        `Paket: ${resolvedPlanName} (${formatPlanDurationLabel(resolvedDays)})`,
+        isFreeClaimOrder
+          ? "Nominal: Rp 0 (Program Tryout Gratis)"
+          : `Nominal: ${formatIdrCurrency(order.totalAmount)}`,
+        ...(cleanNote ? [`Catatan Peserta: ${cleanNote}`] : []),
+      ].join("\n");
+
+      await tx.message.create({
+        data: {
+          conversationId: conversation.id,
+          senderId: user.id,
+          type: "PAYMENT_PROOF",
+          attachmentUrl: cleanProofUrl,
+          orderId: order.id,
+          body: proofChatBody,
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          actorId: user.id,
+          action: "ORDER_PROOF_UPLOADED",
+          targetType: "Order",
+          targetId: order.id,
+          meta: {
+            invoiceNo: order.invoiceNo,
+            isFreeClaimOrder,
+            wasResubmittingRejected,
+            wasReplacingWaitingProof,
+          },
+        },
+      });
+
+      proofPersisted = true;
+    });
+
+    revalidateBillingEcosystemPaths();
+    return {
+      ok: true,
+      invoiceNo: updatedInvoiceNo,
+      message: isFreeClaimOrder
+        ? `Bukti syarat untuk #${updatedInvoiceNo} berhasil disimpan dan dikirim ke Admin untuk diperiksa.`
+        : `Bukti pembayaran untuk #${updatedInvoiceNo} berhasil disimpan! Status pesanan Anda kini Menunggu Accept dari Admin.`,
+    };
+  } catch (err) {
+    await cleanupOrphanUploadedProof();
+    if (err instanceof UserBillingGuardError) {
+      return { ok: false, error: err.message };
+    }
+    return {
+      ok: false,
+      error: "Gagal menyimpan bukti pesanan. Silakan coba beberapa saat lagi.",
+    };
+  }
+}
+
+/**
  * Batalkan pesanan yang masih berstatus `PENDING` (Proses Pembayaran) secara atomik.
  * Dilengkapi penguncian baris (`FOR UPDATE`) agar tidak bertabrakan jika Admin sedang memproses verifikasi.
  */

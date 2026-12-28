@@ -259,13 +259,6 @@ export async function togglePlanActiveAction(input: {
     const admin = await requireAdminUser();
     const plan = await prisma.plan.findUnique({ where: { id: input.planId } });
     if (!plan) return { ok: false, error: "Paket tidak ditemukan." };
-    if (!plan.coversAll && !plan.isPopular) {
-      return {
-        ok: false,
-        error:
-          "Label Most Popular dikhususkan untuk Paket Pro Berbayar agar sorotan utama tetap pada paket unggulan Anda.",
-      };
-    }
 
     const nextActive = !plan.isActive;
     await prisma.$transaction([
@@ -285,6 +278,7 @@ export async function togglePlanActiveAction(input: {
     ]);
 
     revalidateBillingEcosystemPaths();
+    revalidatePath("/dashboard/tryouts");
     return {
       ok: true,
       message: nextActive
@@ -303,43 +297,92 @@ export async function deletePlanAction(input: {
     const admin = await requireAdminUser();
     const plan = await prisma.plan.findUnique({
       where: { id: input.planId },
-      select: { id: true, name: true, durationDays: true },
+      select: { id: true, name: true, durationDays: true, coversAll: true },
     });
     if (!plan) return { ok: false, error: "Paket tidak ditemukan." };
 
-    await prisma.$transaction([
-      // Simpan snapshot nama & durasi paket pada seluruh order dan subscription agar member PRO tetap aktif & invoice tetap utuh
-      prisma.order.updateMany({
-        where: { planId: plan.id },
-        data: {
-          planName: plan.name,
-          planDurationDays: plan.durationDays,
-          planId: null,
-        },
-      }),
-      prisma.subscription.updateMany({
-        where: { planId: plan.id },
-        data: {
-          planName: plan.name,
-          planDurationDays: plan.durationDays,
-          planId: null,
-        },
-      }),
-      prisma.plan.delete({ where: { id: plan.id } }),
-      prisma.auditLog.create({
+    const now = new Date();
+
+    await prisma.$transaction(async (tx) => {
+      if (plan.coversAll) {
+        // Paket PRO Berbayar: simpan snapshot nama, durasi, & stempel Pro agar member PRO yang sudah bayar tetap aktif
+        await tx.order.updateMany({
+          where: { planId: plan.id },
+          data: {
+            planName: plan.name,
+            planDurationDays: plan.durationDays,
+            planId: null,
+          },
+        });
+        await tx.subscription.updateMany({
+          where: { planId: plan.id },
+          data: {
+            planName: plan.name,
+            planDurationDays: plan.durationDays,
+            planCoversAll: true,
+            planId: null,
+          },
+        });
+      } else {
+        // Paket Tryout Gratis Bersyarat: cabut seketika seluruh akses gratis meskipun sisa waktu masih ada,
+        // batalkan klaim yang masih menggantung, dan kunci stempel planCoversAll = false agar mustahil naik jadi Pro.
+        await tx.order.updateMany({
+          where: {
+            planId: plan.id,
+            status: { in: ["PENDING", "WAITING_VERIFICATION"] },
+          },
+          data: {
+            status: "CANCELLED",
+            rejectReason:
+              "Program Tryout Gratis ini telah ditutup dan dihapus oleh Admin.",
+          },
+        });
+        await tx.order.updateMany({
+          where: { planId: plan.id },
+          data: {
+            planName: plan.name,
+            planDurationDays: plan.durationDays,
+            planId: null,
+          },
+        });
+        await tx.subscription.updateMany({
+          where: { planId: plan.id, status: "ACTIVE" },
+          data: {
+            status: "REVOKED",
+            endsAt: now,
+            updatedAt: now,
+          },
+        });
+        await tx.subscription.updateMany({
+          where: { planId: plan.id },
+          data: {
+            planName: plan.name,
+            planDurationDays: plan.durationDays,
+            planCoversAll: false,
+            planId: null,
+          },
+        });
+      }
+
+      await tx.plan.delete({ where: { id: plan.id } });
+      await tx.auditLog.create({
         data: {
           actorId: admin.id,
           action: "PLAN_DELETED",
           targetType: "Plan",
           targetId: plan.id,
-          meta: { name: plan.name },
+          meta: { name: plan.name, coversAll: plan.coversAll },
         },
-      }),
-    ]);
+      });
+    });
+
     revalidateBillingEcosystemPaths();
+    revalidatePath("/dashboard/tryouts");
     return {
       ok: true,
-      message: `Paket "${plan.name}" berhasil dihapus permanen dari database. Langganan member PRO yang sudah berjalan & riwayat invoice tetap aman.`,
+      message: plan.coversAll
+        ? `Paket "${plan.name}" berhasil dihapus permanen dari database. Langganan member PRO yang sudah berjalan & riwayat invoice tetap aman.`
+        : `Paket gratis "${plan.name}" berhasil dihapus permanen dan seluruh akses gratis peserta pada paket ini telah dihentikan.`,
     };
   } catch {
     return { ok: false, error: "Gagal menghapus paket langganan." };
@@ -667,6 +710,7 @@ export async function approveOrderAction(input: {
           planId: order.planId,
           planName: resolvedPlanName,
           planDurationDays: resolvedDurationDays,
+          planCoversAll: !isFreeConditionalOrder,
           orderId: order.id,
           status: "ACTIVE",
           startsAt: now,
@@ -1085,6 +1129,7 @@ export async function grantPlanDirectlyByAdminAction(input: {
           planId: plan.id,
           planName: plan.name,
           planDurationDays: plan.durationDays,
+          planCoversAll: plan.coversAll,
           orderId: createdOrderId,
           status: "ACTIVE",
           startsAt: now,

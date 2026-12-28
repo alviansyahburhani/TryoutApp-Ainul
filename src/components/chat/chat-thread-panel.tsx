@@ -29,19 +29,20 @@ import { SystemOrderBubbleCard } from "@/components/chat/chat-order-cards";
 export function ChatThreadPanel({
   viewerRole,
   messages,
-  activeOrder,
+  activeOrder = null,
   emptyStateTitle,
   emptyStateDesc,
   placeholderText,
   onSendMessage,
   onOpenProof,
   onOpenInvoice,
+  onRequestUploadOrderProof,
   onApproveOrder,
   onRequestRejectOrder,
 }: {
   viewerRole: "ADMIN" | "PARTICIPANT";
   messages: ChatMessageItem[];
-  activeOrder: AdminOrderItem | null;
+  activeOrder?: AdminOrderItem | null;
   emptyStateTitle: string;
   emptyStateDesc: string;
   placeholderText: string;
@@ -51,11 +52,13 @@ export function ChatThreadPanel({
   }) => Promise<boolean>;
   onOpenProof: (url: string, caption?: string) => void;
   onOpenInvoice: (order: AdminOrderItem) => void;
+  onRequestUploadOrderProof?: (order: AdminOrderItem) => void;
   onApproveOrder?: (orderId: string) => void;
   onRequestRejectOrder?: (order: AdminOrderItem) => void;
 }) {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const attachMenuWrapRef = useRef<HTMLDivElement>(null);
   const prevMsgCountRef = useRef<number>(0);
 
   const [text, setText] = useState("");
@@ -65,6 +68,41 @@ export function ChatThreadPanel({
   const [uploadingImage, setUploadingImage] = useState(false);
   const [sending, setSending] = useState(false);
   const [composerError, setComposerError] = useState<string | null>(null);
+  const [attachMenuOpen, setAttachMenuOpen] = useState(false);
+
+  const hasActionableInvoice = Boolean(
+    viewerRole === "PARTICIPANT" &&
+    activeOrder &&
+    onRequestUploadOrderProof &&
+    (activeOrder.status === "PENDING" ||
+      activeOrder.status === "WAITING_VERIFICATION" ||
+      activeOrder.status === "REJECTED"),
+  );
+
+  useEffect(() => {
+    if (!attachMenuOpen) return;
+
+    function handlePointerDown(ev: MouseEvent) {
+      if (
+        attachMenuWrapRef.current &&
+        !attachMenuWrapRef.current.contains(ev.target as Node)
+      ) {
+        setAttachMenuOpen(false);
+      }
+    }
+    function handleKeyDown(ev: globalThis.KeyboardEvent) {
+      if (ev.key === "Escape") {
+        setAttachMenuOpen(false);
+      }
+    }
+
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [attachMenuOpen]);
 
   useEffect(() => {
     return () => {
@@ -195,11 +233,6 @@ export function ChatThreadPanel({
     }
   }
 
-  const willAutoAttachAsProof =
-    viewerRole === "PARTICIPANT" &&
-    Boolean(stagedImageUrl) &&
-    Boolean(activeOrder);
-
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-[#f4f7fb]">
       {/* Area Gelembung Percakapan */}
@@ -257,16 +290,14 @@ export function ChatThreadPanel({
                   />
                 ) : (
                   <div
-                    className={`flex ${
-                      isMine ? "justify-end" : "justify-start"
-                    }`}
+                    className={`flex ${isMine ? "justify-end" : "justify-start"
+                      }`}
                   >
                     <div
-                      className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 text-xs shadow-2xs sm:max-w-[74%] ${
-                        isMine
-                          ? "rounded-br-md bg-[#072c4d] text-white"
-                          : "rounded-bl-md border border-slate-200/90 bg-white text-slate-900"
-                      } ${msg.optimistic ? "opacity-75" : ""}`}
+                      className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 text-xs shadow-2xs sm:max-w-[74%] ${isMine
+                        ? "rounded-br-md bg-[#072c4d] text-white"
+                        : "rounded-bl-md border border-slate-200/90 bg-white text-slate-900"
+                        } ${msg.optimistic ? "opacity-75" : ""}`}
                     >
                       {/* Nama pengirim pada gelembung masuk */}
                       {!isMine && (
@@ -280,11 +311,10 @@ export function ChatThreadPanel({
                       {/* Label Khusus Jika Pesan Adalah Bukti Pembayaran */}
                       {msg.type === "PAYMENT_PROOF" && msg.order && (
                         <div
-                          className={`mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 ${
-                            isMine
-                              ? "bg-white/12 text-white"
-                              : "border border-amber-200 bg-amber-50/80 text-slate-900"
-                          }`}
+                          className={`mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 ${isMine
+                            ? "bg-white/12 text-white"
+                            : "border border-amber-200 bg-amber-50/80 text-slate-900"
+                            }`}
                         >
                           <div className="min-w-0">
                             <p className="text-[10px] font-extrabold tracking-wide uppercase opacity-85">
@@ -296,9 +326,8 @@ export function ChatThreadPanel({
                             </p>
                           </div>
                           <span
-                            className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold whitespace-nowrap ${
-                              getOrderStatusBadge(msg.order.status).className
-                            }`}
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold whitespace-nowrap ${getOrderStatusBadge(msg.order.status).className
+                              }`}
                           >
                             {getOrderStatusBadge(msg.order.status).label}
                           </span>
@@ -370,18 +399,16 @@ export function ChatThreadPanel({
                         msg.order &&
                         msg.order.status === "PAID" && (
                           <div
-                            className={`mt-2 border-t pt-2 ${
-                              isMine ? "border-white/15" : "border-slate-200"
-                            }`}
+                            className={`mt-2 border-t pt-2 ${isMine ? "border-white/15" : "border-slate-200"
+                              }`}
                           >
                             <button
                               type="button"
                               onClick={() => onOpenInvoice(msg.order!)}
-                              className={`h-8 w-full cursor-pointer rounded-lg px-3 text-[11px] font-extrabold transition ${
-                                isMine
-                                  ? "bg-white text-[#072c4d] hover:bg-sky-50"
-                                  : "bg-[#072c4d] text-white hover:bg-[#04182b]"
-                              }`}
+                              className={`h-8 w-full cursor-pointer rounded-lg px-3 text-[11px] font-extrabold transition ${isMine
+                                ? "bg-white text-[#072c4d] hover:bg-sky-50"
+                                : "bg-[#072c4d] text-white hover:bg-[#04182b]"
+                                }`}
                             >
                               Lihat Invoice Resmi (PDF)
                             </button>
@@ -390,9 +417,8 @@ export function ChatThreadPanel({
 
                       {/* Jam & Indikator Status Dibaca */}
                       <div
-                        className={`mt-1 flex items-center justify-end gap-1.5 text-[10px] ${
-                          isMine ? "text-sky-200/85" : "text-slate-400"
-                        }`}
+                        className={`mt-1 flex items-center justify-end gap-1.5 text-[10px] ${isMine ? "text-sky-200/85" : "text-slate-400"
+                          }`}
                       >
                         <span>{formatChatTimeShort(msg.createdAtIso)}</span>
                         {isMine && (
@@ -439,9 +465,8 @@ export function ChatThreadPanel({
               <img
                 src={localPreviewUrl || stagedImageUrl || ""}
                 alt="Preview lampiran"
-                className={`h-12 w-12 shrink-0 rounded-xl border border-slate-200 bg-white object-cover ${
-                  uploadingImage ? "opacity-70" : "opacity-100"
-                }`}
+                className={`h-12 w-12 shrink-0 rounded-xl border border-slate-200 bg-white object-cover ${uploadingImage ? "opacity-70" : "opacity-100"
+                  }`}
               />
               <div className="min-w-0">
                 <p className="truncate text-xs font-extrabold text-slate-900">
@@ -450,11 +475,6 @@ export function ChatThreadPanel({
                 {uploadingImage ? (
                   <p className="text-[11px] font-bold text-[#0c4f82]">
                     Menyiapkan gambar...
-                  </p>
-                ) : willAutoAttachAsProof ? (
-                  <p className="text-[11px] font-bold text-emerald-700">
-                    Otomatis ditautkan sebagai Bukti Bayar #
-                    {activeOrder?.invoiceNo} (Menunggu Accept)
                   </p>
                 ) : (
                   <p className="text-[11px] text-slate-500">
@@ -487,41 +507,165 @@ export function ChatThreadPanel({
             className="hidden"
           />
 
-          {/* 1 Tombol Tunggal Lampirkan Gambar */}
-          <button
-            type="button"
-            disabled={uploadingImage || sending}
-            onClick={() => fileInputRef.current?.click()}
-            title="Lampirkan foto atau bukti transfer"
-            aria-label="Lampirkan foto atau bukti transfer"
-            className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-slate-700 transition hover:border-[#072c4d] hover:bg-sky-50 hover:text-[#072c4d] disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {uploadingImage ? (
-              <img
-                src="/logo.webp"
-                alt=""
-                width={20}
-                height={20}
-                aria-hidden="true"
-                className="h-5 w-5 animate-pulse rounded-full object-contain"
-              />
-            ) : (
-              <svg
-                className="h-5 w-5"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
+          {/* Tombol Galeri Pintar: Langsung pilih foto jika tidak ada invoice aktif, atau buka 2 pilihan ala WhatsApp tepat di ATAS tombol */}
+          <div ref={attachMenuWrapRef} className="relative shrink-0">
+            {attachMenuOpen && hasActionableInvoice && activeOrder && (
+              <div
+                role="menu"
+                aria-label="Pilihan lampiran gambar"
+                style={{
+                  bottom: "calc(100% + 10px)",
+                  left: 0,
+                  width: "18.5rem",
+                }}
+                className="absolute z-50 overflow-hidden rounded-2xl border border-slate-200 bg-white p-2 shadow-2xl"
               >
-                <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
-                <circle cx="8.5" cy="8.5" r="1.5" />
-                <polyline points="21 15 16 10 5 21" />
-              </svg>
+                <p className="px-2.5 pt-1 pb-1.5 text-[10px] font-extrabold tracking-wider text-slate-400 uppercase">
+                  Pilih Jenis Gambar
+                </p>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setAttachMenuOpen(false);
+                    onRequestUploadOrderProof?.(activeOrder);
+                  }}
+                  className="flex w-full cursor-pointer items-start gap-2.5 rounded-xl border border-amber-200/80 bg-amber-50/90 px-3 py-2.5 text-left transition hover:bg-amber-100/85"
+                >
+                  <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] text-[#04182b] shadow-2xs">
+                    <svg
+                      className="h-4 w-4"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <rect x="2" y="5" width="20" height="14" rx="2" />
+                      <line x1="2" y1="10" x2="22" y2="10" />
+                    </svg>
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-extrabold text-slate-900">
+                      {activeOrder.status === "PENDING"
+                        ? "Unggah Bukti Pembayaran"
+                        : activeOrder.status === "REJECTED"
+                          ? activeOrder.totalAmount === 0
+                            ? "Unggah Ulang Bukti Syarat"
+                            : "Unggah Ulang Bukti Bayar"
+                          : activeOrder.totalAmount === 0
+                            ? "Ganti Bukti Syarat Klaim"
+                            : "Ganti Bukti Pembayaran"}
+                    </p>
+                    <p className="mt-0.5 truncate text-[11px] font-semibold text-amber-950/85">
+                      #{activeOrder.invoiceNo} •{" "}
+                      {activeOrder.totalAmount === 0
+                        ? "Rp 0 (Klaim Gratis)"
+                        : formatRupiah(activeOrder.totalAmount)}
+                    </p>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setAttachMenuOpen(false);
+                    fileInputRef.current?.click();
+                  }}
+                  className="mt-1.5 flex w-full cursor-pointer items-start gap-2.5 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2.5 text-left transition hover:bg-slate-100"
+                >
+                  <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sky-100/80 text-[#072c4d]">
+                    <svg
+                      className="h-4 w-4"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.1"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                      <circle cx="8.5" cy="8.5" r="1.5" />
+                      <polyline points="21 15 16 10 5 21" />
+                    </svg>
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-extrabold text-slate-800">
+                      Upload Gambar
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-slate-500">
+                      Tanya soal, screenshot kendala, atau diskusi
+                    </p>
+                  </div>
+                </button>
+              </div>
             )}
-          </button>
+
+            <button
+              type="button"
+              disabled={uploadingImage || sending}
+              aria-haspopup={hasActionableInvoice ? "menu" : undefined}
+              aria-expanded={hasActionableInvoice ? attachMenuOpen : undefined}
+              onClick={() => {
+                if (hasActionableInvoice) {
+                  setAttachMenuOpen((prev) => !prev);
+                } else {
+                  fileInputRef.current?.click();
+                }
+              }}
+              title={
+                hasActionableInvoice
+                  ? "Pilih: Unggah Bukti Pesanan atau Kirim Gambar Chat"
+                  : "Lampirkan gambar chat"
+              }
+              aria-label={
+                hasActionableInvoice
+                  ? "Pilihan lampirkan gambar atau unggah bukti pesanan"
+                  : "Lampirkan gambar chat"
+              }
+              className="relative flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-slate-700 transition hover:border-[#072c4d] hover:bg-sky-50 hover:text-[#072c4d] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {hasActionableInvoice &&
+                activeOrder &&
+                (activeOrder.status === "PENDING" ||
+                  activeOrder.status === "REJECTED") && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute -top-1 -right-1 h-3 w-3 rounded-full bg-[#D7AE46] ring-2 ring-white"
+                  />
+                )}
+              {uploadingImage ? (
+                <img
+                  src="/logo.webp"
+                  alt=""
+                  width={20}
+                  height={20}
+                  aria-hidden="true"
+                  className="h-5 w-5 animate-pulse rounded-full object-contain"
+                />
+              ) : (
+                <svg
+                  className="h-5 w-5"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                  <circle cx="8.5" cy="8.5" r="1.5" />
+                  <polyline points="21 15 16 10 5 21" />
+                </svg>
+              )}
+            </button>
+          </div>
 
           {/* Kotak Ketik Pesan (Mendukung Paste Screenshot Ctrl+V) */}
           <textarea
