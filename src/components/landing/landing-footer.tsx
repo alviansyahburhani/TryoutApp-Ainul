@@ -250,7 +250,7 @@ export function LandingFooter() {
             <p>
               Developed by{" "}
               <a
-                href="https://alviansyah.vercel.app/"
+                href="https://alviansyah.web.id/"
                 target="_blank"
                 rel="noopener noreferrer"
                 title="Alvian Syah System"

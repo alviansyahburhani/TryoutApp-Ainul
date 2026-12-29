@@ -69,7 +69,7 @@ export function AuthShell({
           <p className="mt-8 text-center text-xs text-slate-600">
             Develop by{" "}
             <a
-              href="https://alviansyah.vercel.app/"
+              href="https://alviansyah.web.id/"
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Portofolio pengembang alviansyah (buka di tab baru)"
