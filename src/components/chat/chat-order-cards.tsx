@@ -49,13 +49,12 @@ export function ActiveOrderTopStrip({
   return (
     <>
       <div
-        className={`border-b px-4 py-3 text-xs sm:px-5 ${
-          order.status === "REJECTED"
+        className={`border-b px-4 py-3 text-xs sm:px-5 ${order.status === "REJECTED"
             ? "border-red-200 bg-red-50/80"
             : order.status === "WAITING_VERIFICATION"
               ? "border-amber-200 bg-amber-50/80"
               : "border-sky-200 bg-sky-50/75"
-        }`}
+          }`}
       >
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="min-w-0">
@@ -147,15 +146,6 @@ export function ActiveOrderTopStrip({
                 >
                   Lihat Rekening / QRIS
                 </button>
-                {onUploadProof && (
-                  <button
-                    type="button"
-                    onClick={() => onUploadProof(order)}
-                    className="h-8 cursor-pointer rounded-xl bg-[linear-gradient(135deg,#F3D77D_0%,#D7AE46_55%,#B88928_100%)] px-3.5 text-[11px] font-extrabold whitespace-nowrap text-[#04182b] shadow-2xs transition hover:brightness-105"
-                  >
-                    Upload Bukti Bayar
-                  </button>
-                )}
               </>
             )}
 
@@ -183,11 +173,10 @@ export function ActiveOrderTopStrip({
                 <button
                   type="button"
                   onClick={() => onUploadProof(order)}
-                  className={`h-8 cursor-pointer rounded-xl px-3 text-[11px] font-extrabold whitespace-nowrap transition ${
-                    order.status === "REJECTED"
+                  className={`h-8 cursor-pointer rounded-xl px-3 text-[11px] font-extrabold whitespace-nowrap transition ${order.status === "REJECTED"
                       ? "bg-[#072c4d] text-white shadow-2xs hover:bg-[#04182b]"
                       : "border border-[#072c4d] bg-white text-[#072c4d] hover:bg-sky-50"
-                  }`}
+                    }`}
                 >
                   {order.status === "REJECTED"
                     ? "Upload Ulang Bukti"

@@ -271,6 +271,7 @@ export async function loadParticipantBillingData(user: {
   methods: AdminPaymentMethodItem[];
   myOrders: AdminOrderItem[];
   activeFreePlanIds: string[];
+  activeFreeClaimPlans: AdminPlanItem[];
 }> {
   const now = new Date();
   await syncExpiredBillingRecords(user.id, now);
@@ -317,9 +318,34 @@ export async function loadParticipantBillingData(user: {
         userId: user.id,
         status: "ACTIVE",
         endsAt: { gt: now },
-        plan: { coversAll: false },
+        OR: [{ plan: { coversAll: false } }, { planCoversAll: false }],
       },
-      select: { planId: true },
+      orderBy: { endsAt: "desc" },
+      select: {
+        id: true,
+        planId: true,
+        planName: true,
+        planDurationDays: true,
+        unlockedTryoutIds: true,
+        plan: {
+          select: {
+            id: true,
+            name: true,
+            description: true,
+            requirementsText: true,
+            durationDays: true,
+            isActive: true,
+            sortOrder: true,
+            items: {
+              where: { tryoutId: { not: null } },
+              select: {
+                tryoutId: true,
+                tryout: { select: { title: true, isPublished: true } },
+              },
+            },
+          },
+        },
+      },
     }),
   ]);
 
@@ -441,6 +467,67 @@ export async function loadParticipantBillingData(user: {
     ),
   );
 
+  // Ambil judul tryout untuk langganan gratis yang kartu promonya sudah dihapus (planId = null) tetapi masa aktif peserta masih berjalan
+  const orphanSnapshotTryoutIds = Array.from(
+    new Set(
+      activeFreeSubs
+        .filter((s) => !s.plan)
+        .flatMap((s) => s.unlockedTryoutIds ?? []),
+    ),
+  );
+  const orphanPublishedTryouts =
+    orphanSnapshotTryoutIds.length > 0
+      ? await prisma.tryout.findMany({
+          where: { id: { in: orphanSnapshotTryoutIds }, isPublished: true },
+          select: { id: true, title: true },
+        })
+      : [];
+  const orphanTryoutTitleMap = new Map(
+    orphanPublishedTryouts.map((t) => [t.id, t.title]),
+  );
+
+  const seenFreeCardKey = new Set<string>();
+  const activeFreeClaimPlans: AdminPlanItem[] = [];
+  for (const s of activeFreeSubs) {
+    const key = s.plan?.id ?? s.planId ?? s.id;
+    if (seenFreeCardKey.has(key)) continue;
+    seenFreeCardKey.add(key);
+
+    const tryoutIds = s.plan
+      ? s.plan.items
+          .map((it) => it.tryoutId)
+          .filter((id): id is string => Boolean(id))
+      : (s.unlockedTryoutIds ?? []).filter((id) =>
+          orphanTryoutTitleMap.has(id),
+        );
+
+    const tryoutTitles = s.plan
+      ? s.plan.items
+          .filter((it) => it.tryout?.isPublished)
+          .map((it) => it.tryout?.title ?? "")
+          .filter(Boolean)
+      : tryoutIds
+          .map((id) => orphanTryoutTitleMap.get(id) ?? "")
+          .filter(Boolean);
+
+    activeFreeClaimPlans.push({
+      id: key,
+      name: s.plan?.name ?? s.planName ?? "Akses Tryout Gratis",
+      description: s.plan?.description ?? "",
+      requirementsText: s.plan?.requirementsText ?? "",
+      price: 0,
+      durationDays: s.plan?.durationDays ?? s.planDurationDays ?? 7,
+      coversAll: false,
+      tryoutIds,
+      tryoutTitles,
+      isPopular: false,
+      isActive: s.plan?.isActive ?? false,
+      sortOrder: s.plan?.sortOrder ?? 0,
+      ordersCount: 0,
+      subscriptionsCount: 0,
+    });
+  }
+
   return {
     isPremium: user.isPremium,
     activeSubscription,
@@ -449,5 +536,6 @@ export async function loadParticipantBillingData(user: {
     methods,
     myOrders,
     activeFreePlanIds,
+    activeFreeClaimPlans,
   };
 }

@@ -244,10 +244,11 @@ model Subscription {
   id               String             @id @default(cuid())
   userId           String
   planId           String?
-  planName         String?
-  planDurationDays Int?
-  planCoversAll    Boolean            @default(true) // Stempel permanen: true = Member Pro, false = Tryout Gratis Bersyarat
-  orderId          String?            @unique
+  planName          String?
+  planDurationDays  Int?
+  planCoversAll     Boolean            @default(true) // Stempel permanen: true = Member Pro, false = Tryout Gratis Bersyarat
+  unlockedTryoutIds String[]           @default([])   // Snapshot ID tryout pada paket gratis agar tetap aktif s/d endsAt walau kartu promo dihapus
+  orderId           String?            @unique
   status      SubscriptionStatus @default(ACTIVE)
   startsAt    DateTime           @default(now())
   endsAt      DateTime
@@ -321,7 +322,7 @@ model Tryout {
   durationMinutes   Int      @default(90)
   isPublished       Boolean  @default(false)
   freeAttemptLimit  Int      @default(1)  // jumlah percobaan gratis
-  freeQuestionLimit Int?                  // opsional: hanya N soal pertama gratis
+  freeQuestionLimit Int?     @default(5)  // batas soal pertama gratis (default 5 soal)
   shuffleQuestions  Boolean  @default(false)
   shuffleOptions    Boolean  @default(false)
   showExplanation   Boolean  @default(true)

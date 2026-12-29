@@ -297,15 +297,26 @@ export async function deletePlanAction(input: {
     const admin = await requireAdminUser();
     const plan = await prisma.plan.findUnique({
       where: { id: input.planId },
-      select: { id: true, name: true, durationDays: true, coversAll: true },
+      select: {
+        id: true,
+        name: true,
+        durationDays: true,
+        coversAll: true,
+        items: {
+          where: { tryoutId: { not: null } },
+          select: { tryoutId: true },
+        },
+      },
     });
     if (!plan) return { ok: false, error: "Paket tidak ditemukan." };
 
-    const now = new Date();
+    const snapshotTryoutIds = plan.items
+      .map((it) => it.tryoutId)
+      .filter((id): id is string => Boolean(id));
 
     await prisma.$transaction(async (tx) => {
       if (plan.coversAll) {
-        // Paket PRO Berbayar: simpan snapshot nama, durasi, & stempel Pro agar member PRO yang sudah bayar tetap aktif
+        // Paket PRO Berbayar: simpan snapshot nama, durasi, & stempel Pro agar member PRO tetap aktif s/d waktu habis
         await tx.order.updateMany({
           where: { planId: plan.id },
           data: {
@@ -324,19 +335,17 @@ export async function deletePlanAction(input: {
           },
         });
       } else {
-        // Paket Tryout Gratis Bersyarat: cabut seketika seluruh akses gratis meskipun sisa waktu masih ada,
-        // batalkan klaim yang masih menggantung, dan kunci stempel planCoversAll = false agar mustahil naik jadi Pro.
-        await tx.order.updateMany({
-          where: {
-            planId: plan.id,
-            status: { in: ["PENDING", "WAITING_VERIFICATION"] },
-          },
-          data: {
-            status: "CANCELLED",
-            rejectReason:
-              "Program Tryout Gratis ini telah ditutup dan dihapus oleh Admin.",
-          },
-        });
+        // Paket Tryout Gratis Bersyarat:
+        // - Peserta yang SUDAH diklaim & disetujui tetap adil mendapatkan akses tryout terkait sampai sisa harinya selesai
+        //   (dengan menyimpan snapshot `unlockedTryoutIds` + `planCoversAll: false` agar mustahil bocor jadi Member Pro).
+        // - Kunci `freeQuestionLimit = 0` pada tryout terkait agar pendaftar baru tidak mendapat bocoran 5 soal gratis setelah promo dihapus.
+        if (snapshotTryoutIds.length > 0) {
+          await tx.tryout.updateMany({
+            where: { id: { in: snapshotTryoutIds } },
+            data: { freeQuestionLimit: 0 },
+          });
+        }
+
         await tx.order.updateMany({
           where: { planId: plan.id },
           data: {
@@ -346,19 +355,12 @@ export async function deletePlanAction(input: {
           },
         });
         await tx.subscription.updateMany({
-          where: { planId: plan.id, status: "ACTIVE" },
-          data: {
-            status: "REVOKED",
-            endsAt: now,
-            updatedAt: now,
-          },
-        });
-        await tx.subscription.updateMany({
           where: { planId: plan.id },
           data: {
             planName: plan.name,
             planDurationDays: plan.durationDays,
             planCoversAll: false,
+            unlockedTryoutIds: snapshotTryoutIds,
             planId: null,
           },
         });
@@ -381,8 +383,8 @@ export async function deletePlanAction(input: {
     return {
       ok: true,
       message: plan.coversAll
-        ? `Paket "${plan.name}" berhasil dihapus permanen dari database. Langganan member PRO yang sudah berjalan & riwayat invoice tetap aman.`
-        : `Paket gratis "${plan.name}" berhasil dihapus permanen dan seluruh akses gratis peserta pada paket ini telah dihentikan.`,
+        ? `Paket "${plan.name}" berhasil dihapus dari katalog. Langganan Member Pro yang sedang berjalan tetap aman sampai masa aktifnya selesai.`
+        : `Promo gratis "${plan.name}" berhasil dihapus dari katalog. Peserta yang sudah disetujui tetap dapat mengakses tryout terkait sampai masa aktif harinya selesai.`,
     };
   } catch {
     return { ok: false, error: "Gagal menghapus paket langganan." };
@@ -614,7 +616,14 @@ export async function approveOrderAction(input: {
       const order = await tx.order.findUnique({
         where: { id: input.orderId },
         include: {
-          plan: true,
+          plan: {
+            include: {
+              items: {
+                where: { tryoutId: { not: null } },
+                select: { tryoutId: true },
+              },
+            },
+          },
           subscription: true,
         },
       });
@@ -704,6 +713,12 @@ export async function approveOrderAction(input: {
         },
       });
 
+      const snapshotOrderTryoutIds = isFreeConditionalOrder
+        ? (order.plan?.items ?? [])
+            .map((it) => it.tryoutId)
+            .filter((id): id is string => Boolean(id))
+        : [];
+
       await tx.subscription.create({
         data: {
           userId: order.userId,
@@ -711,6 +726,7 @@ export async function approveOrderAction(input: {
           planName: resolvedPlanName,
           planDurationDays: resolvedDurationDays,
           planCoversAll: !isFreeConditionalOrder,
+          unlockedTryoutIds: snapshotOrderTryoutIds,
           orderId: order.id,
           status: "ACTIVE",
           startsAt: now,
@@ -921,6 +937,12 @@ export async function grantPlanDirectlyByAdminAction(input: {
 
     const plan = await prisma.plan.findUnique({
       where: { id: input.planId },
+      include: {
+        items: {
+          where: { tryoutId: { not: null } },
+          select: { tryoutId: true },
+        },
+      },
     });
     if (!plan) {
       return {
@@ -1123,6 +1145,12 @@ export async function grantPlanDirectlyByAdminAction(input: {
         });
       }
 
+      const snapshotGrantTryoutIds = !plan.coversAll
+        ? plan.items
+            .map((it) => it.tryoutId)
+            .filter((id): id is string => Boolean(id))
+        : [];
+
       await tx.subscription.create({
         data: {
           userId: targetUser.id,
@@ -1130,6 +1158,7 @@ export async function grantPlanDirectlyByAdminAction(input: {
           planName: plan.name,
           planDurationDays: plan.durationDays,
           planCoversAll: plan.coversAll,
+          unlockedTryoutIds: snapshotGrantTryoutIds,
           orderId: createdOrderId,
           status: "ACTIVE",
           startsAt: now,

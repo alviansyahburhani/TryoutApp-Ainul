@@ -4,6 +4,8 @@ import { requireAuthUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/prisma";
 import {
   deleteFileFromStorage,
+  extractProofOwnerTag,
+  isProofUrlStampedForUser,
   isTrustedStorageUrl,
   resolveExistingLocalUploadPath,
 } from "@/lib/storage";
@@ -26,6 +28,32 @@ export type UserBillingActionResult = {
   error?: string;
   invoiceNo?: string;
 };
+
+/**
+ * Memastikan peserta tidak dapat mencomot URL foto bukti milik peserta lain saat mengajukan klaim atau bukti bayar.
+ */
+async function verifyParticipantOwnsProofUpload(
+  userId: string,
+  proofUrl: string,
+): Promise<boolean> {
+  const fileTag = extractProofOwnerTag(proofUrl);
+  if (fileTag) {
+    return isProofUrlStampedForUser(userId, proofUrl);
+  }
+
+  const [otherOrderCount, otherMsgCount] = await Promise.all([
+    prisma.order.count({
+      where: { proofUrl, userId: { not: userId } },
+    }),
+    prisma.message.count({
+      where: {
+        attachmentUrl: proofUrl,
+        conversation: { userId: { not: userId } },
+      },
+    }),
+  ]);
+  return otherOrderCount === 0 && otherMsgCount === 0;
+}
 
 class UserBillingGuardError extends Error {
   constructor(message: string) {
@@ -273,9 +301,16 @@ export async function claimFreeConditionalPlanAction(input: {
 }): Promise<UserBillingActionResult> {
   const cleanProofUrl = (input.proofUrl ?? "").trim();
   let claimPersisted = false;
+  let currentUploaderId = "";
 
   async function cleanupOrphanProofIfUnused() {
-    if (claimPersisted || !cleanProofUrl || !isTrustedStorageUrl(cleanProofUrl)) {
+    if (
+      claimPersisted ||
+      !currentUploaderId ||
+      !cleanProofUrl ||
+      !isTrustedStorageUrl(cleanProofUrl) ||
+      !isProofUrlStampedForUser(currentUploaderId, cleanProofUrl)
+    ) {
       return;
     }
     try {
@@ -293,6 +328,7 @@ export async function claimFreeConditionalPlanAction(input: {
 
   try {
     const user = await requireAuthUser();
+    currentUploaderId = user.id;
     if (user.role !== "PARTICIPANT") {
       await cleanupOrphanProofIfUnused();
       return {
@@ -314,17 +350,21 @@ export async function claimFreeConditionalPlanAction(input: {
       !cleanProofUrl ||
       !isTrustedStorageUrl(cleanProofUrl) ||
       (cleanProofUrl.startsWith("/uploads/") &&
-        !cleanProofUrl.startsWith("/uploads/proofs/"))
+        !cleanProofUrl.startsWith("/uploads/proofs/")) ||
+      !(await verifyParticipantOwnsProofUpload(user.id, cleanProofUrl))
     ) {
       return {
         ok: false,
         error:
-          "Foto bukti pemenuhan syarat tidak valid atau belum diunggah. Silakan pilih dan unggah ulang screenshot Anda.",
+          "Foto bukti pemenuhan syarat tidak valid atau bukan milik sesi unggahan Anda. Silakan pilih dan unggah ulang screenshot Anda.",
       };
     }
 
-    // Pastikan file bukti benar-benar ada secara fisik di disk VPS (mencegah gambar broken 404 terkirim ke Admin)
-    if (cleanProofUrl.startsWith("/uploads/")) {
+    // Pastikan file bukti benar-benar ada secara fisik di disk VPS (saat mode penyimpanan lokal default)
+    if (
+      cleanProofUrl.startsWith("/uploads/") &&
+      process.env.STORAGE_PROVIDER?.trim().toLowerCase() !== "supabase"
+    ) {
       const physicalPath = await resolveExistingLocalUploadPath(cleanProofUrl);
       if (!physicalPath) {
         return {
@@ -511,12 +551,15 @@ export async function submitParticipantOrderProofAction(input: {
   const cleanOrderId = (input.orderId ?? "").trim();
   const cleanProofUrl = (input.proofUrl ?? "").trim();
   let proofPersisted = false;
+  let currentUploaderId = "";
 
   async function cleanupOrphanUploadedProof() {
     if (
       proofPersisted ||
+      !currentUploaderId ||
       !cleanProofUrl ||
-      !isTrustedStorageUrl(cleanProofUrl)
+      !isTrustedStorageUrl(cleanProofUrl) ||
+      !isProofUrlStampedForUser(currentUploaderId, cleanProofUrl)
     ) {
       return;
     }
@@ -535,6 +578,7 @@ export async function submitParticipantOrderProofAction(input: {
 
   try {
     const user = await requireAuthUser();
+    currentUploaderId = user.id;
     if (user.role !== "PARTICIPANT") {
       await cleanupOrphanUploadedProof();
       return {
@@ -552,16 +596,20 @@ export async function submitParticipantOrderProofAction(input: {
       !cleanProofUrl ||
       !isTrustedStorageUrl(cleanProofUrl) ||
       (cleanProofUrl.startsWith("/uploads/") &&
-        !cleanProofUrl.startsWith("/uploads/proofs/"))
+        !cleanProofUrl.startsWith("/uploads/proofs/")) ||
+      !(await verifyParticipantOwnsProofUpload(user.id, cleanProofUrl))
     ) {
       return {
         ok: false,
         error:
-          "File bukti tidak valid atau belum selesai diunggah. Silakan pilih ulang gambar bukti Anda.",
+          "File bukti tidak valid atau bukan milik sesi unggahan Anda. Silakan pilih ulang gambar bukti Anda.",
       };
     }
 
-    if (cleanProofUrl.startsWith("/uploads/")) {
+    if (
+      cleanProofUrl.startsWith("/uploads/") &&
+      process.env.STORAGE_PROVIDER?.trim().toLowerCase() !== "supabase"
+    ) {
       const physicalPath = await resolveExistingLocalUploadPath(cleanProofUrl);
       if (!physicalPath) {
         return {

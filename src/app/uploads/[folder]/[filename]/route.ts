@@ -3,7 +3,12 @@ import { stat } from "node:fs/promises";
 import path from "node:path";
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
-import { resolveExistingLocalUploadPath } from "@/lib/storage";
+import { prisma } from "@/lib/prisma";
+import {
+  fetchPrivateSupabaseProofBuffer,
+  isProofUrlStampedForUser,
+  resolveExistingLocalUploadPath,
+} from "@/lib/storage";
 
 const ALLOWED_FOLDERS = new Set(["banners", "modules", "proofs"]);
 
@@ -58,17 +63,71 @@ export async function GET(
     return new NextResponse("Forbidden", { status: 403 });
   }
 
-  // Bukti bayar / bukti syarat hanya boleh dilihat oleh pengguna yang sudah login
+  const relativeUrl = `/uploads/${folder}/${filename}`;
+
+  // Bukti bayar / bukti syarat / lampiran chat hanya boleh dilihat oleh pemilik asli atau ADMIN aktif (tidak diblokir)
   if (folder === "proofs") {
     const session = await auth();
     if (!session?.user?.id) {
       return new NextResponse("Unauthorized", { status: 401 });
     }
+
+    const dbUser = await prisma.user.findUnique({
+      where: { id: session.user.id },
+      select: { id: true, role: true, isBanned: true },
+    });
+
+    if (!dbUser || dbUser.isBanned) {
+      return new NextResponse("Forbidden", { status: 403 });
+    }
+
+    if (dbUser.role !== "ADMIN") {
+      const isDirectUploader = isProofUrlStampedForUser(dbUser.id, relativeUrl);
+
+      if (!isDirectUploader) {
+        const [ownedOrder, ownedChatMsg] = await Promise.all([
+          prisma.order.findFirst({
+            where: { userId: dbUser.id, proofUrl: relativeUrl },
+            select: { id: true },
+          }),
+          prisma.message.findFirst({
+            where: {
+              attachmentUrl: relativeUrl,
+              conversation: { userId: dbUser.id },
+            },
+            select: { id: true },
+          }),
+        ]);
+
+        if (!ownedOrder && !ownedChatMsg) {
+          return new NextResponse("Forbidden", { status: 403 });
+        }
+      }
+    }
   }
 
-  const relativeUrl = `/uploads/${folder}/${filename}`;
+  const cacheHeader =
+    folder === "proofs"
+      ? "private, no-store, max-age=0"
+      : "public, max-age=31536000, immutable";
+
   const fullPath = await resolveExistingLocalUploadPath(relativeUrl);
   if (!fullPath) {
+    if (folder === "proofs") {
+      const privateBuf = await fetchPrivateSupabaseProofBuffer(filename);
+      if (privateBuf) {
+        return new NextResponse(new Uint8Array(privateBuf), {
+          status: 200,
+          headers: {
+            "Content-Type": mimeType,
+            "Content-Length": String(privateBuf.byteLength),
+            "Content-Disposition": "inline",
+            "Cache-Control": cacheHeader,
+            "X-Content-Type-Options": "nosniff",
+          },
+        });
+      }
+    }
     return new NextResponse("Not Found", { status: 404 });
   }
 
@@ -77,11 +136,6 @@ export async function GET(
     if (!fileStat.isFile()) {
       return new NextResponse("Not Found", { status: 404 });
     }
-
-    const cacheHeader =
-      folder === "proofs"
-        ? "private, max-age=3600"
-        : "public, max-age=31536000, immutable";
 
     return new NextResponse(createSafeImageStream(fullPath), {
       status: 200,

@@ -31,6 +31,7 @@ export function ParticipantBillingShell({
   methods,
   myOrders,
   activeFreePlanIds = [],
+  activeFreeClaimPlans,
   initialClaimPlanId = "",
 }: {
   activeSubTab?: UserBillingSubTab;
@@ -41,6 +42,7 @@ export function ParticipantBillingShell({
   methods: AdminPaymentMethodItem[];
   myOrders: AdminOrderItem[];
   activeFreePlanIds?: string[];
+  activeFreeClaimPlans?: AdminPlanItem[];
   initialClaimPlanId?: string;
 }) {
   const router = useRouter();
@@ -167,9 +169,12 @@ export function ParticipantBillingShell({
           isPremium={isPremium}
           activeSubscription={activeSubscription}
           userSummary={userSummary}
-          activeFreePlans={plans.filter(
-            (p) => !p.coversAll && activeFreePlanIds.includes(p.id),
-          )}
+          activeFreePlans={
+            activeFreeClaimPlans ??
+            plans.filter(
+              (p) => !p.coversAll && activeFreePlanIds.includes(p.id),
+            )
+          }
         />
       )}
 

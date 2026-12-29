@@ -1,10 +1,52 @@
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { access, mkdir, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 const DEFAULT_SUPABASE_URL = "https://ogmnxetftuzfbzfhbbhf.supabase.co";
 const BUCKET_NAME = "tryout-files";
 const PRIVATE_MODULES_BUCKET = "tryout-modules-private";
+const PRIVATE_PROOFS_BUCKET = "tryout-proofs-private";
+const PROOF_OWNER_TAG_REGEX = /^\/uploads\/proofs\/p_([0-9a-f]{24})_[a-zA-Z0-9._-]+$/;
+
+/**
+ * Menghasilkan tag kepemilikan kriptografis (HMAC-SHA256 24 hex) untuk nama file bukti (`proofs/`)
+ * tanpa membocorkan `userId` asli di URL gambar.
+ */
+export function computeProofOwnerTag(userId: string): string {
+  const configuredSecret =
+    process.env.AUTH_SECRET?.trim() || process.env.NEXTAUTH_SECRET?.trim() || "";
+  if (!configuredSecret && process.env.NODE_ENV === "production") {
+    throw new Error("AUTH_SECRET wajib dikonfigurasi pada environment produksi.");
+  }
+  const secret = configuredSecret || "dev-only-local-proof-owner-key";
+  return createHmac("sha256", secret)
+    .update(`proof-owner:${userId}`)
+    .digest("hex")
+    .slice(0, 24);
+}
+
+/**
+ * Mengambil tag kepemilikan `p_<24hex>_` dari URL `/uploads/proofs/...` (mengembalikan `null` untuk file bukti lama sebelum fitur ini).
+ */
+export function extractProofOwnerTag(rawUrl: string): string | null {
+  const match = PROOF_OWNER_TAG_REGEX.exec(rawUrl.trim());
+  return match ? match[1] : null;
+}
+
+/**
+ * Memeriksa secara constant-time apakah URL `/uploads/proofs/...` memiliki tanda kepemilikan milik `userId` tersebut.
+ */
+export function isProofUrlStampedForUser(
+  userId: string,
+  rawUrl: string,
+): boolean {
+  const fileTag = extractProofOwnerTag(rawUrl);
+  if (!fileTag) return false;
+  const expectedTag = computeProofOwnerTag(userId);
+  const a = Buffer.from(fileTag, "utf8");
+  const b = Buffer.from(expectedTag, "utf8");
+  return a.length === b.length && timingSafeEqual(a, b);
+}
 
 /**
  * Direktori penyimpanan file lokal persisten (di luar `public/` agar PDF modul 100% privat
@@ -184,9 +226,12 @@ export function isTrustedStorageUrl(rawUrl: string): boolean {
   ).replace(/\/$/, "");
   const publicPrefix = `${configuredSupabase}/storage/v1/object/public/${BUCKET_NAME}/`;
   const privateModulePrefix = `${configuredSupabase}/storage/v1/object/authenticated/${PRIVATE_MODULES_BUCKET}/`;
+  const privateProofPrefix = `${configuredSupabase}/storage/v1/object/authenticated/${PRIVATE_PROOFS_BUCKET}/`;
 
   return (
-    (url.startsWith(publicPrefix) || url.startsWith(privateModulePrefix)) &&
+    (url.startsWith(publicPrefix) ||
+      url.startsWith(privateModulePrefix) ||
+      url.startsWith(privateProofPrefix)) &&
     !url.includes("..")
   );
 }
@@ -414,13 +459,50 @@ export async function createSignedStorageReadUrl(
 }
 
 /**
- * Uploads a File (PDF / Image) to Supabase Storage (`tryout-files` public bucket).
- * If `SUPABASE_SERVICE_ROLE_KEY` is not yet configured in `.env.local`,
- * automatically falls back to saving into `public/uploads/<folder>/...` so uploads work immediately.
+ * Mengambil isi biner file bukti dari bucket privat Supabase (`tryout-proofs-private`)
+ * apabila `STORAGE_PROVIDER=supabase` digunakan dan file tidak disimpan di disk lokal.
+ */
+export async function fetchPrivateSupabaseProofBuffer(
+  filename: string,
+): Promise<Buffer | null> {
+  if (
+    !filename ||
+    filename.includes("..") ||
+    !/^[a-zA-Z0-9._-]+$/.test(filename)
+  ) {
+    return null;
+  }
+  const { supabaseUrl, serviceKey } = getSupabaseCredentials();
+  if (!serviceKey) return null;
+
+  try {
+    const res = await fetch(
+      `${supabaseUrl}/storage/v1/object/authenticated/${PRIVATE_PROOFS_BUCKET}/proofs/${filename}`,
+      {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${serviceKey}`,
+          apikey: serviceKey,
+        },
+        cache: "no-store",
+      },
+    );
+    if (!res.ok) return null;
+    const arr = await res.arrayBuffer();
+    return Buffer.from(arr);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Uploads a File (PDF / Image) to persistent local storage (`STORAGE_LOCAL_DIR`) or Supabase Storage.
+ * Folder `proofs` selalu diberi tanda kepemilikan pengunggah (`p_<hmac>_`) dan tidak pernah ditaruh di bucket publik.
  */
 export async function uploadFileToStorage(
   file: File,
-  folder: "modules" | "banners" | "proofs" = "modules"
+  folder: "modules" | "banners" | "proofs" = "modules",
+  options?: { ownerUserId?: string },
 ): Promise<UploadResult> {
   const arrayBuffer = await file.arrayBuffer();
   const buffer = Buffer.from(arrayBuffer);
@@ -442,7 +524,11 @@ export async function uploadFileToStorage(
   }
 
   const safeStem = sanitizeFileStem(file.name || "file");
-  const uniqueFileName = `${randomUUID()}-${safeStem}${detected.ext}`;
+  const ownerPrefix =
+    folder === "proofs" && options?.ownerUserId
+      ? `p_${computeProofOwnerTag(options.ownerUserId)}_`
+      : "";
+  const uniqueFileName = `${ownerPrefix}${randomUUID()}-${safeStem}${detected.ext}`;
   const objectPath = `${folder}/${uniqueFileName}`;
 
   const supabaseUrl = (
@@ -454,31 +540,62 @@ export async function uploadFileToStorage(
     "";
 
   // 1. Hanya gunakan upload ke Supabase Storage bila secara eksplisit disetel `STORAGE_PROVIDER=supabase`.
-  //    Secara default (di VPS Dokploy maupun localhost), simpan langsung ke disk lokal persisten (`STORAGE_LOCAL_DIR`)
-  //    agar selesai dalam hitungan milidetik tanpa round-trip lintas negara & hemat kuota 1 GB Supabase.
+  //    Khusus `proofs`, unggah ke bucket PRIVAT `tryout-proofs-private` dan kembalikan URL internal `/uploads/proofs/...`
+  //    agar setiap pembacaan tetap wajib melewati pemeriksaan kepemilikan & role di server aplikasi.
   if (shouldUseSupabaseUpload() && serviceKey) {
-    await ensureSupabaseBucket(supabaseUrl, serviceKey);
+    if (folder === "proofs") {
+      await ensureSupabaseBucket(
+        supabaseUrl,
+        serviceKey,
+        PRIVATE_PROOFS_BUCKET,
+        false,
+      );
 
-    const uploadRes = await fetch(
-      `${supabaseUrl}/storage/v1/object/${BUCKET_NAME}/${objectPath}`,
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${serviceKey}`,
-          apikey: serviceKey,
-          "Content-Type": detected.mime,
-          "x-upsert": "true",
+      const uploadProofRes = await fetch(
+        `${supabaseUrl}/storage/v1/object/${PRIVATE_PROOFS_BUCKET}/${objectPath}`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${serviceKey}`,
+            apikey: serviceKey,
+            "Content-Type": detected.mime,
+            "x-upsert": "true",
+          },
+          body: buffer,
         },
-        body: buffer,
-      }
-    );
+      );
 
-    if (uploadRes.ok) {
-      return {
-        url: `${supabaseUrl}/storage/v1/object/public/${BUCKET_NAME}/${objectPath}`,
-        storage: "supabase",
-        fileName: file.name,
-      };
+      if (uploadProofRes.ok) {
+        return {
+          url: `/uploads/proofs/${uniqueFileName}`,
+          storage: "supabase",
+          fileName: file.name,
+        };
+      }
+    } else {
+      await ensureSupabaseBucket(supabaseUrl, serviceKey);
+
+      const uploadRes = await fetch(
+        `${supabaseUrl}/storage/v1/object/${BUCKET_NAME}/${objectPath}`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${serviceKey}`,
+            apikey: serviceKey,
+            "Content-Type": detected.mime,
+            "x-upsert": "true",
+          },
+          body: buffer,
+        },
+      );
+
+      if (uploadRes.ok) {
+        return {
+          url: `${supabaseUrl}/storage/v1/object/public/${BUCKET_NAME}/${objectPath}`,
+          storage: "supabase",
+          fileName: file.name,
+        };
+      }
     }
   }
 
@@ -515,7 +632,8 @@ export async function deleteFileFromStorage(
     return false;
   }
 
-  // 1. Penghapusan File Lokal (`/uploads/<folder>/<filename>`) di direktori utama maupun legacy
+  // 1. Penghapusan File Lokal (`/uploads/<folder>/<filename>`) di direktori utama maupun legacy,
+  //    serta di bucket privat `tryout-proofs-private` bila `STORAGE_PROVIDER=supabase` aktif.
   if (url.startsWith("/uploads/")) {
     const relativeSubpath = url.replace(/^\/uploads\//, "");
     const roots = [
@@ -543,15 +661,37 @@ export async function deleteFileFromStorage(
       }
     }
 
+    if (url.startsWith("/uploads/proofs/") && shouldUseSupabaseUpload()) {
+      const { supabaseUrl, serviceKey } = getSupabaseCredentials();
+      if (serviceKey) {
+        try {
+          const res = await fetch(
+            `${supabaseUrl}/storage/v1/object/${PRIVATE_PROOFS_BUCKET}/${relativeSubpath}`,
+            {
+              method: "DELETE",
+              headers: {
+                Authorization: `Bearer ${serviceKey}`,
+                apikey: serviceKey,
+              },
+            },
+          );
+          if (res.ok) deletedAny = true;
+        } catch {
+          // Abaikan gangguan jaringan saat pembersihan
+        }
+      }
+    }
+
     return deletedAny;
   }
 
-  // 2. Penghapusan Objek di Bucket Supabase Storage (`tryout-files` atau `tryout-modules-private`)
+  // 2. Penghapusan Objek di Bucket Supabase Storage (`tryout-files`, `tryout-modules-private`, atau `tryout-proofs-private`)
   const supabaseUrl = (
     process.env.NEXT_PUBLIC_SUPABASE_URL || DEFAULT_SUPABASE_URL
   ).replace(/\/$/, "");
   const publicPrefix = `${supabaseUrl}/storage/v1/object/public/${BUCKET_NAME}/`;
   const privatePrefix = `${supabaseUrl}/storage/v1/object/authenticated/${PRIVATE_MODULES_BUCKET}/`;
+  const privateProofPrefix = `${supabaseUrl}/storage/v1/object/authenticated/${PRIVATE_PROOFS_BUCKET}/`;
 
   let targetBucket = "";
   let objectPath = "";
@@ -559,6 +699,9 @@ export async function deleteFileFromStorage(
   if (url.startsWith(privatePrefix)) {
     targetBucket = PRIVATE_MODULES_BUCKET;
     objectPath = url.slice(privatePrefix.length);
+  } else if (url.startsWith(privateProofPrefix)) {
+    targetBucket = PRIVATE_PROOFS_BUCKET;
+    objectPath = url.slice(privateProofPrefix.length);
   } else if (url.startsWith(publicPrefix)) {
     targetBucket = BUCKET_NAME;
     objectPath = url.slice(publicPrefix.length);

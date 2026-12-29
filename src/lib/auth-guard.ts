@@ -49,6 +49,7 @@ export async function requireAuthUser() {
           planName: true,
           planDurationDays: true,
           planCoversAll: true,
+          unlockedTryoutIds: true,
           order: {
             select: { totalAmount: true },
           },
@@ -82,7 +83,7 @@ export async function requireAuthUser() {
     isProSubscriptionRecord(sub),
   );
   const scopedFreeSubscriptions = user.subscriptions.filter(
-    (sub) => sub.plan?.coversAll === false,
+    (sub) => sub.plan?.coversAll === false || sub.planCoversAll === false,
   );
 
   const rawActiveSub = proSubscriptions[0] ?? null;
@@ -108,17 +109,24 @@ export async function requireAuthUser() {
   const unlockedTryoutAccess: Record<string, UnlockedTryoutAccessInfo> = {};
 
   for (const sub of scopedFreeSubscriptions) {
-    if (!sub.plan) continue;
-    const planLabel = sub.plan.name || sub.planName || "Akses Tryout Gratis";
+    const planLabel =
+      sub.plan?.name || sub.planName || "Akses Tryout Gratis";
+    const resolvedPlanId = sub.plan?.id ?? sub.planId ?? sub.id;
     const endsAtIso = sub.endsAt.toISOString();
 
-    for (const item of sub.plan.items) {
-      if (!item.tryoutId) continue;
-      unlockedTryoutIdSet.add(item.tryoutId);
-      const prev = unlockedTryoutAccess[item.tryoutId];
+    const tryoutIdsForSub = new Set<string>(sub.unlockedTryoutIds ?? []);
+    for (const item of sub.plan?.items ?? []) {
+      if (item.tryoutId) {
+        tryoutIdsForSub.add(item.tryoutId);
+      }
+    }
+
+    for (const tryoutId of tryoutIdsForSub) {
+      unlockedTryoutIdSet.add(tryoutId);
+      const prev = unlockedTryoutAccess[tryoutId];
       if (!prev || endsAtIso > prev.endsAtIso) {
-        unlockedTryoutAccess[item.tryoutId] = {
-          planId: sub.plan.id,
+        unlockedTryoutAccess[tryoutId] = {
+          planId: resolvedPlanId,
           planName: planLabel,
           endsAtIso,
         };

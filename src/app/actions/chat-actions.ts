@@ -4,7 +4,12 @@ import { revalidatePath } from "next/cache";
 import { requireAdminUser, requireAuthUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/prisma";
 import { rateLimit } from "@/lib/rate-limit";
-import { deleteFilesFromStorage, isTrustedStorageUrl } from "@/lib/storage";
+import {
+  deleteFilesFromStorage,
+  extractProofOwnerTag,
+  isProofUrlStampedForUser,
+  isTrustedStorageUrl,
+} from "@/lib/storage";
 import {
   findPriorityChatOrderForUser,
   mapDbOrderToAdminOrderItem,
@@ -46,6 +51,45 @@ export async function sendChatMessageAction(input: {
         ok: false,
         error: "URL lampiran gambar tidak valid.",
       };
+    }
+
+    if (cleanAttachment && sender.role === "PARTICIPANT") {
+      if (
+        cleanAttachment.startsWith("/uploads/") &&
+        !cleanAttachment.startsWith("/uploads/proofs/")
+      ) {
+        return {
+          ok: false,
+          error: "Kategori lampiran gambar peserta tidak diizinkan.",
+        };
+      }
+
+      const fileTag = extractProofOwnerTag(cleanAttachment);
+      if (fileTag && !isProofUrlStampedForUser(sender.id, cleanAttachment)) {
+        return {
+          ok: false,
+          error: "Lampiran gambar bukan berasal dari unggahan akun Anda.",
+        };
+      }
+      if (!fileTag) {
+        const [otherOrderCount, otherMsgCount] = await Promise.all([
+          prisma.order.count({
+            where: { proofUrl: cleanAttachment, userId: { not: sender.id } },
+          }),
+          prisma.message.count({
+            where: {
+              attachmentUrl: cleanAttachment,
+              conversation: { userId: { not: sender.id } },
+            },
+          }),
+        ]);
+        if (otherOrderCount > 0 || otherMsgCount > 0) {
+          return {
+            ok: false,
+            error: "Lampiran gambar tidak dapat digunakan.",
+          };
+        }
+      }
     }
 
     if (!cleanBody && !cleanAttachment) {

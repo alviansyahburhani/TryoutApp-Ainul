@@ -819,12 +819,14 @@ export async function startTryoutAttemptAction(params: {
 
   const fullAccess = hasFullTryoutAccess(user, tryout.id);
   const isFreeConditionalTryout = tryout.planItems.length > 0;
+  const freeLimit = tryout.freeQuestionLimit ?? 5;
 
-  if (!fullAccess && isFreeConditionalTryout) {
+  if (!fullAccess && (isFreeConditionalTryout || freeLimit <= 0)) {
     return {
       ok: false,
-      error:
-        "Akses tryout gratis ini terkunci. Silakan penuhi persyaratan dan tunggu Admin menekan Accept terlebih dahulu.",
+      error: isFreeConditionalTryout
+        ? "Akses tryout gratis ini terkunci. Silakan penuhi persyaratan dan tunggu Admin menekan Accept terlebih dahulu."
+        : "Paket tryout ini khusus Member Pro atau peserta yang telah memiliki akses aktif.",
     };
   }
 
@@ -852,7 +854,6 @@ export async function startTryoutAttemptAction(params: {
     where: { userId: user.id, tryoutId: tryout.id },
   });
 
-  const freeLimit = tryout.freeQuestionLimit ?? tryout.questions.length;
   const accessibleQuestionIds = tryout.questions
     .filter((_, idx) => fullAccess || idx + 1 <= freeLimit)
     .map((q) => q.id);
@@ -925,14 +926,16 @@ export async function submitTryoutAttemptAction(params: {
   }
 
   const fullAccess = hasFullTryoutAccess(user, tryout.id);
-  if (!fullAccess && tryout.planItems.length > 0) {
+  const freeLimit = tryout.freeQuestionLimit ?? 5;
+  if (!fullAccess && (tryout.planItems.length > 0 || freeLimit <= 0)) {
     return {
       ok: false,
       error:
-        "Akses tryout gratis ini terkunci sampai persyaratan Anda diperiksa dan di-Accept oleh Admin.",
+        tryout.planItems.length > 0
+          ? "Akses tryout gratis ini terkunci sampai persyaratan Anda diperiksa dan di-Accept oleh Admin."
+          : "Paket tryout ini khusus Member Pro atau peserta yang telah memiliki akses aktif.",
     };
   }
-  const freeLimit = tryout.freeQuestionLimit ?? tryout.questions.length;
   // Hanya nilai soal yang memang berhak diakses peserta (anti-manipulasi jawaban soal terkunci)
   const accessibleQuestions = tryout.questions.filter(
     (_q, idx) => fullAccess || idx + 1 <= freeLimit,
@@ -1021,6 +1024,9 @@ export async function submitTryoutAttemptAction(params: {
       });
     }
 
+    const canRevealExplanation =
+      user.role === "ADMIN" || tryout.showExplanation !== false;
+
     reviewItems.push({
       questionId: q.id,
       sortOrder,
@@ -1031,7 +1037,7 @@ export async function submitTryoutAttemptAction(params: {
       earnedScore,
       maxQuestionScore: maxOptScore,
       isCorrect,
-      explanation: q.explanation ?? null,
+      explanation: canRevealExplanation ? (q.explanation ?? null) : null,
       optionScores: q.options.map((o) => ({
         id: o.id,
         label: o.label,

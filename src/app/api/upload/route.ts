@@ -155,7 +155,9 @@ export async function POST(request: Request) {
       }
     }
 
-    const result = await uploadFileToStorage(file, folder);
+    const result = await uploadFileToStorage(file, folder, {
+      ownerUserId: dbUser.id,
+    });
 
     return NextResponse.json({
       url: result.url,
